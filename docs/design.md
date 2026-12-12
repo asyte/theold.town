@@ -4,7 +4,7 @@ Dec 11, 2026 · @Rob L
 
 *Same place. Different century.*
 
-**Website:** https://theold.town · **Pilot:** https://pontiac.theold.town · **Admin:** https://admin.theold.town · **Version:** 0.5 · **Open source**
+**Website:** https://theold.town · **Pilot:** https://pontiac.theold.town · **Admin:** https://admin.theold.town · **Version:** 0.5 · **Open source (AGPL-3.0-or-later)**
 
 ## Overview
 

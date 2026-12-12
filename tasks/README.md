@@ -58,7 +58,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M1.001](M1/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
-| [M1.002](M1/M1.002-license.md) | Choose and add the open-source license | none |
+| [M1.002](M1/M1.002-license.md) | Add the open-source licenses | none |
 | [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
 | [M1.004](M1/M1.004-local-dev-environment.md) | Local development environment (native, no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
@@ -289,14 +289,15 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `py -3.12 -m venv .venv`, installed with pip. No uv.
 - **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
 - **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
+- **Licenses** (2026-12-11): code AGPL-3.0-or-later; docs CC BY 4.0; data download CC BY 4.0; the project's own restorations and colorizations CC0 by default. Photos keep their own rights (M1.002).
+- **Photo rights and permission** (2026-12-11): each photo keeps its own rights status, shown publicly. Separately and privately, the project records why it may show the photo (basis, who granted it, scope, documents). Uploaders confirm they have the right to share. Restored and colorized versions are allowed only when the original's rights permit altered versions (M1.031, M1.032, M1.034, M1.036, M1.038, M3.001).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
 
 These are decisions the design doc leaves open. The task that needs each answer is listed; it should not be finished until the question is settled.
 
-1. **License** (M1.002): undecided. Options include AGPL-3.0 (keeps hosted forks open) vs MIT/Apache-2.0 for code, and CC BY-SA 4.0 for docs. Needed before public release (M3.010 policy texts depend on it).
-2. **Passkey and TOTP** (M1.018, M1.019): proposed that a passkey sign-in counts as two-factor and skips the TOTP prompt.
-3. **"One place" in the timeline** (M4.003): grouped by distance between subjects, by shared current address, or by an explicit "place" record.
-4. **Who decides copyright claims** (M5.007): proposed that copyright claims stay with the admin even after representatives can decide other flags.
-5. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.
+1. **Passkey and TOTP** (M1.018, M1.019): proposed that a passkey sign-in counts as two-factor and skips the TOTP prompt.
+2. **"One place" in the timeline** (M4.003): grouped by distance between subjects, by shared current address, or by an explicit "place" record.
+3. **Who decides copyright claims** (M5.007): proposed that copyright claims stay with the admin even after representatives can decide other flags.
+4. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.
