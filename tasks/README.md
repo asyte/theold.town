@@ -148,7 +148,7 @@ Roadmap phase 1, part 3 of 3. Folder: [M3/](M3/)
 | [M3.004](M3/M3.004-email-sending.md) | Email sending | M1.003 M1.011 |
 | [M3.005](M3/M3.005-altcha-captcha.md) | Self-hosted proof-of-work CAPTCHA (ALTCHA) | M1.006 M1.003 |
 | [M3.006](M3/M3.006-public-flag-form.md) | Flag model and public "Flag this photo" form | M3.005 M3.001 M3.004 |
-| [M3.007](M3/M3.007-copyright-claim-flow.md) | Copyright takedown process (notice, counter-notice, automatic restore) | M3.006 |
+| [M3.007](M3/M3.007-copyright-claim-flow.md) | Copyright claims: automatic removal | M3.006 |
 | [M3.008](M3/M3.008-flag-review.md) | Flag review in the admin panel | M3.007 M1.020 M1.021 |
 
 **Policy pages**
@@ -291,7 +291,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Photo rights and permission** (2026-12-11): each photo keeps its own rights status, shown publicly. Separately and privately, the project records why it may show the photo (basis, who granted it, scope, documents). Uploaders confirm they have the right to share. Restored and colorized versions are allowed only when the original's rights permit altered versions (M1.029, M1.030, M1.032, M1.034, M1.036, M3.001).
 - **Sign-in** (2026-12-11): email and password only (single factor), built to work with password managers. No passkeys or authenticator-app codes. docs/design.md updated (Security, Stack, Data model, roadmap, MVP criteria).
 - **Places** (2026-12-11): a place is a point on the map plus a radius. "This place over time" lists the photos within the radius, in date order (M4.003). docs/design.md updated (Timeline).
-- **Copyright claims** (2026-12-11): nobody judges them and nobody is on call. They follow the DMCA process automatically: a confirmed notice hides the photo, the municipality may counter-notice, and the photo returns after 10–14 business days unless the claimant reports a lawsuit (M3.007). Claims are not verified by the project; a claim review page shows the claim beside the photo's own rights and permission records so the municipality can quickly decide whether to counter-notice. docs/design.md updated (Flag this photo).
+- **Copyright claims** (2026-12-11): kept as simple and hands-off as possible. A complete, email-confirmed claim removes the photo automatically and that is the end of it; the claimant can withdraw it to bring the photo back. No counter-notices, lawsuit tracking or review, and no per-claim work for the admin (M3.007). A DMCA designated agent is registered once ($6, renewed every 3 years). docs/design.md updated (Flag this photo).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
