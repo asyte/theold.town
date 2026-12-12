@@ -92,9 +92,10 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.023](M1/M1.023-municipality-crud.md) | Municipality create and edit in the admin panel | M1.021 M1.022 M1.020 M1.012 |
 | [M1.024](M1/M1.024-municipality-host-resolution.md) | Municipality host resolution | M1.022 M1.006 |
 | [M1.025](M1/M1.025-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
-| [M1.026](M1/M1.026-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.023 M1.025 |
+| [M1.026](M1/M1.026-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.023 M1.025 M1.037 |
 | [M1.027](M1/M1.027-tile-generation-job.md) | Per-municipality tile generation job | M1.026 M1.011 |
 | [M1.028](M1/M1.028-publish-municipality.md) | Publish and unpublish a municipality | M1.024 M1.027 |
+| [M1.037](M1/M1.037-municipality-place-lookup.md) | Find a municipality by name and fetch its outline | M1.023 M1.011 |
 
 **Photos and images**
 
@@ -304,6 +305,8 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **AI features** (2026-12-11): AI restoration is the only feature that edits images with AI. The optional upload check (M4.013) and machine translation (M5.015) also use AI services and stay.
 - **AI restoration** (2026-12-11): one-click restore (fix fading and color) and colorize. The AI works on a small copy and only its color is laid over the stored photo, so detail is never altered. The engine (built-in script, self-hosted model or hosted service such as OpenAI's) is chosen by comparison in M4.020; hidden if the engine is missing or not working. A fixed number of free restorations per municipality per month; buying more waits for plans and billing (M4.020, M5.016). docs/design.md updated.
 - **Image size** (2026-12-11): The Old Town is a website, not an archive. Uploads larger than 2,400 px on the long edge (configurable) are scaled down on upload and only that copy is kept; municipalities keep their own full-resolution scans. Images are stored and served as WebP; only the link-preview image is JPEG. Zoom uses the largest web copy, loaded only when the viewer is opened (M1.030, M1.031, M4.005). docs/design.md updated (Principles, Versions, Images).
+- **Map extracts** (2026-12-11): each town's map is cut straight from Protomaps' published world map online, reading only the parts needed; no large map files are stored. Only a small low-zoom world map is kept, for the homepage and admin overview (M1.025, M1.027).
+- **Finding municipalities** (2026-12-11): the admin types a town name with autocomplete from a local copy of the US Census list of places; its official outline (Census, or OpenStreetMap as fallback and outside the US) becomes the first tile area and default view (M1.037). docs/design.md updated.
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
