@@ -91,6 +91,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Maps | MapLibre GL JS (open source) with self-hosted OpenStreetMap vector tiles (such as Protomaps PMTiles), cut to each municipality's area straight from Protomaps' published builds and stored in its own bucket |
 | Walking routes | Valhalla (open source, self-hosted, OpenStreetMap data): optimized stop order and pedestrian routes |
 | Database | PostgreSQL with PostGIS |
+| Background jobs | Celery with Redis |
 | Image storage | Local disk, or off-site S3-compatible storage (such as Backblaze B2, Cloudflare R2 or Amazon S3), one bucket per municipality |
 | Sign-in | Email and password; Argon2id-hashed passwords; server-side sessions |
 | Email | Hosted sending service (such as Amazon SES or Postmark) over SMTP; no mail server to run |
