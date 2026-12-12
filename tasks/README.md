@@ -308,6 +308,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Map extracts** (2026-12-11): each town's map is cut straight from Protomaps' published world map online, reading only the parts needed; no large map files are stored. Only a small low-zoom world map is kept, for the homepage and admin overview (M1.025, M1.027).
 - **Finding municipalities** (2026-12-11): the admin types a town name with autocomplete from a local copy of the US Census list of places; its official outline (Census, or OpenStreetMap as fallback and outside the US) becomes the first tile area and default view (M1.037). docs/design.md updated.
 - **Image library** (2026-12-11): pyvips, wrapped in one `app/images/` module (M1.030, M1.031).
+- **Lighter checks** (2026-12-11): no per-file license headers and no page-speed budget (M1.002, M3.003). Screen reader support stays a requirement for the pilot launch.
 - **Strict typing** (2026-12-11): mypy strict on `app/` from the first commit; untyped libraries get narrow overrides and typed wrappers (M1.001).
 - **HTTPS proxy** (2026-12-11): nginx in development and production (certbot DNS-01 for the wildcard certificate). Development runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.014, M3.013).
 - **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (WSL in development, systemd in production), with Celery beat for periodic jobs (M1.011).
