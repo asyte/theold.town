@@ -225,7 +225,7 @@ Roadmap phase 3. Folder: [M5/](M5/)
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M5.001](M5/M5.001-representative-accounts.md) | Representative accounts | M3.015 |
+| [M5.001](M5/M5.001-representative-accounts.md) | Representative accounts | M3.015 M3.004 |
 | [M5.002](M5/M5.002-municipality-scoping.md) | Enforce municipality scoping for representatives | M5.001 |
 | [M5.003](M5/M5.003-representative-email-recovery.md) | Emailed recovery for representatives | M5.001 M3.004 |
 | [M5.004](M5/M5.004-representative-map-settings.md) | Representative access to map settings | M5.002 |
@@ -307,6 +307,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Image size** (2026-12-11): The Old Town is a website, not an archive. Uploads larger than 2,400 px on the long edge (configurable) are scaled down on upload and only that copy is kept; municipalities keep their own full-resolution scans. Images are stored and served as WebP; only the link-preview image is JPEG. Zoom uses the largest web copy, loaded only when the viewer is opened (M1.030, M1.031, M4.005). docs/design.md updated (Principles, Versions, Images).
 - **Map extracts** (2026-12-11): each town's map is cut straight from Protomaps' published world map online, reading only the parts needed; no large map files are stored. Only a small low-zoom world map is kept, for the homepage and admin overview (M1.025, M1.027).
 - **Finding municipalities** (2026-12-11): the admin types a town name with autocomplete from a local copy of the US Census list of places; its official outline (Census, or OpenStreetMap as fallback and outside the US) becomes the first tile area and default view (M1.037). docs/design.md updated.
+- **Representative invites** (2026-12-11): no temporary passwords. The admin invites a representative by email; a single-use link lets them set their own password. Admin-initiated resets send the same kind of link (M5.001, M5.003).
 - **Public image copies** (2026-12-11): a private stored copy is kept per image; public copies exist only while a photo is published. Hiding a photo (unpublish, archive, copyright removal) deletes its public copies and clears the CDN; bringing it back regenerates them. Drafts are previewed through an admin-only route (M1.031, M1.034, M3.007).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 

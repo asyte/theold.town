@@ -68,7 +68,7 @@ One panel at `admin.theold.town`. The admin manages everything. Each municipalit
 Only the admin and representatives sign in; the public sites have no accounts or registration. Public accounts may come later only if a feature needs them.
 
 - **Sign-in:** email and password, designed to work well with password managers. There is no public sign-up.
-- **Accounts:** one admin to start. Representatives get a temporary password from the admin, changed at first sign-in. Passwords must be at least 12 characters and are hashed with Argon2id, and repeated failed sign-ins are slowed down.
+- **Accounts:** one admin to start. The admin invites representatives by email; the single-use invite link lets them set their own password. Passwords must be at least 12 characters and are hashed with Argon2id, and repeated failed sign-ins are slowed down.
 - **Recovery:** the admin is set up and recovered only with command-line tools run with authorized server access. They create the admin, reset the password and end sessions. There is no web-based bypass. Representatives reset their password with a short-lived, single-use emailed link, or the admin resets it.
 
 ## Technical design
@@ -134,7 +134,7 @@ Four phases: the interactive map first, augmented reality last. Every feature in
 
 1. **Core platform:** shared app and subdomains; sign-in and command-line recovery; dashboard and activity log; municipality setup; photo upload, publishing and placement; public map with self-hosted tiles, search, filters and clustering; photo pages with original and colorized versions, link previews and a sitemap; public flags; web image copies with hidden data removed; backups; license chosen and policy pages published before public release.
 2. **Historical exploration:** albums, timeline, camera-direction arrows and then-and-now views; restored and present-day versions with zoom; historical map and aerial overlays; nearby photos and directions to safe viewing spots; optional upload check; optional AI restoration and colorization; bulk tools.
-3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords and emailed password reset; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; municipality profiles with a contact form.
+3. **Tours, representatives and expansion:** walking tours with offline saving; representatives invited by email, with emailed password reset; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; municipality profiles with a contact form.
 4. **Augmented reality and 3D (late stage):** camera overlays with manual alignment; automatic alignment and advanced camera positioning; 3D historical reconstruction.
 
 ## MVP acceptance criteria
