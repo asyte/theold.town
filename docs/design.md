@@ -25,7 +25,7 @@ One app serves every municipality, each on its own subdomain. New municipalities
 
 | Address | Purpose |
 | --- | --- |
-| `theold.town` | Homepage: a map of every municipality, opening on the one nearest the visitor (by IP address, looked up locally and never stored) or a random one |
+| `theold.town` | Homepage: a map of every municipality; type a city to see the closest ones, or, with permission, the phone finds the nearest one |
 | `admin.theold.town` | Admin panel |
 | `pontiac.theold.town` | Pontiac pilot |
 | `*.theold.town` | Other municipalities |
@@ -76,7 +76,7 @@ Only the admin and representatives sign in; the public sites have no accounts or
 One modular Python application, sized for a small project (no microservices), serves the admin panel and every public site from one database and one image store.
 
 - **Subdomains:** wildcard DNS and TLS cover every municipality; its subdomain goes live when it is published.
-- **Images:** The Old Town is a website, not an archive. Every upload larger than a set size (2,400 px on the long edge by default) is scaled down on upload, and only that copy is kept; municipalities keep their own full-resolution scans. A photo's content is never otherwise altered, and each version is a separate file linked to the photo. Images are stored and served as WebP (link previews use one JPEG copy). Web copies in several smaller sizes are generated with embedded location and device data (EXIF) removed. Images live on local disk or off-site storage, chosen per site. Each municipality gets its own storage bucket (or its own folder on local disk), so storage and bandwidth can be tracked per municipality. Its map tiles, cut to the tile areas it chose, go in the same bucket.
+- **Images:** The Old Town is a website, not an archive. Every upload larger than a set size (2,400 px on the long edge by default) is scaled down on upload, and only that copy is kept; municipalities keep their own full-resolution scans. A photo's content is never otherwise altered, and each version is a separate file linked to the photo. Images are stored and served as WebP (link previews use one JPEG copy). Web copies in several smaller sizes are generated with embedded location and device data (EXIF) removed. Images live on local disk or off-site storage, chosen per site. Each municipality gets its own folder in storage, so storage and bandwidth can be tracked per municipality: one private bucket for stored images, and one public bucket behind the CDN for web copies and map tiles (or folders on local disk). Its map tiles, cut to the tile areas it chose, go in its folder.
 - **Performance:** responsive, lazy-loaded images, marker clustering, spatial queries and caching; it must run well on phones and ordinary connections.
 - **Search engines:** photo and album pages are listed in a sitemap.
 - **Backups:** database and image backups, data export and documented restore steps.
@@ -88,11 +88,11 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Part | Choice |
 | --- | --- |
 | App | Python with FastAPI; server-rendered Jinja templates, with JavaScript used wherever it helps (self-hosted, loaded only on pages that need it) |
-| Maps | MapLibre GL JS (open source) with self-hosted OpenStreetMap vector tiles (such as Protomaps PMTiles), cut to each municipality's area straight from Protomaps' published builds and stored in its own bucket |
+| Maps | MapLibre GL JS (open source) with self-hosted OpenStreetMap vector tiles (such as Protomaps PMTiles), cut to each municipality's area straight from Protomaps' published builds and stored in its folder |
 | Walking routes | Valhalla (open source, self-hosted, OpenStreetMap data): optimized stop order and pedestrian routes |
 | Database | PostgreSQL with PostGIS |
 | Background jobs | Celery with Redis |
-| Image storage | Local disk, or off-site S3-compatible storage (such as Backblaze B2, Cloudflare R2 or Amazon S3), one bucket per municipality |
+| Image storage | Local disk, or off-site S3-compatible storage (such as Backblaze B2, Cloudflare R2 or Amazon S3), a private and a public bucket, with a folder per municipality |
 | Sign-in | Email and password; Argon2id-hashed passwords; server-side sessions |
 | Email | Hosted sending service (such as Amazon SES or Postmark) over SMTP; no mail server to run |
 | Translation | gettext (Babel) for interface text; optional Google Cloud Translation for content |

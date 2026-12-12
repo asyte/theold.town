@@ -247,7 +247,7 @@ Roadmap phase 3. Folder: [M5/](M5/)
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M5.013](M5/M5.013-homepage-map.md) | Homepage map of all municipalities | M3.015 |
+| [M5.013](M5/M5.013-homepage-map.md) | Homepage map of all municipalities | M3.015 M4.011 M1.037 |
 | [M5.014](M5/M5.014-interface-translations.md) | Interface translations | M3.015 |
 | [M5.015](M5/M5.015-machine-translation.md) | Machine translation of content | M5.014 M4.013 |
 | [M5.016](M5/M5.016-plans-and-bandwidth.md) | Plans, bandwidth tracking and usage notices *(deferred)* | M3.015 M4.013 |
@@ -308,6 +308,8 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Map extracts** (2026-12-11): each town's map is cut straight from Protomaps' published world map online, reading only the parts needed; no large map files are stored. Only a small low-zoom world map is kept, for the homepage and admin overview (M1.025, M1.027).
 - **Finding municipalities** (2026-12-11): the admin types a town name with autocomplete from a local copy of the US Census list of places; its official outline (Census, or OpenStreetMap as fallback and outside the US) becomes the first tile area and default view (M1.037). docs/design.md updated.
 - **Image library** (2026-12-11): pyvips, wrapped in one `app/images/` module (M1.030, M1.031).
+- **No IP location** (2026-12-12): the homepage opens on all municipalities. Visitors can type a city (autocomplete from the local Census places list) to list the closest sites, or use a "Find the nearest town" button that works on the phone, like nearby photos (M5.013).
+- **Storage layout** (2026-12-12): a private and a public bucket, with a folder per municipality in each, instead of a bucket per municipality (M1.012).
 - **Lighter checks** (2026-12-11): no per-file license headers and no page-speed budget (M1.002, M3.003). Screen reader support stays a requirement for the pilot launch.
 - **Strict typing** (2026-12-11): mypy strict on `app/` from the first commit; untyped libraries get narrow overrides and typed wrappers (M1.001).
 - **HTTPS proxy** (2026-12-11): nginx in development and production (certbot DNS-01 for the wildcard certificate). Development runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.014, M3.013).
