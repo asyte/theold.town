@@ -21,7 +21,7 @@ The Old Town puts historical photographs on a modern interactive map, so people 
 
 ## Sites
 
-One app serves every municipality, each on its own subdomain. New municipalities are added from the admin panel with no code changes; any municipality can instead download the source and run its own copy for free. Municipalities hosted on theold.town start on a free tier; paid monthly plans fund the shared site. Images and tiles are served through a CDN from storage with no download (egress) fees, so traffic costs stay near zero however popular a site gets; bandwidth is still tracked per municipality. Each plan includes a monthly bandwidth allowance, and going over it triggers a notice and an upgrade conversation, not a shutdown. Hard monthly caps apply only to paid services charged per use (upload checks and machine translation). Exact numbers are still to be set.
+One app serves every municipality, each on its own subdomain. New municipalities are added from the admin panel with no code changes; any municipality can instead download the source and run its own copy for free. Municipalities hosted on theold.town start on a free tier; paid monthly plans fund the shared site. Images and tiles are served through a CDN from storage with no download (egress) fees, so traffic costs stay near zero however popular a site gets; bandwidth is still tracked per municipality. Each plan includes a monthly bandwidth allowance, and going over it triggers a notice and an upgrade conversation, not a shutdown. Hard monthly caps apply only to paid services charged per use (upload checks, machine translation and AI restoration). Each municipality gets a fixed number of free AI restorations per month and can buy more. Exact numbers are still to be set.
 
 | Address | Purpose |
 | --- | --- |
@@ -52,6 +52,7 @@ One panel at `admin.theold.town`. The admin manages everything. Each municipalit
 - **Dashboard and alerts:** counts of municipalities, photos (draft, published, unlocated), original and colorized images, open flags and storage used. Flags and alerts are also emailed.
 - **Municipalities:** create, edit, publish and archive. Settings are name, state or region, country, subdomain, description, cover photo, languages, plan (free or paid, which the admin can override to grant any paid features free), map tile areas, and a default map view set by panning and zooming a live map. The admin or the municipality's representative draws one or more tile areas on the map (a downtown, an outlying village); tiles are generated for those areas only and regenerated when the areas change.
 - **Photos:** upload originals plus restored and colorized versions; edit metadata and text; assign a municipality; record source and rights; preview; save as draft; publish, unpublish or archive.
+- **AI restoration (optional):** with a restoration service key set, one click creates a restored version (fading, yellowing, color casts and contrast corrected) or a colorized version of a photo. Results are new labelled versions, never replacements, and must be checked against the original before publishing. If the key is missing or not working, the feature is not offered. This is the only feature that edits images with AI.
 - **Upload check (optional):** with a Google Cloud Vision key, each upload is checked for matches elsewhere on the web and for inappropriate content. Matches warn but never block.
 - **Placing photos:** three points are kept: the subject (where the map marker sits), where the photographer stood, and a safe public viewing spot. The camera is set as a view cone on the map: drag it to the photographer's spot, rotate it to the direction they faced, and widen or narrow it to the lens's view; tilt is optional and defaults to level. With position and direction set, a photo is AR-ready; without them it is a tap-to-open point of interest. Photos with unknown locations can stay unpublished until researched.
 - **Historical maps:** add georeferenced maps and aerial imagery for each municipality.
@@ -95,6 +96,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Email | Hosted sending service (such as Amazon SES or Postmark) over SMTP; no mail server to run |
 | Translation | gettext (Babel) for interface text; optional Google Cloud Translation for content |
 | Upload check | Optional Google Cloud Vision (Web Detection, SafeSearch) |
+| AI restoration | Optional hosted AI image service (provider to be chosen) for restoration and colorization |
 | CAPTCHA | Self-hosted, open-source proof-of-work (such as ALTCHA): no tracking, no puzzles |
 | AR | Browser camera first; three.js with LocAR.js for automatic placement later |
 | Historical map prep | QGIS |
@@ -123,7 +125,7 @@ Every published photo is honest about what is original, what is interpreted and 
 - Never overwrite an original with a restored or colorized version.
 - No photo is published without its source, its rights (tracked per photo, separately from the software license) and a short visual description for screen readers.
 - Colorize with natural, lifelike color, not sepia or vintage effects, keeping the composition, buildings, signs and people intact.
-- Label AI colorization, check it against the original before publishing, and present colorized photos as interpretation, not true color.
+- Label AI restoration and colorization, check them against the original before publishing, and present colorized photos as interpretation, not true color.
 - Mark estimated dates, locations and directions as estimates; leave unknowns unknown rather than guessing.
 
 ## Roadmap
@@ -131,7 +133,7 @@ Every published photo is honest about what is original, what is interpreted and 
 Four phases: the interactive map first, augmented reality last. Every feature in this document appears in one phase.
 
 1. **Core platform:** shared app and subdomains; sign-in and command-line recovery; dashboard and activity log; municipality setup; photo upload, publishing and placement; public map with self-hosted tiles, search, filters and clustering; photo pages with original and colorized versions, link previews and a sitemap; public flags; web image copies with hidden data removed; backups; license chosen and policy pages published before public release.
-2. **Historical exploration:** albums, timeline, camera-direction arrows and then-and-now views; restored and present-day versions with zoom; historical map and aerial overlays; nearby photos and directions to safe viewing spots; optional upload check; bulk tools.
+2. **Historical exploration:** albums, timeline, camera-direction arrows and then-and-now views; restored and present-day versions with zoom; historical map and aerial overlays; nearby photos and directions to safe viewing spots; optional upload check; optional AI restoration and colorization; bulk tools.
 3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords and emailed password reset; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; municipality profiles with a contact form.
 4. **Augmented reality and 3D (late stage):** camera overlays with manual alignment; automatic alignment and advanced camera positioning; 3D historical reconstruction.
 

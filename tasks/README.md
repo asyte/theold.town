@@ -172,7 +172,7 @@ Roadmap phase 1, part 3 of 3. Folder: [M3/](M3/)
 
 Roadmap phase 2. Folder: [M4/](M4/)
 
-**Done when:** Albums, timeline, camera-direction arrows, then-and-now, restored and present-day versions with zoom, historical overlays, nearby photos, directions, optional upload check and bulk tools are live.
+**Done when:** Albums, timeline, camera-direction arrows, then-and-now, restored and present-day versions with zoom, historical overlays, nearby photos, directions, optional upload check, bulk tools and AI restoration and colorization are live.
 
 **Albums, timeline and versions**
 
@@ -207,6 +207,12 @@ Roadmap phase 2. Folder: [M4/](M4/)
 | [M4.017](M4/M4.017-geojson-import.md) | GeoJSON import | M4.016 |
 | [M4.018](M4/M4.018-duplicate-detection.md) | Duplicate detection | M4.014 |
 | [M4.019](M4/M4.019-collection-export.md) | Collection export | M4.016 |
+
+**AI restoration**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M4.020](M4/M4.020-ai-restoration-and-colorization.md) | AI restoration and colorization | M4.004 M4.013 M1.036 |
 
 ### M5: Tours, representatives and expansion
 
@@ -293,6 +299,8 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Copyright claims** (2026-12-11): kept as simple and hands-off as possible. A complete, email-confirmed claim removes the photo automatically and that is the end of it; the claimant can withdraw it to bring the photo back. No counter-notices, lawsuit tracking or review, and no per-claim work for the admin (M3.007). A DMCA designated agent is registered once ($6, renewed every 3 years). docs/design.md updated (Flag this photo).
 - **Community contributions** (2026-12-11): happen outside The Old Town. Each municipality gets a public profile page with a contact form (email and text, no attachments) that emails its representatives; representatives check the rights of any photo they receive before uploading it (M5.022). docs/design.md updated (Public features, roadmap phase 3).
 - **AI cataloguing** (2026-12-11): no AI features. Representatives may use any tool they like (for example an AI app on their phone or in their browser) to help write descriptions, and enter the text as their own; The Old Town never handles AI services or API keys. docs/design.md updated (roadmap phase 3).
+- **AI features** (2026-12-11): AI restoration is the only feature that edits images with AI. The optional upload check (M4.013) and machine translation (M5.015) also use AI services and stay.
+- **AI restoration** (2026-12-11): One-click restore (fix fading and color) and colorize, using a hosted AI service with The Old Town's own key; hidden if the key is missing or not working. A fixed number of free restorations per municipality per month; buying more waits for plans and billing (M4.020, M5.016). docs/design.md updated.
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
