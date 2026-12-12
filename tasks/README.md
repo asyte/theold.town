@@ -5,7 +5,7 @@ This folder breaks [docs/design.md](../docs/design.md) (v0.5) into milestones an
 ## Conventions
 
 - **Milestones:** roadmap phase 1 is split into `M1` core platform (admin side), `M2` public map and `M3` public website and launch. Phases 2–4 are one milestone each: `M4` historical exploration, `M5` tours, representatives and expansion, `M6` augmented reality and 3D. Each milestone has a folder (`M1/` and so on).
-- **Task ID:** `M{milestone}.{task:03d}`, for example `M1.019`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
+- **Task ID:** `M{milestone}.{task:03d}`, for example `M1.017`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
 - **Status:** `Todo` · `In progress` · `Blocked` · `Review` · `Done` · `Deferred` (parked by the owner; don't start). Update the `Status:` line in the task file as work moves.
 - **Needs:** task IDs that must be `Done` first. `none` means the task can start at any time. Each later milestone starts once the previous milestone's final task is done (for example `M3.015`), plus any specific dependencies.
 - **Groundwork:** tasks marked *(groundwork)* are not features named in the design doc. They are plumbing or checks that the doc's features depend on (CI, logging, the job queue, the security review and so on). Each says in its Context which feature it supports.
@@ -24,7 +24,7 @@ app/
   hosts.py         host/subdomain resolution
   jobs/            Postgres-backed background jobs and worker
   storage/         local-disk and S3-compatible storage
-  auth/            sessions, passwords, passkeys, TOTP, authorization
+  auth/            sessions, passwords, authorization
   models/          SQLAlchemy models
   admin/           admin routers
   public/          public-site routers
@@ -51,7 +51,7 @@ Roadmap phase 1 is split into three milestones (M1 core platform, M2 public map,
 
 Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 
-**Done when:** The app runs with CI; the admin signs in (passkey or password, optional TOTP) and can recover from the CLI; municipalities are created with subdomain, map view and generated tiles; photos are uploaded, described, placed and published under the Historical standards.
+**Done when:** The app runs with CI; the admin signs in with email and password and can recover from the CLI; municipalities are created with subdomain, map view and generated tiles; photos are uploaded, described, placed and published under the Historical standards.
 
 **Foundation**
 
@@ -74,42 +74,40 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M1.013](M1/M1.013-user-and-passkey-models.md) | User and passkey models | M1.005 |
+| [M1.013](M1/M1.013-user-model.md) | User model | M1.005 |
 | [M1.014](M1/M1.014-sessions-and-csrf.md) | Sessions and CSRF protection *(groundwork)* | M1.013 M1.006 |
 | [M1.015](M1/M1.015-password-sign-in.md) | Password hashing and password sign-in | M1.014 M1.007 |
 | [M1.016](M1/M1.016-sign-in-throttling.md) | Sign-in throttling and security events | M1.015 |
 | [M1.017](M1/M1.017-authorization-layer.md) | Authorization layer *(groundwork)* | M1.014 |
-| [M1.018](M1/M1.018-totp-and-backup-codes.md) | TOTP two-factor and backup codes | M1.015 M1.016 |
-| [M1.019](M1/M1.019-passkeys.md) | Passkey registration and sign-in | M1.015 M1.016 |
-| [M1.020](M1/M1.020-account-settings.md) | Account settings page | M1.018 M1.019 |
-| [M1.021](M1/M1.021-recovery-cli.md) | Admin setup and recovery command-line tools | M1.018 M1.019 |
-| [M1.022](M1/M1.022-activity-log.md) | Activity log foundation | M1.013 M1.017 |
+| [M1.018](M1/M1.018-account-settings.md) | Account settings page | M1.015 M1.016 |
+| [M1.019](M1/M1.019-recovery-cli.md) | Admin setup and recovery command-line tools | M1.015 M1.016 |
+| [M1.020](M1/M1.020-activity-log.md) | Activity log foundation | M1.013 M1.017 |
 
 **Municipalities and map tiles**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M1.023](M1/M1.023-admin-panel-shell.md) | Admin panel shell *(groundwork)* | M1.007 M1.008 M1.017 |
-| [M1.024](M1/M1.024-municipality-model.md) | Municipality model | M1.005 M1.013 |
-| [M1.025](M1/M1.025-municipality-crud.md) | Municipality create and edit in the admin panel | M1.023 M1.024 M1.022 M1.012 |
-| [M1.026](M1/M1.026-municipality-host-resolution.md) | Municipality host resolution | M1.024 M1.006 |
-| [M1.027](M1/M1.027-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
-| [M1.028](M1/M1.028-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.025 M1.027 |
-| [M1.029](M1/M1.029-tile-generation-job.md) | Per-municipality tile generation job | M1.028 M1.011 |
-| [M1.030](M1/M1.030-publish-municipality.md) | Publish and unpublish a municipality | M1.026 M1.029 |
+| [M1.021](M1/M1.021-admin-panel-shell.md) | Admin panel shell *(groundwork)* | M1.007 M1.008 M1.017 |
+| [M1.022](M1/M1.022-municipality-model.md) | Municipality model | M1.005 M1.013 |
+| [M1.023](M1/M1.023-municipality-crud.md) | Municipality create and edit in the admin panel | M1.021 M1.022 M1.020 M1.012 |
+| [M1.024](M1/M1.024-municipality-host-resolution.md) | Municipality host resolution | M1.022 M1.006 |
+| [M1.025](M1/M1.025-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
+| [M1.026](M1/M1.026-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.023 M1.025 |
+| [M1.027](M1/M1.027-tile-generation-job.md) | Per-municipality tile generation job | M1.026 M1.011 |
+| [M1.028](M1/M1.028-publish-municipality.md) | Publish and unpublish a municipality | M1.024 M1.027 |
 
 **Photos and images**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M1.031](M1/M1.031-photo-data-model.md) | Photograph, image asset, location and source models | M1.024 |
-| [M1.032](M1/M1.032-image-upload.md) | Image upload and original storage | M1.031 M1.023 M1.012 |
-| [M1.033](M1/M1.033-web-derivatives.md) | Web image copies with EXIF removed | M1.032 M1.011 |
-| [M1.034](M1/M1.034-photo-metadata-editing.md) | Photo metadata editing | M1.031 M1.023 M1.022 |
-| [M1.035](M1/M1.035-photo-placement-editor.md) | Photo placement editor (subject, camera cone, viewing spot) | M1.034 M1.028 |
-| [M1.036](M1/M1.036-publishing-workflow.md) | Publishing workflow and historical standards checks | M1.034 M1.035 M1.033 |
-| [M1.037](M1/M1.037-photo-list-and-preview.md) | Admin photo list, preview and cover photo | M1.034 |
-| [M1.038](M1/M1.038-image-versions.md) | Restored, colorized and present-day versions | M1.032 M1.033 |
+| [M1.029](M1/M1.029-photo-data-model.md) | Photograph, image asset, location and source models | M1.022 |
+| [M1.030](M1/M1.030-image-upload.md) | Image upload and original storage | M1.029 M1.021 M1.012 |
+| [M1.031](M1/M1.031-web-derivatives.md) | Web image copies with EXIF removed | M1.030 M1.011 |
+| [M1.032](M1/M1.032-photo-metadata-editing.md) | Photo metadata editing | M1.029 M1.021 M1.020 |
+| [M1.033](M1/M1.033-photo-placement-editor.md) | Photo placement editor (subject, camera cone, viewing spot) | M1.032 M1.026 |
+| [M1.034](M1/M1.034-publishing-workflow.md) | Publishing workflow and historical standards checks | M1.032 M1.033 M1.031 |
+| [M1.035](M1/M1.035-photo-list-and-preview.md) | Admin photo list, preview and cover photo | M1.032 |
+| [M1.036](M1/M1.036-image-versions.md) | Restored, colorized and present-day versions | M1.030 M1.031 |
 
 ### M2: Public map
 
@@ -121,11 +119,11 @@ Roadmap phase 1, part 2 of 3. Folder: [M2/](M2/)
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M2.001](M2/M2.001-public-layout.md) | Public site layout and municipality home | M1.030 M1.008 |
-| [M2.002](M2/M2.002-public-map-tiles.md) | Public map with the municipality's own tiles | M2.001 M1.029 |
-| [M2.003](M2/M2.003-photo-geojson-api.md) | Published photos GeoJSON endpoint | M1.036 |
+| [M2.001](M2/M2.001-public-layout.md) | Public site layout and municipality home | M1.028 M1.008 |
+| [M2.002](M2/M2.002-public-map-tiles.md) | Public map with the municipality's own tiles | M2.001 M1.027 |
+| [M2.003](M2/M2.003-photo-geojson-api.md) | Published photos GeoJSON endpoint | M1.034 |
 | [M2.004](M2/M2.004-map-markers-clustering.md) | Map markers, clustering and accessible photo list | M2.002 M2.003 |
-| [M2.005](M2/M2.005-local-address-geocoder.md) | Local address geocoder for map search | M1.028 M1.011 M1.031 |
+| [M2.005](M2/M2.005-local-address-geocoder.md) | Local address geocoder for map search | M1.026 M1.011 M1.029 |
 | [M2.006](M2/M2.006-search.md) | Search by address or photo | M2.004 M2.005 |
 | [M2.007](M2/M2.007-date-filters.md) | Date and decade filters on the map | M2.004 |
 
@@ -139,7 +137,7 @@ Roadmap phase 1, part 3 of 3. Folder: [M3/](M3/)
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M3.001](M3/M3.001-photo-page.md) | Public photo page | M2.001 M1.036 M1.033 |
+| [M3.001](M3/M3.001-photo-page.md) | Public photo page | M2.001 M1.034 M1.031 |
 | [M3.002](M3/M3.002-link-previews-sitemap.md) | Link previews, sitemap and robots.txt | M3.001 |
 | [M3.003](M3/M3.003-accessibility-performance.md) | Accessibility and performance pass for public pages *(groundwork)* | M2.004 M3.001 M3.002 M2.006 M2.007 |
 
@@ -150,24 +148,24 @@ Roadmap phase 1, part 3 of 3. Folder: [M3/](M3/)
 | [M3.004](M3/M3.004-email-sending.md) | Email sending | M1.003 M1.011 |
 | [M3.005](M3/M3.005-altcha-captcha.md) | Self-hosted proof-of-work CAPTCHA (ALTCHA) | M1.006 M1.003 |
 | [M3.006](M3/M3.006-public-flag-form.md) | Flag model and public "Flag this photo" form | M3.005 M3.001 M3.004 |
-| [M3.007](M3/M3.007-copyright-claim-flow.md) | Copyright claim confirmation and hiding | M3.006 |
-| [M3.008](M3/M3.008-flag-review.md) | Flag review in the admin panel | M3.007 M1.022 M1.023 |
+| [M3.007](M3/M3.007-copyright-claim-flow.md) | Copyright takedown process (notice, counter-notice, automatic restore) | M3.006 |
+| [M3.008](M3/M3.008-flag-review.md) | Flag review in the admin panel | M3.007 M1.020 M1.021 |
 
 **Policy pages**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M3.009](M3/M3.009-policy-pages.md) | Policy pages with versions | M1.023 M2.001 |
+| [M3.009](M3/M3.009-policy-pages.md) | Policy pages with versions | M1.021 M2.001 |
 | [M3.010](M3/M3.010-policy-texts.md) | Write the policy texts *(groundwork)* | M1.002 M1.010 M3.003 |
 
 **Operations and launch**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M3.011](M3/M3.011-dashboard-and-alerts.md) | Dashboard and alerts | M3.008 M1.037 M1.012 |
+| [M3.011](M3/M3.011-dashboard-and-alerts.md) | Dashboard and alerts | M3.008 M1.035 M1.012 |
 | [M3.012](M3/M3.012-backups-and-restore.md) | Backups and documented restore | M1.012 M1.011 M3.004 |
-| [M3.013](M3/M3.013-production-deployment.md) | Production deployment (native, no Docker) *(groundwork)* | M1.009 M3.012 M1.030 |
-| [M3.014](M3/M3.014-security-review.md) | Pre-launch security review *(groundwork)* | M3.013 M3.008 M1.021 |
+| [M3.013](M3/M3.013-production-deployment.md) | Production deployment (native, no Docker) *(groundwork)* | M1.009 M3.012 M1.028 |
+| [M3.014](M3/M3.014-security-review.md) | Pre-launch security review *(groundwork)* | M3.013 M3.008 M1.019 |
 | [M3.015](M3/M3.015-mvp-acceptance-and-pilot-launch.md) | MVP acceptance and Pontiac pilot launch | M3.009 M3.010 M3.011 M3.014 M3.003 |
 
 ### M4: Historical exploration
@@ -290,14 +288,14 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
 - **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
 - **Licenses** (2026-12-11): code AGPL-3.0-or-later; docs CC BY 4.0; data download CC BY 4.0; the project's own restorations and colorizations CC0 by default. Photos keep their own rights (M1.002).
-- **Photo rights and permission** (2026-12-11): each photo keeps its own rights status, shown publicly. Separately and privately, the project records why it may show the photo (basis, who granted it, scope, documents). Uploaders confirm they have the right to share. Restored and colorized versions are allowed only when the original's rights permit altered versions (M1.031, M1.032, M1.034, M1.036, M1.038, M3.001).
+- **Photo rights and permission** (2026-12-11): each photo keeps its own rights status, shown publicly. Separately and privately, the project records why it may show the photo (basis, who granted it, scope, documents). Uploaders confirm they have the right to share. Restored and colorized versions are allowed only when the original's rights permit altered versions (M1.029, M1.030, M1.032, M1.034, M1.036, M3.001).
+- **Sign-in** (2026-12-11): email and password only (single factor), built to work with password managers. No passkeys or authenticator-app codes. docs/design.md updated (Security, Stack, Data model, roadmap, MVP criteria).
+- **Places** (2026-12-11): a place is a point on the map plus a radius. "This place over time" lists the photos within the radius, in date order (M4.003). docs/design.md updated (Timeline).
+- **Copyright claims** (2026-12-11): nobody judges them and nobody is on call. They follow the DMCA process automatically: a confirmed notice hides the photo, the municipality may counter-notice, and the photo returns after 10–14 business days unless the claimant reports a lawsuit (M3.007). docs/design.md updated (Flag this photo).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
 
 These are decisions the design doc leaves open. The task that needs each answer is listed; it should not be finished until the question is settled.
 
-1. **Passkey and TOTP** (M1.018, M1.019): proposed that a passkey sign-in counts as two-factor and skips the TOTP prompt.
-2. **"One place" in the timeline** (M4.003): grouped by distance between subjects, by shared current address, or by an explicit "place" record.
-3. **Who decides copyright claims** (M5.007): proposed that copyright claims stay with the admin even after representatives can decide other flags.
-4. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.
+1. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.

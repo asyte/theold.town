@@ -37,11 +37,11 @@ Each municipality's site centers on an interactive map of its photos.
 - **Map:** markers on each photo's subject (clustered when dense), search by address or photo, date and decade filters, current location and nearby photos, camera-direction arrows, directions to a photo's safe viewing spot, and optional historical map and aerial overlays.
 - **Photo page:** a permanent link showing whatever is known: title, optional text (from a caption to a longer story), date or date range, historical and current address, photographer, source, rights, location, camera direction and location accuracy. Shared links preview the photo and its title.
 - **Versions:** original, restored, colorized and present-day, with full-resolution zoom where available.
-- **Timeline:** filter by year, decade or date range, and see one place's photos in date order.
+- **Timeline:** filter by year, decade or date range, and see one place's photos in date order. A place is a point on the map and a radius around it.
 - **Then and now:** compare with present-day images side by side, with a slider, or as an overlay.
 - **Albums:** titled groups of photos with their own text (a street, a building, an event), each with a permanent link. A photo can be in several albums.
 - **Walking tours:** self-guided tours that also work from home and can be saved to the phone for poor signal. Albums added to a tour are split into individual photo stops, and each stop has an "In albums:" list linking to its albums' text.
-- **Flag this photo:** after a CAPTCHA, anyone can flag a photo as inappropriate, unrelated or wrongly described, a copyright problem, or a privacy concern about a living person, with a short note. Flags go to the municipality's representative and the admin. A copyright claim also needs the claimant's name and email, the rights owner, where the original is published, and a good-faith statement. Once the claimant confirms by email, the photo is hidden until review; unconfirmed claims are reviewed with the photo left up.
+- **Flag this photo:** after a CAPTCHA, anyone can flag a photo as inappropriate, unrelated or wrongly described, a copyright problem, or a privacy concern about a living person, with a short note. Flags go to the municipality's representative and the admin. Copyright claims follow the US DMCA notice-and-counter-notice process, so nobody has to judge them: a notice needs the claimant's name and contact details, the work, where the original is published, and good-faith and accuracy statements signed under penalty of perjury. Once the claimant confirms by email, the photo is hidden automatically and its municipality is told. The municipality may file a counter-notice, and the photo then returns after 10–14 business days unless the claimant reports a lawsuit. Unconfirmed claims are handled as ordinary flags. The project registers a DMCA designated agent.
 - **AR overlay (late stage):** at a photo's spot, lay the original or colorized photo over the live camera view, adjusting transparency, position, size and rotation. Automatic alignment may follow.
 
 ## Admin panel
@@ -65,9 +65,9 @@ One panel at `admin.theold.town`. The admin manages everything. Each municipalit
 
 Only the admin and representatives sign in; the public sites have no accounts or registration. Public accounts may come later only if a feature needs them.
 
-- **Sign-in:** a passkey (WebAuthn/FIDO2, including hardware security keys) or a password, with optional authenticator-app two-factor (TOTP) and one-time backup codes. There is no public sign-up.
-- **Accounts:** one admin to start, with several passkeys allowed as backups. Representatives get a temporary password from the admin, changed at first sign-in. Passwords are hashed with Argon2id, and repeated failed sign-ins are slowed down.
-- **Recovery:** the admin is set up and recovered only with command-line tools run with authorized server access. They create the admin; enroll, list and revoke passkeys; reset the password and two-factor; end sessions; and issue a short-lived, single-use authorization to enroll a replacement passkey. There is no web-based bypass. Representatives reset a password, passkey or two-factor with a short-lived, single-use emailed link, or the admin resets them.
+- **Sign-in:** email and password, designed to work well with password managers. There is no public sign-up.
+- **Accounts:** one admin to start. Representatives get a temporary password from the admin, changed at first sign-in. Passwords must be at least 12 characters and are hashed with Argon2id, and repeated failed sign-ins are slowed down.
+- **Recovery:** the admin is set up and recovered only with command-line tools run with authorized server access. They create the admin, reset the password and end sessions. There is no web-based bypass. Representatives reset their password with a short-lived, single-use emailed link, or the admin resets it.
 
 ## Technical design
 
@@ -90,7 +90,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Walking routes | Valhalla (open source, self-hosted, OpenStreetMap data): optimized stop order and pedestrian routes |
 | Database | PostgreSQL with PostGIS |
 | Image storage | Local disk, or off-site S3-compatible storage (such as Backblaze B2, Cloudflare R2 or Amazon S3), one bucket per municipality |
-| Sign-in | WebAuthn/FIDO2 passkeys; Argon2id-hashed passwords; optional TOTP two-factor |
+| Sign-in | Email and password; Argon2id-hashed passwords; server-side sessions |
 | Email | Hosted sending service (such as Amazon SES or Postmark) over SMTP; no mail server to run |
 | Translation | gettext (Babel) for interface text; optional Google Cloud Translation for content |
 | Upload check | Optional Google Cloud Vision (Web Detection, SafeSearch) |
@@ -113,8 +113,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Walking tour | Ordered stops, one per photo |
 | Flag | Reason, note and status; claimant details for copyright claims |
 | Policy document | One dated version of a policy page in Markdown, plus records of who accepted which terms |
-| User | The admin or a representative: password hash, two-factor secret and, for a representative, their municipality |
-| Passkey | A registered sign-in credential |
+| User | The admin or a representative: email, password hash and, for a representative, their municipality |
 
 ## Historical standards
 
@@ -132,18 +131,18 @@ Four phases: the interactive map first, augmented reality last. Every feature in
 
 1. **Core platform:** shared app and subdomains; sign-in and command-line recovery; dashboard and activity log; municipality setup; photo upload, publishing and placement; public map with self-hosted tiles, search, filters and clustering; photo pages with original and colorized versions, link previews and a sitemap; public flags; web image copies with hidden data removed; backups; license chosen and policy pages published before public release.
 2. **Historical exploration:** albums, timeline, camera-direction arrows and then-and-now views; restored and present-day versions with zoom; historical map and aerial overlays; nearby photos and directions to safe viewing spots; optional upload check; bulk tools.
-3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords, optional passkeys and emailed recovery; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; community contribution tools and AI-assisted cataloguing.
+3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords and emailed password reset; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; community contribution tools and AI-assisted cataloguing.
 4. **Augmented reality and 3D (late stage):** camera overlays with manual alignment; automatic alignment and advanced camera positioning; 3D historical reconstruction.
 
 ## MVP acceptance criteria
 
 The first release is done when the admin, without touching code or the database, can:
 
-1. Sign in with a passkey or a password.
+1. Sign in with an email and password.
 2. Create a municipality and assign its subdomain.
 3. Set its default map center and zoom.
 4. Upload a photo, add its metadata and coordinates, and optionally add a colorized version.
 5. Publish the photo.
 6. Open the municipality's public site without signing in and see the photo at its map location.
 
-The same steps must work for every later municipality, and a lost admin passkey, password or two-factor device must be recoverable with the server-side tools.
+The same steps must work for every later municipality, and a lost admin password must be recoverable with the server-side tools.
