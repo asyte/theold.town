@@ -85,7 +85,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 
 | Part | Choice |
 | --- | --- |
-| App | Python with FastAPI; server-rendered Jinja templates, with JavaScript only for the map, comparison sliders and AR |
+| App | Python with FastAPI; server-rendered Jinja templates, with JavaScript used wherever it helps (self-hosted, loaded only on pages that need it) |
 | Maps | MapLibre GL JS (open source) with self-hosted OpenStreetMap vector tiles (such as Protomaps PMTiles), cut to each municipality's area and stored in its own bucket |
 | Walking routes | Valhalla (open source, self-hosted, OpenStreetMap data): optimized stop order and pedestrian routes |
 | Database | PostgreSQL with PostGIS |
@@ -97,7 +97,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | CAPTCHA | Self-hosted, open-source proof-of-work (such as ALTCHA): no tracking, no puzzles |
 | AR | Browser camera first; three.js with LocAR.js for automatic placement later |
 | Historical map prep | QGIS |
-| Code and hosting | Git and GitHub; Docker-compatible hosting |
+| Code and hosting | Git and GitHub; native install on a Linux server (no Docker): a Python 3.12 virtual environment, systemd and Caddy |
 
 ### Data model
 
@@ -132,7 +132,7 @@ Four phases: the interactive map first, augmented reality last. Every feature in
 
 1. **Core platform:** shared app and subdomains; sign-in and command-line recovery; dashboard and activity log; municipality setup; photo upload, publishing and placement; public map with self-hosted tiles, search, filters and clustering; photo pages with original and colorized versions, link previews and a sitemap; public flags; web image copies with hidden data removed; backups; license chosen and policy pages published before public release.
 2. **Historical exploration:** albums, timeline, camera-direction arrows and then-and-now views; restored and present-day versions with zoom; historical map and aerial overlays; nearby photos and directions to safe viewing spots; optional upload check; bulk tools.
-3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords, optional passkeys and emailed recovery; more municipalities, the homepage map, translations and printable signs; self-hosting guide, Docker packaging and data export; community contribution tools and AI-assisted cataloguing.
+3. **Tours, representatives and expansion:** walking tours with offline saving; representatives with admin-issued passwords, optional passkeys and emailed recovery; more municipalities, the homepage map, translations and printable signs; self-hosting guide, a scripted native install package and data export; community contribution tools and AI-assisted cataloguing.
 4. **Augmented reality and 3D (late stage):** camera overlays with manual alignment; automatic alignment and advanced camera positioning; 3D historical reconstruction.
 
 ## MVP acceptance criteria

@@ -1,0 +1,302 @@
+# The Old Town: milestones and tasks
+
+This folder breaks [docs/design.md](../docs/design.md) (v0.5) into milestones and tasks. Each task is one file that follows [task_template.md](task_template.md) and is sized to be about one pull request.
+
+## Conventions
+
+- **Milestones:** roadmap phase 1 is split into `M1` core platform (admin side), `M2` public map and `M3` public website and launch. Phases 2–4 are one milestone each: `M4` historical exploration, `M5` tours, representatives and expansion, `M6` augmented reality and 3D. Each milestone has a folder (`M1/` and so on).
+- **Task ID:** `M{milestone}.{task:03d}`, for example `M1.019`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
+- **Status:** `Todo` · `In progress` · `Blocked` · `Review` · `Done` · `Deferred` (parked by the owner; don't start). Update the `Status:` line in the task file as work moves.
+- **Needs:** task IDs that must be `Done` first. `none` means the task can start at any time. Each later milestone starts once the previous milestone's final task is done (for example `M3.015`), plus any specific dependencies.
+- **Groundwork:** tasks marked *(groundwork)* are not features named in the design doc. They are plumbing or checks that the doc's features depend on (CI, logging, the job queue, the security review and so on). Each says in its Context which feature it supports.
+- **Read First:** files that do not exist yet are created by an earlier task (noted in parentheses). If a path changes during implementation, update the later tasks that point to it.
+- **Phase gating:** do not pull a later phase's feature forward without updating the design doc.
+
+## Planned code layout
+
+Tasks refer to these paths. M1.001 creates the skeleton.
+
+```
+app/
+  main.py          app factory, middleware
+  config.py        settings from .env
+  db.py            engine, session, base model
+  hosts.py         host/subdomain resolution
+  jobs/            Postgres-backed background jobs and worker
+  storage/         local-disk and S3-compatible storage
+  auth/            sessions, passwords, passkeys, TOTP, authorization
+  models/          SQLAlchemy models
+  admin/           admin routers
+  public/          public-site routers
+  images/          derivatives, EXIF stripping
+  tiles/           basemap extraction, historical map tiles
+  i18n/            Babel catalogs
+  cli.py           command-line tools (Typer)
+  templates/       Jinja templates (admin/, public/, email/)
+  static/          CSS, minimal JS, vendored MapLibre, fonts, sprites
+migrations/        Alembic
+tests/             unit, integration, e2e (Playwright)
+docs/              design, ops, self-hosting
+```
+
+**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Python 3.12 in a `.venv` with pip, systemd, Caddy).
+
+Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`py -3.12 -m venv .venv`), pip with pip-tools pins, ruff, mypy, pytest, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
+
+## Milestones
+
+Roadmap phase 1 is split into three milestones (M1 core platform, M2 public map, M3 public website and launch); phases 2, 3 and 4 are one milestone each (M4, M5, M6). Tasks are grouped by area within each milestone.
+
+### M1: Core platform
+
+Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
+
+**Done when:** The app runs with CI; the admin signs in (passkey or password, optional TOTP) and can recover from the CLI; municipalities are created with subdomain, map view and generated tiles; photos are uploaded, described, placed and published under the Historical standards.
+
+**Foundation**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M1.001](M1/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
+| [M1.002](M1/M1.002-license.md) | Choose and add the open-source license | none |
+| [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
+| [M1.004](M1/M1.004-local-dev-environment.md) | Local development environment (native, no Docker) *(groundwork)* | M1.001 |
+| [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
+| [M1.006](M1/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |
+| [M1.007](M1/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
+| [M1.008](M1/M1.008-i18n-scaffolding.md) | Interface translation scaffolding *(groundwork)* | M1.007 |
+| [M1.009](M1/M1.009-ci-pipeline.md) | Continuous integration *(groundwork)* | M1.001 M1.005 |
+| [M1.010](M1/M1.010-logging-privacy.md) | Logging, error handling and privacy-safe request logs *(groundwork)* | M1.006 |
+| [M1.011](M1/M1.011-background-jobs.md) | Background job runner *(groundwork)* | M1.005 |
+| [M1.012](M1/M1.012-storage-abstraction.md) | Storage abstraction (local disk and S3-compatible) | M1.003 |
+
+**Authentication and recovery**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M1.013](M1/M1.013-user-and-passkey-models.md) | User and passkey models | M1.005 |
+| [M1.014](M1/M1.014-sessions-and-csrf.md) | Sessions and CSRF protection *(groundwork)* | M1.013 M1.006 |
+| [M1.015](M1/M1.015-password-sign-in.md) | Password hashing and password sign-in | M1.014 M1.007 |
+| [M1.016](M1/M1.016-sign-in-throttling.md) | Sign-in throttling and security events | M1.015 |
+| [M1.017](M1/M1.017-authorization-layer.md) | Authorization layer *(groundwork)* | M1.014 |
+| [M1.018](M1/M1.018-totp-and-backup-codes.md) | TOTP two-factor and backup codes | M1.015 M1.016 |
+| [M1.019](M1/M1.019-passkeys.md) | Passkey registration and sign-in | M1.015 M1.016 |
+| [M1.020](M1/M1.020-account-settings.md) | Account settings page | M1.018 M1.019 |
+| [M1.021](M1/M1.021-recovery-cli.md) | Admin setup and recovery command-line tools | M1.018 M1.019 |
+| [M1.022](M1/M1.022-activity-log.md) | Activity log foundation | M1.013 M1.017 |
+
+**Municipalities and map tiles**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M1.023](M1/M1.023-admin-panel-shell.md) | Admin panel shell *(groundwork)* | M1.007 M1.008 M1.017 |
+| [M1.024](M1/M1.024-municipality-model.md) | Municipality model | M1.005 M1.013 |
+| [M1.025](M1/M1.025-municipality-crud.md) | Municipality create and edit in the admin panel | M1.023 M1.024 M1.022 M1.012 |
+| [M1.026](M1/M1.026-municipality-host-resolution.md) | Municipality host resolution | M1.024 M1.006 |
+| [M1.027](M1/M1.027-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
+| [M1.028](M1/M1.028-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.025 M1.027 |
+| [M1.029](M1/M1.029-tile-generation-job.md) | Per-municipality tile generation job | M1.028 M1.011 |
+| [M1.030](M1/M1.030-publish-municipality.md) | Publish and unpublish a municipality | M1.026 M1.029 |
+
+**Photos and images**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M1.031](M1/M1.031-photo-data-model.md) | Photograph, image asset, location and source models | M1.024 |
+| [M1.032](M1/M1.032-image-upload.md) | Image upload and original storage | M1.031 M1.023 M1.012 |
+| [M1.033](M1/M1.033-web-derivatives.md) | Web image copies with EXIF removed | M1.032 M1.011 |
+| [M1.034](M1/M1.034-photo-metadata-editing.md) | Photo metadata editing | M1.031 M1.023 M1.022 |
+| [M1.035](M1/M1.035-photo-placement-editor.md) | Photo placement editor (subject, camera cone, viewing spot) | M1.034 M1.028 |
+| [M1.036](M1/M1.036-publishing-workflow.md) | Publishing workflow and historical standards checks | M1.034 M1.035 M1.033 |
+| [M1.037](M1/M1.037-photo-list-and-preview.md) | Admin photo list, preview and cover photo | M1.034 |
+| [M1.038](M1/M1.038-image-versions.md) | Restored, colorized and present-day versions | M1.032 M1.033 |
+
+### M2: Public map
+
+Roadmap phase 1, part 2 of 3. Folder: [M2/](M2/)
+
+**Done when:** A published municipality has a public map on its subdomain with self-hosted tiles, clustered markers, an accessible photo list, address and photo search, and date filters.
+
+**Public map**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M2.001](M2/M2.001-public-layout.md) | Public site layout and municipality home | M1.030 M1.008 |
+| [M2.002](M2/M2.002-public-map-tiles.md) | Public map with the municipality's own tiles | M2.001 M1.029 |
+| [M2.003](M2/M2.003-photo-geojson-api.md) | Published photos GeoJSON endpoint | M1.036 |
+| [M2.004](M2/M2.004-map-markers-clustering.md) | Map markers, clustering and accessible photo list | M2.002 M2.003 |
+| [M2.005](M2/M2.005-local-address-geocoder.md) | Local address geocoder for map search | M1.028 M1.011 M1.031 |
+| [M2.006](M2/M2.006-search.md) | Search by address or photo | M2.004 M2.005 |
+| [M2.007](M2/M2.007-date-filters.md) | Date and decade filters on the map | M2.004 |
+
+### M3: Public website and launch
+
+Roadmap phase 1, part 3 of 3. Folder: [M3/](M3/)
+
+**Done when:** Photo pages with link previews and a sitemap; flags and copyright claims; policy pages; dashboard and alerts; backups; production; security review; all six MVP acceptance criteria pass for two municipalities; `pontiac.theold.town` is live.
+
+**Public pages**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M3.001](M3/M3.001-photo-page.md) | Public photo page | M2.001 M1.036 M1.033 |
+| [M3.002](M3/M3.002-link-previews-sitemap.md) | Link previews, sitemap and robots.txt | M3.001 |
+| [M3.003](M3/M3.003-accessibility-performance.md) | Accessibility and performance pass for public pages *(groundwork)* | M2.004 M3.001 M3.002 M2.006 M2.007 |
+
+**Email and flags**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M3.004](M3/M3.004-email-sending.md) | Email sending | M1.003 M1.011 |
+| [M3.005](M3/M3.005-altcha-captcha.md) | Self-hosted proof-of-work CAPTCHA (ALTCHA) | M1.006 M1.003 |
+| [M3.006](M3/M3.006-public-flag-form.md) | Flag model and public "Flag this photo" form | M3.005 M3.001 M3.004 |
+| [M3.007](M3/M3.007-copyright-claim-flow.md) | Copyright claim confirmation and hiding | M3.006 |
+| [M3.008](M3/M3.008-flag-review.md) | Flag review in the admin panel | M3.007 M1.022 M1.023 |
+
+**Policy pages**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M3.009](M3/M3.009-policy-pages.md) | Policy pages with versions | M1.023 M2.001 |
+| [M3.010](M3/M3.010-policy-texts.md) | Write the policy texts *(groundwork)* | M1.002 M1.010 M3.003 |
+
+**Operations and launch**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M3.011](M3/M3.011-dashboard-and-alerts.md) | Dashboard and alerts | M3.008 M1.037 M1.012 |
+| [M3.012](M3/M3.012-backups-and-restore.md) | Backups and documented restore | M1.012 M1.011 M3.004 |
+| [M3.013](M3/M3.013-production-deployment.md) | Production deployment (native, no Docker) *(groundwork)* | M1.009 M3.012 M1.030 |
+| [M3.014](M3/M3.014-security-review.md) | Pre-launch security review *(groundwork)* | M3.013 M3.008 M1.021 |
+| [M3.015](M3/M3.015-mvp-acceptance-and-pilot-launch.md) | MVP acceptance and Pontiac pilot launch | M3.009 M3.010 M3.011 M3.014 M3.003 |
+
+### M4: Historical exploration
+
+Roadmap phase 2. Folder: [M4/](M4/)
+
+**Done when:** Albums, timeline, camera-direction arrows, then-and-now, restored and present-day versions with zoom, historical overlays, nearby photos, directions, optional upload check and bulk tools are live.
+
+**Albums, timeline and versions**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M4.001](M4/M4.001-album-model-and-editor.md) | Album model and admin editor | M3.015 |
+| [M4.002](M4/M4.002-public-album-pages.md) | Public album pages | M4.001 |
+| [M4.003](M4/M4.003-timeline.md) | Timeline | M3.015 |
+| [M4.004](M4/M4.004-restored-and-present-day-display.md) | Restored and present-day versions on public pages | M3.015 |
+| [M4.005](M4/M4.005-full-resolution-zoom.md) | Full-resolution zoom | M4.004 |
+| [M4.006](M4/M4.006-then-and-now.md) | Then-and-now comparison | M4.004 |
+| [M4.007](M4/M4.007-camera-direction-arrows.md) | Camera-direction arrows on the map | M3.015 |
+
+**Historical maps and visitor location**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M4.008](M4/M4.008-historical-map-processing.md) | Historical map model and tile processing | M3.015 |
+| [M4.009](M4/M4.009-historical-map-admin.md) | Historical map management in the admin panel | M4.008 |
+| [M4.010](M4/M4.010-public-historical-overlays.md) | Historical map and aerial overlays on the public map | M4.009 |
+| [M4.011](M4/M4.011-current-location-nearby.md) | Current location and nearby photos | M3.015 |
+| [M4.012](M4/M4.012-directions-to-viewing-spot.md) | Directions to a photo's safe viewing spot | M4.011 |
+
+**Upload check and bulk tools**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M4.013](M4/M4.013-upload-check.md) | Optional upload check with Google Cloud Vision | M3.015 |
+| [M4.014](M4/M4.014-multi-upload.md) | Multi-upload | M3.015 |
+| [M4.015](M4/M4.015-bulk-editing.md) | Bulk editing | M4.014 |
+| [M4.016](M4/M4.016-csv-import.md) | CSV import | M4.014 |
+| [M4.017](M4/M4.017-geojson-import.md) | GeoJSON import | M4.016 |
+| [M4.018](M4/M4.018-duplicate-detection.md) | Duplicate detection | M4.014 |
+| [M4.019](M4/M4.019-collection-export.md) | Collection export | M4.016 |
+
+### M5: Tours, representatives and expansion
+
+Roadmap phase 3. Folder: [M5/](M5/)
+
+**Done when:** Representatives work in their own municipality; tours are optimized and save offline; signs print; the homepage map, translations, GeoJSON download, export/import and a native self-hosting package exist; a second municipality is onboarded. (Plans and billing are deferred.)
+
+**Representatives**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M5.001](M5/M5.001-representative-accounts.md) | Representative accounts | M3.015 |
+| [M5.002](M5/M5.002-municipality-scoping.md) | Enforce municipality scoping for representatives | M5.001 |
+| [M5.003](M5/M5.003-representative-email-recovery.md) | Emailed recovery for representatives | M5.001 M3.004 |
+| [M5.004](M5/M5.004-representative-map-settings.md) | Representative access to map settings | M5.002 |
+| [M5.005](M5/M5.005-policy-acceptance.md) | Accept changed terms at sign-in | M5.001 |
+| [M5.006](M5/M5.006-undo-representative-changes.md) | Review and undo representatives' changes | M5.002 |
+| [M5.007](M5/M5.007-representative-flag-notifications.md) | Flag notifications and review for representatives | M5.002 |
+
+**Walking tours and signs**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M5.008](M5/M5.008-valhalla-routing-service.md) | Valhalla routing service (native install) *(groundwork)* | M3.013 |
+| [M5.009](M5/M5.009-tour-builder.md) | Walking tour model and admin builder | M5.008 M4.001 |
+| [M5.010](M5/M5.010-public-tour-page.md) | Public walking tour page | M5.009 |
+| [M5.011](M5/M5.011-offline-tours.md) | Save tours for offline use | M5.010 |
+| [M5.012](M5/M5.012-printable-signs.md) | Printable QR-code signs | M5.010 |
+
+**Expansion and self-hosting**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M5.013](M5/M5.013-homepage-map.md) | Homepage map of all municipalities | M3.015 |
+| [M5.014](M5/M5.014-interface-translations.md) | Interface translations | M3.015 |
+| [M5.015](M5/M5.015-machine-translation.md) | Machine translation of content | M5.014 M4.013 |
+| [M5.016](M5/M5.016-plans-and-bandwidth.md) | Plans, bandwidth tracking and usage notices *(deferred)* | M3.015 M4.013 |
+| [M5.017](M5/M5.017-public-geojson-download.md) | Public GeoJSON download | M3.015 |
+| [M5.018](M5/M5.018-export-import-bundle.md) | Municipality export and import between hosted and self-hosted sites | M4.019 M4.017 |
+| [M5.019](M5/M5.019-self-hosting-package.md) | Self-hosting package (native install) | M3.013 M5.008 |
+| [M5.020](M5/M5.020-self-hosting-guide.md) | Self-hosting guide | M5.019 M5.018 |
+| [M5.021](M5/M5.021-new-municipality-runbook.md) | New municipality onboarding runbook *(groundwork)* | M5.001 |
+
+**Community and AI**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M5.022](M5/M5.022-community-contributions.md) | Community contribution tools (design and first increment) | M5.002 |
+| [M5.023](M5/M5.023-ai-assisted-cataloguing.md) | AI-assisted cataloguing (design and first increment) | M5.002 |
+
+### M6: Augmented reality and 3D
+
+Roadmap phase 4 (late stage). Folder: [M6/](M6/)
+
+**Done when:** The manual-alignment camera overlay ships; research on automatic placement, automatic alignment and 3D is reviewed and decided.
+
+**AR overlay**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M6.001](M6/M6.001-ar-camera-overlay.md) | AR camera overlay with manual alignment | M3.015 M4.006 |
+| [M6.002](M6/M6.002-arrive-at-spot-guidance.md) | Guidance to the viewing spot and direction | M6.001 M4.011 |
+| [M6.003](M6/M6.003-ar-device-and-accessibility-testing.md) | AR device compatibility and accessibility testing *(groundwork)* | M6.002 |
+
+**Research**
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M6.004](M6/M6.004-automatic-placement-research.md) | Research: location-based automatic placement (three.js and LocAR.js) | M6.003 |
+| [M6.005](M6/M6.005-automatic-alignment-research.md) | Research: automatic image alignment | M6.004 |
+| [M6.006](M6/M6.006-3d-reconstruction-research.md) | Research: 3D historical reconstruction | M6.004 |
+
+## Decisions
+
+Owner decisions made while planning. They take precedence over earlier wording in the tasks.
+
+- **No Docker** (2026-12-11): native installs everywhere; docs/design.md updated (Stack table, roadmap phase 3).
+- **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `py -3.12 -m venv .venv`, installed with pip. No uv.
+- **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
+- **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
+- **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
+
+## Open questions
+
+These are decisions the design doc leaves open. The task that needs each answer is listed; it should not be finished until the question is settled.
+
+1. **License** (M1.002): undecided. Options include AGPL-3.0 (keeps hosted forks open) vs MIT/Apache-2.0 for code, and CC BY-SA 4.0 for docs. Needed before public release (M3.010 policy texts depend on it).
+2. **Passkey and TOTP** (M1.018, M1.019): proposed that a passkey sign-in counts as two-factor and skips the TOTP prompt.
+3. **"One place" in the timeline** (M4.003): grouped by distance between subjects, by shared current address, or by an explicit "place" record.
+4. **Who decides copyright claims** (M5.007): proposed that copyright claims stay with the admin even after representatives can decide other flags.
+5. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.
