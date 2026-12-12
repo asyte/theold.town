@@ -39,7 +39,7 @@ tests/             unit, integration, e2e (Playwright)
 docs/              design, ops, self-hosting
 ```
 
-**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Redis, Python 3.12 in a `.venv` with pip, systemd, Caddy). Development runs in WSL2 Ubuntu on Windows 11, set up like production.
+**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Redis, Python 3.12 in a `.venv` with pip, systemd, nginx). Development runs in WSL2 Ubuntu on Windows 11, set up like production.
 
 Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`python3.12 -m venv .venv`, in WSL), pip with pip-tools pins, ruff, mypy, pytest, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
 
@@ -307,6 +307,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Image size** (2026-12-11): The Old Town is a website, not an archive. Uploads larger than 2,400 px on the long edge (configurable) are scaled down on upload and only that copy is kept; municipalities keep their own full-resolution scans. Images are stored and served as WebP; only the link-preview image is JPEG. Zoom uses the largest web copy, loaded only when the viewer is opened (M1.030, M1.031, M4.005). docs/design.md updated (Principles, Versions, Images).
 - **Map extracts** (2026-12-11): each town's map is cut straight from Protomaps' published world map online, reading only the parts needed; no large map files are stored. Only a small low-zoom world map is kept, for the homepage and admin overview (M1.025, M1.027).
 - **Finding municipalities** (2026-12-11): the admin types a town name with autocomplete from a local copy of the US Census list of places; its official outline (Census, or OpenStreetMap as fallback and outside the US) becomes the first tile area and default view (M1.037). docs/design.md updated.
+- **HTTPS proxy** (2026-12-11): nginx in development and production (certbot DNS-01 for the wildcard certificate). Development runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.014, M3.013).
 - **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (WSL in development, systemd in production), with Celery beat for periodic jobs (M1.011).
 - **Representative invites** (2026-12-11): no temporary passwords. The admin invites a representative by email; a single-use link lets them set their own password. Admin-initiated resets send the same kind of link (M5.001, M5.003).
 - **Public image copies** (2026-12-11): a private stored copy is kept per image; public copies exist only while a photo is published. Hiding a photo (unpublish, archive, copyright removal) deletes its public copies and clears the CDN; bringing it back regenerates them. Drafts are previewed through an admin-only route (M1.031, M1.034, M3.007).

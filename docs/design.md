@@ -101,7 +101,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | CAPTCHA | Self-hosted, open-source proof-of-work (such as ALTCHA): no tracking, no puzzles |
 | AR | Browser camera first; three.js with LocAR.js for automatic placement later |
 | Historical map prep | QGIS |
-| Code and hosting | Git and GitHub; native install on a Linux server (no Docker): a Python 3.12 virtual environment, systemd and Caddy |
+| Code and hosting | Git and GitHub; native install on a Linux server (no Docker): a Python 3.12 virtual environment, systemd and nginx as the HTTPS proxy |
 
 ### Data model
 
