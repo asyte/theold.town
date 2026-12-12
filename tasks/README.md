@@ -182,7 +182,7 @@ Roadmap phase 2. Folder: [M4/](M4/)
 | [M4.002](M4/M4.002-public-album-pages.md) | Public album pages | M4.001 |
 | [M4.003](M4/M4.003-timeline.md) | Timeline | M3.015 |
 | [M4.004](M4/M4.004-restored-and-present-day-display.md) | Restored and present-day versions on public pages | M3.015 |
-| [M4.005](M4/M4.005-full-resolution-zoom.md) | Full-resolution zoom | M4.004 |
+| [M4.005](M4/M4.005-photo-zoom-viewer.md) | Photo viewer with zoom | M4.004 |
 | [M4.006](M4/M4.006-then-and-now.md) | Then-and-now comparison | M4.004 |
 | [M4.007](M4/M4.007-camera-direction-arrows.md) | Camera-direction arrows on the map | M3.015 |
 
@@ -300,7 +300,8 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Community contributions** (2026-12-11): happen outside The Old Town. Each municipality gets a public profile page with a contact form (email and text, no attachments) that emails its representatives; representatives check the rights of any photo they receive before uploading it (M5.022). docs/design.md updated (Public features, roadmap phase 3).
 - **AI cataloguing** (2026-12-11): no AI features. Representatives may use any tool they like (for example an AI app on their phone or in their browser) to help write descriptions, and enter the text as their own; The Old Town never handles AI services or API keys. docs/design.md updated (roadmap phase 3).
 - **AI features** (2026-12-11): AI restoration is the only feature that edits images with AI. The optional upload check (M4.013) and machine translation (M5.015) also use AI services and stay.
-- **AI restoration** (2026-12-11): one-click restore (fix fading and color) and colorize. The AI works on a small copy and only its color is laid over the original full-resolution photo, so detail is never altered. The engine (built-in script, self-hosted model or hosted service such as OpenAI's) is chosen by comparison in M4.020; hidden if the engine is missing or not working. A fixed number of free restorations per municipality per month; buying more waits for plans and billing (M4.020, M5.016). docs/design.md updated.
+- **AI restoration** (2026-12-11): one-click restore (fix fading and color) and colorize. The AI works on a small copy and only its color is laid over the stored photo, so detail is never altered. The engine (built-in script, self-hosted model or hosted service such as OpenAI's) is chosen by comparison in M4.020; hidden if the engine is missing or not working. A fixed number of free restorations per municipality per month; buying more waits for plans and billing (M4.020, M5.016). docs/design.md updated.
+- **Image size** (2026-12-11): The Old Town is a website, not an archive. Uploads larger than 2,400 px on the long edge (configurable) are scaled down on upload and only that copy is kept; municipalities keep their own full-resolution scans. Images are stored and served as WebP; only the link-preview image is JPEG. Zoom uses the largest web copy, loaded only when the viewer is opened (M1.030, M1.031, M4.005). docs/design.md updated (Principles, Versions, Images).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions

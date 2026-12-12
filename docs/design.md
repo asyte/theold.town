@@ -14,7 +14,7 @@ The Old Town puts historical photographs on a modern interactive map, so people 
 
 - **Open:** open-source code and docs, built with the community. Each municipality's photo locations and details can be downloaded as GeoJSON; the images are excluded, since their rights vary.
 - **Free and private:** free for the public, with no ads, public accounts, trackers or third-party analytics. A visitor's location stays in their browser. Voluntary contributions welcome.
-- **Honest:** originals are never altered, and sources and uncertainty are always shown (see Historical standards).
+- **Honest:** a photo's content is never altered (uploads are only resized), and sources and uncertainty are always shown (see Historical standards).
 - **Accessible:** public pages meet WCAG 2.2 AA and work well on phones.
 - **Multilingual:** each municipality picks its languages from those with a complete interface translation, so no screen is half-translated. With a translation key set, photo, album and tour text can also be machine-translated, labeled as such and correctable by a representative.
 - **Cheap and portable:** low running costs, optional services switched on by keys in `.env`, and data that moves freely between the shared site and a self-hosted copy.
@@ -36,7 +36,7 @@ Each municipality's site centers on an interactive map of its photos.
 
 - **Map:** markers on each photo's subject (clustered when dense), search by address or photo, date and decade filters, current location and nearby photos, camera-direction arrows, directions to a photo's safe viewing spot, and optional historical map and aerial overlays.
 - **Photo page:** a permanent link showing whatever is known: title, optional text (from a caption to a longer story), date or date range, historical and current address, photographer, source, rights, location, camera direction and location accuracy. Shared links preview the photo and its title.
-- **Versions:** original, restored, colorized and present-day, with full-resolution zoom where available.
+- **Versions:** original, restored, colorized and present-day, with zoom.
 - **Timeline:** filter by year, decade or date range, and see one place's photos in date order. A place is a point on the map and a radius around it.
 - **Then and now:** compare with present-day images side by side, with a slider, or as an overlay.
 - **Albums:** titled groups of photos with their own text (a street, a building, an event), each with a permanent link. A photo can be in several albums.
@@ -52,7 +52,7 @@ One panel at `admin.theold.town`. The admin manages everything. Each municipalit
 - **Dashboard and alerts:** counts of municipalities, photos (draft, published, unlocated), original and colorized images, open flags and storage used. Flags and alerts are also emailed.
 - **Municipalities:** create, edit, publish and archive. Settings are name, state or region, country, subdomain, description, cover photo, languages, plan (free or paid, which the admin can override to grant any paid features free), map tile areas, and a default map view set by panning and zooming a live map. The admin or the municipality's representative draws one or more tile areas on the map (a downtown, an outlying village); tiles are generated for those areas only and regenerated when the areas change.
 - **Photos:** upload originals plus restored and colorized versions; edit metadata and text; assign a municipality; record source and rights; preview; save as draft; publish, unpublish or archive.
-- **AI restoration (optional):** when a restoration engine is set up, one click creates a restored version (fading, yellowing, color casts and contrast corrected) or a colorized version of a photo. Only color is taken from the AI, working on a small copy, and laid over the original full-resolution photo, so every detail stays as photographed. Results are new labelled versions, never replacements, and must be checked against the original before publishing. If the engine is missing or not working, the feature is not offered. This is the only feature that edits images with AI.
+- **AI restoration (optional):** when a restoration engine is set up, one click creates a restored version (fading, yellowing, color casts and contrast corrected) or a colorized version of a photo. Only color is taken from the AI, working on a small copy, and laid over the stored photo, so every detail stays as photographed. Results are new labelled versions, never replacements, and must be checked against the original before publishing. If the engine is missing or not working, the feature is not offered. This is the only feature that edits images with AI.
 - **Upload check (optional):** with a Google Cloud Vision key, each upload is checked for matches elsewhere on the web and for inappropriate content. Matches warn but never block.
 - **Placing photos:** three points are kept: the subject (where the map marker sits), where the photographer stood, and a safe public viewing spot. The camera is set as a view cone on the map: drag it to the photographer's spot, rotate it to the direction they faced, and widen or narrow it to the lens's view; tilt is optional and defaults to level. With position and direction set, a photo is AR-ready; without them it is a tap-to-open point of interest. Photos with unknown locations can stay unpublished until researched.
 - **Historical maps:** add georeferenced maps and aerial imagery for each municipality.
@@ -76,7 +76,7 @@ Only the admin and representatives sign in; the public sites have no accounts or
 One modular Python application, sized for a small project (no microservices), serves the admin panel and every public site from one database and one image store.
 
 - **Subdomains:** wildcard DNS and TLS cover every municipality; its subdomain goes live when it is published.
-- **Images:** originals are stored untouched, and each version is a separate file linked to the photo. Web copies in several sizes and modern formats (WebP or AVIF) are generated with embedded location and device data (EXIF) removed. Images live on local disk or off-site storage, chosen per site. Each municipality gets its own storage bucket (or its own folder on local disk), so storage and bandwidth can be tracked per municipality. Its map tiles, cut to the tile areas it chose, go in the same bucket.
+- **Images:** The Old Town is a website, not an archive. Every upload larger than a set size (2,400 px on the long edge by default) is scaled down on upload, and only that copy is kept; municipalities keep their own full-resolution scans. A photo's content is never otherwise altered, and each version is a separate file linked to the photo. Images are stored and served as WebP (link previews use one JPEG copy). Web copies in several smaller sizes are generated with embedded location and device data (EXIF) removed. Images live on local disk or off-site storage, chosen per site. Each municipality gets its own storage bucket (or its own folder on local disk), so storage and bandwidth can be tracked per municipality. Its map tiles, cut to the tile areas it chose, go in the same bucket.
 - **Performance:** responsive, lazy-loaded images, marker clustering, spatial queries and caching; it must run well on phones and ordinary connections.
 - **Search engines:** photo and album pages are listed in a sitemap.
 - **Backups:** database and image backups, data export and documented restore steps.
@@ -96,7 +96,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Email | Hosted sending service (such as Amazon SES or Postmark) over SMTP; no mail server to run |
 | Translation | gettext (Babel) for interface text; optional Google Cloud Translation for content |
 | Upload check | Optional Google Cloud Vision (Web Detection, SafeSearch) |
-| AI restoration | Optional; a built-in script, a self-hosted open-source model or a hosted AI service, chosen by comparing accuracy, cost and data handling. Only color is taken from the AI and laid over the original's full-resolution detail |
+| AI restoration | Optional; a built-in script, a self-hosted open-source model or a hosted AI service, chosen by comparing accuracy, cost and data handling. Only color is taken from the AI and laid over the stored photo's detail |
 | CAPTCHA | Self-hosted, open-source proof-of-work (such as ALTCHA): no tracking, no puzzles |
 | AR | Browser camera first; three.js with LocAR.js for automatic placement later |
 | Historical map prep | QGIS |
