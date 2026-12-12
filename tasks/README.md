@@ -39,9 +39,9 @@ tests/             unit, integration, e2e (Playwright)
 docs/              design, ops, self-hosting
 ```
 
-**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Python 3.12 in a `.venv` with pip, systemd, Caddy).
+**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Python 3.12 in a `.venv` with pip, systemd, Caddy). Development runs in WSL2 Ubuntu on Windows 11, set up like production.
 
-Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`py -3.12 -m venv .venv`), pip with pip-tools pins, ruff, mypy, pytest, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
+Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`python3.12 -m venv .venv`, in WSL), pip with pip-tools pins, ruff, mypy, pytest, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
 
 ## Milestones
 
@@ -60,7 +60,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.001](M1/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
 | [M1.002](M1/M1.002-license.md) | Add the open-source licenses | none |
 | [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
-| [M1.004](M1/M1.004-local-dev-environment.md) | Local development environment (native, no Docker) *(groundwork)* | M1.001 |
+| [M1.004](M1/M1.004-local-dev-environment.md) | Development environment in WSL (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
 | [M1.006](M1/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |
 | [M1.007](M1/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
@@ -289,7 +289,9 @@ Roadmap phase 4 (late stage). Folder: [M6/](M6/)
 Owner decisions made while planning. They take precedence over earlier wording in the tasks.
 
 - **No Docker** (2026-12-11): native installs everywhere; docs/design.md updated (Stack table, roadmap phase 3).
-- **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `py -3.12 -m venv .venv`, installed with pip. No uv.
+- **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `python3.12 -m venv .venv`, installed with pip. No uv.
+- **Development environment** (2026-12-11): WSL2 Ubuntu on the owner's Windows 11 machine runs everything server-side, the same way as production; Windows is only the editor and browser (M1.004).
+- **Server over client** (2026-12-11): do as much as possible on the server. Exception: visitor location never leaves the phone, and The Old Town never knows where visitors are. Nearby photos are worked out on the phone (also offline); location features are hidden once location is denied or fails (M4.011). Tour routes are generated on the server and downloaded with offline tours; the phone's location (kept in the browser, works offline) shows a "you are here" dot and the next stop (M5.009–M5.011). Uploads are resized only on the server, after a warning, and can be replaced (M1.030, M1.036).
 - **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
 - **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
 - **Licenses** (2026-12-11): code AGPL-3.0-or-later; docs CC BY 4.0; data download CC BY 4.0; the project's own restorations and colorizations CC0 by default. Photos keep their own rights (M1.002).

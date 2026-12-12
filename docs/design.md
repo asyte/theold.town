@@ -13,7 +13,7 @@ The Old Town puts historical photographs on a modern interactive map, so people 
 **Principles**
 
 - **Open:** open-source code and docs, built with the community. Each municipality's photo locations and details can be downloaded as GeoJSON; the images are excluded, since their rights vary.
-- **Free and private:** free for the public, with no ads, public accounts, trackers or third-party analytics. A visitor's location stays in their browser. Voluntary contributions welcome.
+- **Free and private:** free for the public, with no ads, public accounts, trackers or third-party analytics. A visitor's location is used only when they allow it and never leaves their phone; The Old Town never knows where visitors are. Voluntary contributions welcome.
 - **Honest:** a photo's content is never altered (uploads are only resized), and sources and uncertainty are always shown (see Historical standards).
 - **Accessible:** public pages meet WCAG 2.2 AA and work well on phones.
 - **Multilingual:** each municipality picks its languages from those with a complete interface translation, so no screen is half-translated. With a translation key set, photo, album and tour text can also be machine-translated, labeled as such and correctable by a representative.
@@ -34,13 +34,13 @@ One app serves every municipality, each on its own subdomain. New municipalities
 
 Each municipality's site centers on an interactive map of its photos.
 
-- **Map:** markers on each photo's subject (clustered when dense), search by address or photo, date and decade filters, current location and nearby photos, camera-direction arrows, directions to a photo's safe viewing spot, and optional historical map and aerial overlays.
+- **Map:** markers on each photo's subject (clustered when dense), search by address or photo, date and decade filters, current location and nearby photos (worked out on the phone, also offline), camera-direction arrows, directions to a photo's safe viewing spot, and optional historical map and aerial overlays.
 - **Photo page:** a permanent link showing whatever is known: title, optional text (from a caption to a longer story), date or date range, historical and current address, photographer, source, rights, location, camera direction and location accuracy. Shared links preview the photo and its title.
 - **Versions:** original, restored, colorized and present-day, with zoom.
 - **Timeline:** filter by year, decade or date range, and see one place's photos in date order. A place is a point on the map and a radius around it.
 - **Then and now:** compare with present-day images side by side, with a slider, or as an overlay.
 - **Albums:** titled groups of photos with their own text (a street, a building, an event), each with a permanent link. A photo can be in several albums.
-- **Walking tours:** self-guided tours that also work from home and can be saved to the phone for poor signal. Albums added to a tour are split into individual photo stops, and each stop has an "In albums:" list linking to its albums' text.
+- **Walking tours:** self-guided tours that also work from home and can be saved to the phone for poor signal. Routes are generated on the server and included in the download. With permission, a "you are here" dot and the next stop are shown from the phone's location, which stays on the phone and works offline. Features that need location are hidden when location is turned off. Albums added to a tour are split into individual photo stops, and each stop has an "In albums:" list linking to its albums' text.
 - **Municipality profile:** a public page about the municipality with a contact form (email address and a text message, no attachments) that reaches its representatives. Community contributions, such as offering a photo, continue by email outside The Old Town, and the representative checks a photo's rights before uploading it.
 - **Flag this photo:** after a CAPTCHA, anyone can flag a photo as inappropriate, unrelated or wrongly described, a copyright problem, or a privacy concern about a living person, with a short note. Flags go to the municipality's representative and the admin. Copyright claims are handled automatically and never judged: a claim needs the claimant's name and contact details, the work, where the original is published, and good-faith and accuracy statements signed under penalty of perjury. Once the claimant confirms by email, the photo is removed and its municipality is told. The claimant can withdraw the claim to restore the photo; anyone who disagrees with a claim takes it up with the claimant directly. Unconfirmed claims are handled as ordinary flags. The project registers a DMCA designated agent.
 - **AR overlay (late stage):** at a photo's spot, lay the original or colorized photo over the live camera view, adjusting transparency, position, size and rotation. Automatic alignment may follow.
