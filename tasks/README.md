@@ -6,8 +6,8 @@ This folder breaks [docs/design.md](../docs/design.md) (v0.5) into milestones an
 
 - **Milestones:** roadmap phase 1 is split into `M1` core platform (admin side), `M2` public map and `M3` public website and launch. Phases 2–4 are one milestone each: `M4` historical exploration, `M5` tours, representatives and expansion, `M6` augmented reality and 3D. Each milestone has a folder (`M1/` and so on).
 - **Task ID:** `M{milestone}.{task:03d}`, for example `M1.017`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
-- **Status:** `Todo` · `In progress` · `Blocked` · `Review` · `Done` · `Deferred` (parked by the owner; don't start). Update the `Status:` line in the task file as work moves.
-- **Needs:** task IDs that must be `Done` first. `none` means the task can start at any time. Each later milestone starts once the previous milestone's final task is done (for example `M3.015`), plus any specific dependencies.
+- **Status:** `Open` or `Closed`. A task is `Closed` once it is done; deferred tasks stay `Open` and say so in their Context. Update the `Status:` line in the task file as work moves.
+- **Needs:** task IDs that must be `Closed` first. `none` means the task can start at any time. Each later milestone starts once the previous milestone's final task is done (for example `M3.015`), plus any specific dependencies.
 - **Groundwork:** tasks marked *(groundwork)* are not features named in the design doc. They are plumbing or checks that the doc's features depend on (CI, logging, the job queue, the security review and so on). Each says in its Context which feature it supports.
 - **Read First:** files that do not exist yet are created by an earlier task (noted in parentheses). If a path changes during implementation, update the later tasks that point to it.
 - **Phase gating:** do not pull a later phase's feature forward without updating the design doc.
@@ -316,7 +316,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (WSL in development, systemd in production), with Celery beat for periodic jobs (M1.011).
 - **Representative invites** (2026-12-11): no temporary passwords. The admin invites a representative by email; a single-use link lets them set their own password. Admin-initiated resets send the same kind of link (M5.001, M5.003).
 - **Public image copies** (2026-12-11): a private stored copy is kept per image; public copies exist only while a photo is published. Hiding a photo (unpublish, archive, copyright removal) deletes its public copies and clears the CDN; bringing it back regenerates them. Drafts are previewed through an admin-only route (M1.031, M1.034, M3.007).
-- **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
+- **Plans and billing** (2026-12-11): deferred. M5.016 stays `Open` but must not be started; plan fields are stored but have no effect.
 
 ## Open questions
 

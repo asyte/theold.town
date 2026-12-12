@@ -1,5 +1,5 @@
 M{milestone.id}.{task_id:03d}: {task_title}
-Status: {status}
+Status: {Open|Closed}
 Needs: {prerequisite_task_id} {prerequisite_task_id} {prerequisite_task_id}
 
 Read First:
