@@ -255,7 +255,7 @@ Roadmap phase 3. Folder: [M5/](M5/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M5.022](M5/M5.022-municipality-profile-and-contact.md) | Municipality public profile and contact form | M5.001 M3.004 M3.005 |
-| [M5.023](M5/M5.023-ai-drafted-descriptions.md) | AI-drafted descriptions with the representative's own API key | M5.001 M1.018 M1.032 |
+| [M5.023](M5/M5.023-ai-description-helper.md) | Helper for writing descriptions with your own AI tool | M5.001 M1.032 |
 
 ### M6: Augmented reality and 3D
 
@@ -293,7 +293,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Places** (2026-12-11): a place is a point on the map plus a radius. "This place over time" lists the photos within the radius, in date order (M4.003). docs/design.md updated (Timeline).
 - **Copyright claims** (2026-12-11): kept as simple and hands-off as possible. A complete, email-confirmed claim removes the photo automatically and that is the end of it; the claimant can withdraw it to bring the photo back. No counter-notices, lawsuit tracking or review, and no per-claim work for the admin (M3.007). A DMCA designated agent is registered once ($6, renewed every 3 years). docs/design.md updated (Flag this photo).
 - **Community contributions** (2026-12-11): happen outside The Old Town. Each municipality gets a public profile page with a contact form (email and text, no attachments) that emails its representatives; representatives check the rights of any photo they receive before uploading it (M5.022). docs/design.md updated (Public features, roadmap phase 3).
-- **AI-drafted descriptions** (2026-12-11): optional; a representative adds their own AI provider API key and pays for their own use. The AI only drafts alt text and descriptions for the representative to edit and save; The Old Town has no AI account of its own (M5.023). docs/design.md updated (roadmap phase 3).
+- **AI-drafted descriptions** (2026-12-11): no AI service is built in and The Old Town never handles API keys. Representatives who want AI help use their own AI tool outside the site; the photo editor just offers a ready-made prompt to copy and a web-size image to download, and the representative pastes, edits and saves the result (M5.023). docs/design.md updated (roadmap phase 3).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
