@@ -250,12 +250,12 @@ Roadmap phase 3. Folder: [M5/](M5/)
 | [M5.020](M5/M5.020-self-hosting-guide.md) | Self-hosting guide | M5.019 M5.018 |
 | [M5.021](M5/M5.021-new-municipality-runbook.md) | New municipality onboarding runbook *(groundwork)* | M5.001 |
 
-**Community and AI**
+**Community and AI cataloguing**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M5.022](M5/M5.022-community-contributions.md) | Community contribution tools (design and first increment) | M5.002 |
-| [M5.023](M5/M5.023-ai-assisted-cataloguing.md) | AI-assisted cataloguing (design and first increment) | M5.002 |
+| [M5.022](M5/M5.022-municipality-profile-and-contact.md) | Municipality public profile and contact form | M5.001 M3.004 M3.005 |
+| [M5.023](M5/M5.023-ai-drafted-descriptions.md) | AI-drafted descriptions with the representative's own API key | M5.001 M1.018 M1.032 |
 
 ### M6: Augmented reality and 3D
 
@@ -292,10 +292,10 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Sign-in** (2026-12-11): email and password only (single factor), built to work with password managers. No passkeys or authenticator-app codes. docs/design.md updated (Security, Stack, Data model, roadmap, MVP criteria).
 - **Places** (2026-12-11): a place is a point on the map plus a radius. "This place over time" lists the photos within the radius, in date order (M4.003). docs/design.md updated (Timeline).
 - **Copyright claims** (2026-12-11): kept as simple and hands-off as possible. A complete, email-confirmed claim removes the photo automatically and that is the end of it; the claimant can withdraw it to bring the photo back. No counter-notices, lawsuit tracking or review, and no per-claim work for the admin (M3.007). A DMCA designated agent is registered once ($6, renewed every 3 years). docs/design.md updated (Flag this photo).
+- **Community contributions** (2026-12-11): happen outside The Old Town. Each municipality gets a public profile page with a contact form (email and text, no attachments) that emails its representatives; representatives check the rights of any photo they receive before uploading it (M5.022). docs/design.md updated (Public features, roadmap phase 3).
+- **AI-drafted descriptions** (2026-12-11): optional; a representative adds their own AI provider API key and pays for their own use. The AI only drafts alt text and descriptions for the representative to edit and save; The Old Town has no AI account of its own (M5.023). docs/design.md updated (roadmap phase 3).
 - **Plans and billing** (2026-12-11): deferred. M5.016 is `Deferred`; plan fields are stored but have no effect.
 
 ## Open questions
 
-These are decisions the design doc leaves open. The task that needs each answer is listed; it should not be finished until the question is settled.
-
-1. **Community contributions and AI cataloguing** (M5.022, M5.023): the doc names both but does not describe them; each task starts with a decision document.
+None at the moment. Smaller choices (hosting providers, basemap source, default radii, IP-location database, second language) are settled inside their tasks.
