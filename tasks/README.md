@@ -59,7 +59,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | --- | --- | --- |
 | [M1.001](M1/closed/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
 | [M1.002](M1/closed/M1.002-license.md) | Add the open-source licenses | none |
-| [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
+| [M1.003](M1/closed/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
 | [M1.004](M1/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
 | [M1.006](M1/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |

@@ -15,6 +15,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt -e .
 pre-commit install
+Copy-Item .env.example .env   # safe development defaults; see the comments inside
 
 # Checks
 ruff check
