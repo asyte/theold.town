@@ -1,0 +1,92 @@
+"""Requests reach the right handler for their host (app/main.py, app/hosts.py)."""
+
+import pytest
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+
+from app.hosts import SiteKind, site_route
+from app.main import create_app
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(create_app(), follow_redirects=False)
+
+
+def get(client: TestClient, host: str, path: str = "/") -> tuple[int, str]:
+    response = client.get(path, headers={"Host": host})
+    return response.status_code, response.text
+
+
+def test_each_site_reaches_its_placeholder(client: TestClient) -> None:
+    assert get(client, "theold.town") == (200, "The Old Town homepage (placeholder)")
+    assert get(client, "admin.theold.town") == (200, "The Old Town admin panel (placeholder)")
+    assert get(client, "pontiac.theold.town:8000") == (200, "The Old Town: pontiac (placeholder)")
+
+
+@pytest.mark.parametrize("host", ["a.b.theold.town", "example.com", "127.0.0.1"])
+def test_unknown_hosts_get_404(client: TestClient, host: str) -> None:
+    assert get(client, host)[0] == 404
+
+
+def test_malformed_host_gets_400(client: TestClient) -> None:
+    assert get(client, "pon_tiac.theold.town")[0] == 400
+
+
+def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
+    app = create_app()
+    admin = APIRouter(route_class=site_route(SiteKind.ADMIN))
+    municipality = APIRouter(route_class=site_route(SiteKind.MUNICIPALITY))
+
+    @admin.post("/upload")
+    async def upload() -> str:
+        return "admin"
+
+    @municipality.get("/photos")
+    async def photos() -> str:
+        return "public"
+
+    app.include_router(admin)
+    app.include_router(municipality)
+    client = TestClient(app)
+    admin_host = {"Host": "admin.theold.town"}
+    town_host = {"Host": "pontiac.theold.town"}
+
+    assert client.post("/upload", headers=admin_host).json() == "admin"
+    assert client.get("/photos", headers=town_host).json() == "public"
+    # On the wrong host the route does not exist: 404, never 405.
+    assert client.post("/upload", headers=town_host).status_code == 404
+    assert client.get("/upload", headers=town_host).status_code == 404
+    assert client.get("/photos", headers=admin_host).status_code == 404
+    assert client.get("/photos", headers={"Host": "theold.town"}).status_code == 404
+
+
+def test_www_redirects_to_the_apex(client: TestClient) -> None:
+    response = client.get("/some/page?x=1&y=2", headers={"Host": "www.theold.town:8000"})
+    assert response.status_code == 301
+    assert response.headers["location"] == "http://theold.town:8000/some/page?x=1&y=2"
+
+
+def test_www_redirect_uses_the_forwarded_scheme_behind_the_proxy(client: TestClient) -> None:
+    # TestClient connects from "testclient", not a trusted proxy address, so use the
+    # app directly with a trusted client address.
+    app: FastAPI = client.app  # type: ignore[assignment]
+    trusted = TestClient(app, follow_redirects=False, client=("127.0.0.1", 50000))
+    response = trusted.get(
+        "/",
+        headers={
+            "Host": "127.0.0.1:8000",
+            "X-Forwarded-Host": "www.theold.town",
+            "X-Forwarded-Proto": "https",
+        },
+    )
+    assert response.status_code == 301
+    assert response.headers["location"] == "https://theold.town/"
+
+
+def test_forwarded_host_from_an_untrusted_client_is_ignored() -> None:
+    client = TestClient(create_app(), client=("203.0.113.9", 50000))
+    response = client.get(
+        "/", headers={"Host": "theold.town", "X-Forwarded-Host": "admin.theold.town"}
+    )
+    assert response.text == "The Old Town homepage (placeholder)"

@@ -17,6 +17,8 @@ from typing import Literal
 from pydantic import SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.proxy import Network, parse_networks
+
 MIN_SECRET_LENGTH = 32
 
 # Marks the throwaway keys in .env.example; refused anywhere but localhost.
@@ -38,6 +40,8 @@ class Settings(BaseSettings):
     # --- Sites -------------------------------------------------------------
     base_domain: str = "theold.town"
     admin_subdomain: str = "admin"
+    # Addresses whose X-Forwarded-* headers are believed: the reverse proxy.
+    forwarded_allow_ips: str = "127.0.0.1"
 
     # --- Database and job broker ---------------------------------------------
     database_url: str
@@ -74,6 +78,17 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_host_part(cls, value: str) -> str:
         return value.strip().strip(".").lower()
+
+    @field_validator("forwarded_allow_ips")
+    @classmethod
+    def _valid_networks(cls, value: str) -> str:
+        try:
+            parse_networks(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"must be IP addresses or networks, separated by commas ({exc})"
+            ) from None
+        return value
 
     @field_validator("cdn_base_url")
     @classmethod
@@ -135,6 +150,11 @@ class Settings(BaseSettings):
     @property
     def translation_enabled(self) -> bool:
         return self.google_cloud_translation_api_key is not None
+
+    @property
+    def forwarded_networks(self) -> list[Network] | None:
+        """`FORWARDED_ALLOW_IPS` as networks; `None` means every address (`*`)."""
+        return parse_networks(self.forwarded_allow_ips)
 
     @property
     def admin_host(self) -> str:

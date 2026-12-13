@@ -111,8 +111,12 @@ python scripts/dev-start.py
 
 This starts the processes listed in `Procfile.dev`. First it runs the database migrations (`alembic upgrade head`) to completion; if they fail, nothing else starts. Then it starts uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. M1.011 adds the Celery worker and beat. Open:
 
-- <http://admin.localhost>: the admin panel (from M1.021; until then the app only shows its API page at <http://admin.localhost/docs>)
-- <http://pontiac.localhost>: a municipality's site (from M1.024)
+- <http://localhost>: the homepage
+- <http://admin.localhost>: the admin panel (a placeholder until M1.021)
+- <http://pontiac.localhost>: a municipality's site. Until M1.024 looks municipalities up in the database, any name works (`http://anything.localhost`).
+- <http://localhost/healthz>: the app's version and whether it reaches the database (any host)
+
+The `Host` header picks the site (`app/hosts.py`): anything that is not `localhost` or a single name in front of it, such as `127.0.0.1` or `a.b.localhost`, gets 404 for every page except `/healthz`.
 
 Windows lets any program use port 80 without administrator rights. If another program already uses it (`Get-NetTCPConnection -LocalPort 80 -State Listen` shows it; IIS and some other Windows services take it), add `DEV_PORT=8000` to `.env`, and every URL then carries the port: `http://admin.localhost:8000`. Only the runner reads `DEV_PORT`, so `.env.example` (which lists the app's settings) does not include it.
 
