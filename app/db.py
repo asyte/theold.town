@@ -22,6 +22,7 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import DateTime, MetaData, func
+from sqlalchemy.engine.default import DefaultExecutionContext
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -60,6 +61,21 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _insert_time(context: DefaultExecutionContext) -> datetime:
+    """One time for both timestamps of a new row, so `created_at == updated_at`.
+
+    Calling `utc_now` once per column gives times microseconds apart where the clock
+    is that precise (Linux). Whichever column is filled first sets the time; the
+    other copies it. A `created_at` given explicitly (an import) is copied as well.
+    """
+    # SQLAlchemy leaves this method untyped; it returns the row's parameters as a dict.
+    params: dict[str, object] = context.get_current_parameters()  # type: ignore[no-untyped-call]
+    for key in ("created_at", "updated_at"):
+        if isinstance(value := params.get(key), datetime):
+            return value
+    return utc_now()
+
+
 class UUIDPrimaryKeyMixin:
     """A random UUID primary key named `id`, set in Python or by the database."""
 
@@ -74,16 +90,17 @@ class UUIDPrimaryKeyMixin:
 class TimestampMixin:
     """`created_at` and `updated_at`, timezone-aware and in UTC.
 
-    Both are set in Python, so they are readable right after a flush; the database
-    defaults cover rows written by plain SQL. `updated_at` changes on every ORM update.
+    Both are set in Python, so they are readable right after a flush, and are equal
+    on a new row; the database defaults cover rows written by plain SQL. `updated_at`
+    changes on every ORM update.
     """
 
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utc_now, server_default=func.now(), sort_order=100
+        DateTime(timezone=True), default=_insert_time, server_default=func.now(), sort_order=100
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=utc_now,
+        default=_insert_time,
         onupdate=utc_now,
         server_default=func.now(),
         sort_order=100,  # last columns of the table

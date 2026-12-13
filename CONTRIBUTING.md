@@ -29,6 +29,8 @@ python -m pytest
 
 Development is on Windows and production is Linux, so code must work on both. Use `pathlib` for paths, call no shell-specific commands, and prefer libraries with wheels for both systems over Linux-only command-line tools.
 
+CI (`.github/workflows/ci.yml`) runs the same checks on Linux and Windows, plus the database tests, migration checks, translation checks and a coverage floor; see [docs/commands.md](docs/commands.md#continuous-integration).
+
 `pre-commit install` runs ruff and mypy on every commit. mypy is strict on `app/` and the development tools in `scripts/`. For an untyped library, add a narrow per-module override in `pyproject.toml` and wrap the library in a small typed module; do not loosen strict mode.
 
 Tests live in `tests/`: `unit/`, `integration/` (database and services) and `e2e/` (Playwright, added later).

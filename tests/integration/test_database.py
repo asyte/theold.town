@@ -92,7 +92,8 @@ async def test_updated_at_changes_on_update(db_session: AsyncSession) -> None:
     landmark = Landmark(name="Depot", location=WKTElement(TRAIN_STATION, srid=SRID))
     db_session.add(landmark)
     await db_session.flush()
-    created = landmark.updated_at
+    created = landmark.created_at
+    assert landmark.updated_at == created  # one time for both on a new row
 
     landmark.name = "Grand Trunk Depot"
     await db_session.flush()

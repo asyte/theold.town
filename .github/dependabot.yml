@@ -1,0 +1,25 @@
+# Weekly update pull requests for the Python pins and the GitHub Actions in
+# .github/workflows/. Dependabot regenerates requirements.txt and
+# requirements-dev.txt with pip-compile, using the options in their headers.
+# It runs on Linux; pyproject.toml lists dependencies so that the pins come out
+# the same there as on Windows (see the comments next to uvicorn and colorama).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      # Minor and patch updates in one pull request; major ones each get their own.
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

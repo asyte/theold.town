@@ -57,7 +57,7 @@ pip-sync requirements-dev.txt && pip install -e .
 
 Add `--upgrade` (or `--upgrade-package NAME`) to move pins forward.
 
-Because the pins are compiled on Windows, they include a few Windows-only packages (such as `colorama`) that install harmlessly on Linux. They also leave out Linux-only extras such as `uvloop`, which uvicorn uses only to run faster.
+The pins must come out the same whether pip-compile runs on Windows (developers) or Linux (Dependabot, CI). So `pyproject.toml` lists Windows-only `colorama` directly (it installs harmlessly on Linux), and lists uvicorn's `standard` extras one by one instead of `uvicorn[standard]`, leaving out `uvloop`, which has no Windows build and only makes uvicorn faster. Check that a new dependency does not pull in packages for one system only.
 
 ## License
 

@@ -12,7 +12,15 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi",
-    "uvicorn[standard]",
+    # uvicorn[standard] without uvloop, which has no Windows build: listing the
+    # extras one by one keeps the pins the same whether pip-compile runs on
+    # Windows (developers) or Linux (Dependabot).
+    "uvicorn",
+    "httptools",
+    "python-dotenv",
+    "pyyaml",
+    "watchfiles",
+    "websockets",
     "jinja2",
     "pydantic-settings",
     "asyncpg",
@@ -31,6 +39,11 @@ dev = [
     "mypy",
     "pre-commit",
     "pip-tools",
+    "pytest-cov",
+    "pip-audit",
+    # Needed by pytest and build on Windows only; listed so the pins keep it when
+    # pip-compile runs on Linux (Dependabot). Harmless on Linux.
+    "colorama",
 ]
 
 [tool.setuptools.packages.find]
@@ -104,4 +117,21 @@ asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "db: uses the PostgreSQL test database (added automatically; skip with -m \"not db\")",
+]
+
+# --- coverage -------------------------------------------------------------
+# Measured only when asked (`pytest --cov`), as CI does. fail_under is the floor:
+# raise it as coverage grows, never lower it.
+
+[tool.coverage.run]
+source = ["app"]  # the dev tools in scripts/ are mostly Windows-only process handling
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
 ]

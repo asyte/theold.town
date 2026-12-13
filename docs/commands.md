@@ -37,6 +37,8 @@ First-time database setup, with checks: [setup.md](setup.md).
 | Tests without the database | `python -m pytest -m "not db"` |
 | One file or test | `python -m pytest tests/unit/test_i18n.py -k selection` |
 | Every pre-commit hook on every file | `pre-commit run --all-files` |
+| Tests with coverage, as CI runs them (fails below the floor in `pyproject.toml`) | `python -m pytest --cov` (`--cov-report=html` for a browsable report in `htmlcov/`) |
+| Known vulnerabilities in the runtime pins (CI's audit job) | `pip-audit -r requirements.txt --no-deps --disable-pip` |
 
 ## Translations
 
@@ -60,4 +62,8 @@ pip-compile --extra dev --strip-extras --no-emit-index-url -o requirements-dev.t
 pip-sync requirements-dev.txt; pip install -e .
 ```
 
-Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward.
+Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward. Once the code is on GitHub, Dependabot opens weekly pull requests that do this.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs the checks above on every pull request and push to `master`: everything on Linux against PostgreSQL 18 with PostGIS, the checks that need no database on Windows, and `pip-audit` (not blocking yet). The coverage report is attached to each run as the `coverage` artifact.

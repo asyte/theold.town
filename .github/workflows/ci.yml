@@ -1,0 +1,194 @@
+# Continuous integration: the same checks developers run locally (docs/commands.md).
+#
+# linux   - everything, against PostgreSQL 18 + PostGIS installed on the runner
+#           with apt (no service containers: the project uses no Docker).
+# windows - lint, types and the tests that need no database, to catch
+#           Windows-only breakage in the development setup.
+# audit   - pip-audit on the runtime pins; does not block merging yet.
+#
+# Make "linux" and "windows" required status checks on master
+# (Settings > Branches > branch protection) so failing CI blocks merging.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  # Must match docs/dev-setup.md (development) and production.
+  POSTGRES_MAJOR: "18"
+  FORCE_COLOR: "1"
+
+jobs:
+  linux:
+    name: linux
+    # A fixed Ubuntu release, so apt package names (libvips42t64) stay valid.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The postgres superuser's password, set below; only for this throwaway runner.
+      PGPASSWORD: postgres
+      # The database scripts/dev-db-setup.py makes from .env.example's DATABASE_URL.
+      TEST_DATABASE_URL: postgresql+asyncpg://theoldtown:theoldtown@localhost:5432/theoldtown_test
+      # GitHub sets CI=true already; with it the database tests fail instead of
+      # being skipped when the database is missing.
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install PostgreSQL, PostGIS, Redis and libvips
+        run: |
+          set -euxo pipefail
+          # The runner image comes with an older PostgreSQL; remove its clusters so
+          # PostgreSQL ${POSTGRES_MAJOR} gets port 5432.
+          sudo pg_lsclusters -h | while read -r version cluster _; do
+            sudo pg_dropcluster --stop "$version" "$cluster"
+          done
+          # PGDG, the PostgreSQL project's apt repository.
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y \
+            "postgresql-${POSTGRES_MAJOR}" \
+            "postgresql-${POSTGRES_MAJOR}-postgis-3" \
+            redis-server \
+            libvips42t64
+          sudo pg_ctlcluster "${POSTGRES_MAJOR}" main start || true
+          pg_lsclusters
+          sudo -u postgres psql -p 5432 -c "ALTER USER postgres PASSWORD '${PGPASSWORD}'"
+          psql -h localhost -U postgres -tAc "SELECT version()"
+          redis-cli ping
+
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r requirements-dev.txt -e .
+
+      - name: Settings and databases
+        run: |
+          cp .env.example .env
+          python scripts/dev-db-setup.py
+
+      - name: ruff check
+        run: ruff check --output-format=github
+
+      - name: ruff format
+        if: ${{ !cancelled() }}
+        run: ruff format --check
+
+      - name: mypy
+        if: ${{ !cancelled() }}
+        run: mypy
+
+      - name: Translation template up to date
+        if: ${{ !cancelled() }}
+        run: python -m app.i18n extract --check
+
+      - name: Translation catalogs complete
+        if: ${{ !cancelled() }}
+        run: python -m app.i18n check
+
+      - name: Migrations upgrade, downgrade and upgrade again
+        if: ${{ !cancelled() }}
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: pytest
+        if: ${{ !cancelled() }}
+        # Includes the database tests and renders every page in a pseudo-locale.
+        # The coverage floor is fail_under in pyproject.toml.
+        run: python -m pytest --cov --cov-report=term --cov-report=xml --cov-report=html
+
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov/
+          if-no-files-found: ignore
+
+  windows:
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          "$PWD\.venv\Scripts" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          .venv\Scripts\python -m pip install --upgrade pip
+          .venv\Scripts\python -m pip install -r requirements-dev.txt -e .
+
+      - name: ruff check
+        run: ruff check --output-format=github
+
+      - name: ruff format
+        if: ${{ !cancelled() }}
+        run: ruff format --check
+
+      - name: mypy
+        if: ${{ !cancelled() }}
+        run: mypy
+
+      - name: pytest (no database)
+        if: ${{ !cancelled() }}
+        run: python -m pytest -m "not db"
+
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Reports known vulnerabilities in the runtime pins without blocking merging.
+    # Make it blocking (remove this line) once the backlog is clear.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install pip-audit
+        run: |
+          python -m venv .venv
+          # The version pinned in requirements-dev.txt.
+          .venv/bin/python -m pip install "$(grep -E '^pip-audit==' requirements-dev.txt)"
+
+      - name: pip-audit
+        # The pins are complete, so no resolving is needed.
+        run: .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off
