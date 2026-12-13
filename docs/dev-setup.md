@@ -126,13 +126,7 @@ Stop everything with **Ctrl+C** in that window. Press it a second time to stop a
 
 ## Daily use
 
-| To | Run |
-| --- | --- |
-| Start | `.venv\Scripts\Activate.ps1`, then `python scripts/dev-start.py` |
-| Stop | Ctrl+C |
-| Apply new migrations | `alembic upgrade head` (or just start: `dev-start.py` runs it first) |
-| Empty both databases | `python scripts/dev-db-reset.py` (asks first; `--yes` skips the question); the next start recreates the tables |
-| Check | `ruff check`, `ruff format --check`, `mypy`, `python -m pytest` |
+Every command (start, migrations, checks, translations, dependencies) is listed in **[commands.md](commands.md)**.
 
 Before `python scripts/dev-start.py`, make sure the services are running: PostgreSQL starts with Windows, and Redis starts in WSL (see [step 5](#5-redis-in-wsl2)).
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Work is planned as tasks in [tasks/](tasks/README.md). Each task is about one pull request.
+Work is planned as tasks in [tasks/](tasks/README.md). Each task is about one pull request. Every command is listed in [docs/commands.md](docs/commands.md); a task that adds one adds it there.
 
 ## Branches
 

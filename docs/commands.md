@@ -1,0 +1,62 @@
+# Commands
+
+Every command for running and working on The Old Town, in one place. Run them in PowerShell from the repository root with `.venv` activated (`.venv\Scripts\Activate.ps1`). First-time installation is in [dev-setup.md](dev-setup.md).
+
+When a task adds a command, add it here.
+
+## Run the app
+
+| To | Run |
+| --- | --- |
+| Start everything (migrations, then the app) | `python scripts/dev-start.py` |
+| Stop | Ctrl+C (twice to stop at once) |
+| Start Redis if WSL stopped it | `wsl -u root service redis-server start` |
+
+Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) or <http://pontiac.localhost> (a municipality). With `DEV_PORT=8000` in `.env`, add `:8000` to each URL.
+
+## Database
+
+| To | Run |
+| --- | --- |
+| Create the role, databases and PostGIS (safe to run again) | `python scripts/dev-db-setup.py` |
+| Apply new migrations | `alembic upgrade head` (`dev-start.py` also does this) |
+| Draft a migration after changing a model | `alembic revision --autogenerate -m "what changed"` |
+| Undo the last migration | `alembic downgrade -1` |
+| Empty the development and test databases | `python scripts/dev-db-reset.py` (`--yes` skips the question) |
+
+## Checks and tests
+
+| To | Run |
+| --- | --- |
+| Lint | `ruff check` (`--fix` to fix what it can) |
+| Formatting | `ruff format --check` (without `--check` to reformat) |
+| Types | `mypy` |
+| All tests | `python -m pytest` |
+| Tests without the database | `python -m pytest -m "not db"` |
+| One file or test | `python -m pytest tests/unit/test_i18n.py -k selection` |
+| Every pre-commit hook on every file | `pre-commit run --all-files` |
+| Database setup script test (needs the `postgres` superuser password) | `$env:PGPASSWORD = "..."; python -m pytest tests/integration/test_dev_db_setup.py` |
+
+## Translations
+
+Workflow and how to mark strings: [CONTRIBUTING.md](../CONTRIBUTING.md#translations).
+
+| To | Run |
+| --- | --- |
+| Extract marked strings into `app/i18n/messages.pot` | `python -m app.i18n extract` |
+| Check the template is up to date (CI) | `python -m app.i18n extract --check` |
+| Start a new language | `pybabel init -i app/i18n/messages.pot -d app/i18n -l fr_CA`, then add it to `app/i18n/languages.toml` |
+| Bring every catalog up to date after extracting | `pybabel update -i app/i18n/messages.pot -d app/i18n` |
+| Report how complete each catalog is | `python -m app.i18n check` |
+
+## Dependencies
+
+After changing `pyproject.toml` (details in [README.md](../README.md#dependencies)):
+
+```powershell
+pip-compile --strip-extras --no-emit-index-url -o requirements.txt pyproject.toml
+pip-compile --extra dev --strip-extras --no-emit-index-url -o requirements-dev.txt pyproject.toml
+pip-sync requirements-dev.txt; pip install -e .
+```
+
+Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward.
