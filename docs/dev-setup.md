@@ -132,8 +132,6 @@ Before `python scripts/dev-start.py`, make sure the services are running: Postgr
 
 Tests that need the database (marked `db`) use `theoldtown_test`. At the start of each test run they remove everything the app's role owns there and run every migration, and each test's writes are rolled back. If PostgreSQL is not running they are skipped (in CI, where `CI` is set, they fail instead); `python -m pytest -m "not db"` leaves them out.
 
-`tests/integration/test_dev_db_setup.py` checks the database script against your PostgreSQL using throwaway names. It runs only when a superuser password is available (`$env:PGPASSWORD` or pgpass) and is skipped otherwise.
-
 ## Tools added by later tasks
 
 Later tasks add more tools to this page. Each prefers a Windows build or a Python wheel, and uses WSL only for software with no Windows version:

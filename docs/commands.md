@@ -35,7 +35,6 @@ Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) 
 | Tests without the database | `python -m pytest -m "not db"` |
 | One file or test | `python -m pytest tests/unit/test_i18n.py -k selection` |
 | Every pre-commit hook on every file | `pre-commit run --all-files` |
-| Database setup script test (needs the `postgres` superuser password) | `$env:PGPASSWORD = "..."; python -m pytest tests/integration/test_dev_db_setup.py` |
 
 ## Translations
 
