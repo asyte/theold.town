@@ -16,6 +16,8 @@ Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) 
 
 ## Database
 
+First-time database setup, with checks: [setup.md](setup.md).
+
 | To | Run |
 | --- | --- |
 | Create the role, databases and PostGIS (safe to run again) | `python scripts/dev-db-setup.py` |

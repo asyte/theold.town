@@ -6,6 +6,7 @@ The Old Town puts a town's historical photographs on its map. Each municipality 
 - Milestones and tasks, planned code layout and owner decisions: [tasks/README.md](tasks/README.md)
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Every command for running and working on the app: [docs/commands.md](docs/commands.md)
+- Database setup in a few steps: [docs/setup.md](docs/setup.md)
 
 ## Run locally
 

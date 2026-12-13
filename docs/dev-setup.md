@@ -65,7 +65,7 @@ Development uses the same PostgreSQL major version as production: **PostgreSQL 1
 
 If you have other PostgreSQL versions installed, make sure version 18 is the one on port 5432, or change the port in `DATABASE_URL` in `.env`.
 
-Then create the app's role and databases:
+Then create the app's role and databases ([setup.md](setup.md) has the short version, with checks and fixes for common problems):
 
 ```powershell
 python scripts/dev-db-setup.py
