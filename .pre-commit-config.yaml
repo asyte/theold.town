@@ -1,0 +1,32 @@
+# Hooks run the ruff and mypy installed in .venv (pinned in
+# requirements-dev.txt), so pre-commit, CI and your editor all use the same
+# versions. Install once with: pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy (strict, app/)
+        entry: mypy app
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false

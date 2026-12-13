@@ -39,9 +39,9 @@ tests/             unit, integration, e2e (Playwright)
 docs/              design, ops, self-hosting
 ```
 
-**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Redis, Python 3.12 in a `.venv` with pip, systemd, nginx). Development runs in WSL2 Ubuntu on Windows 11, set up like production.
+**No Docker** anywhere: development, CI, production and self-hosting all use native installs (PostgreSQL/PostGIS, Redis, Python 3.12 in a `.venv` with pip; systemd and nginx on servers). Development runs natively on Windows 11; WSL2 Ubuntu only hosts Linux-only software (Redis, later Valhalla). Production is Linux, so code must work on both.
 
-Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`python3.12 -m venv .venv`, in WSL), pip with pip-tools pins, ruff, mypy (strict), pytest, pyvips, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
+Tooling assumed by the tasks (stack is "preliminary" in the design doc, so change it here first if you change it): Python 3.12 in `.venv` (`py -3.12 -m venv .venv` on Windows, `python3.12 -m venv .venv` on Linux), pip with pip-tools pins, ruff, mypy (strict), pytest, pyvips, SQLAlchemy 2 + GeoAlchemy2, Alembic, Typer, Playwright with axe-core.
 
 ## Milestones
 
@@ -60,7 +60,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.001](M1/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
 | [M1.002](M1/M1.002-license.md) | Add the open-source licenses | none |
 | [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
-| [M1.004](M1/M1.004-local-dev-environment.md) | Development environment in WSL (no Docker) *(groundwork)* | M1.001 |
+| [M1.004](M1/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
 | [M1.006](M1/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |
 | [M1.007](M1/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
@@ -290,8 +290,8 @@ Roadmap phase 4 (late stage). Folder: [M6/](M6/)
 Owner decisions made while planning. They take precedence over earlier wording in the tasks.
 
 - **No Docker** (2026-12-11): native installs everywhere; docs/design.md updated (Stack table, roadmap phase 3).
-- **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `python3.12 -m venv .venv`, installed with pip. No uv.
-- **Development environment** (2026-12-11): WSL2 Ubuntu on the owner's Windows 11 machine runs everything server-side, the same way as production; Windows is only the editor and browser (M1.004).
+- **Python environment** (2026-12-11): Python 3.12 in a `.venv` created with `python3.12 -m venv .venv` (`py -3.12 -m venv .venv` on Windows), installed with pip. No uv.
+- **Development environment** (2026-12-13, replaces the 2026-12-11 WSL setup): the app, tests, tools, Celery worker and PostgreSQL/PostGIS run natively on Windows 11. WSL2 Ubuntu only hosts Linux-only software: Redis, later Valhalla. Code must work on Windows and Linux; prefer libraries with Windows wheels (pyvips-binary, pyosmium, rasterio) over Linux-only command-line tools (M1.004, M1.011, M1.025, M1.030, M2.005, M4.008, M5.008).
 - **Server over client** (2026-12-11): do as much as possible on the server. Exception: visitor location never leaves the phone, and The Old Town never knows where visitors are. Nearby photos are worked out on the phone (also offline); location features are hidden once location is denied or fails (M4.011). Tour routes are generated on the server and downloaded with offline tours; the phone's location (kept in the browser, works offline) shows a "you are here" dot and the next stop (M5.009–M5.011). Uploads are resized only on the server, after a warning, and can be replaced (M1.030, M1.036).
 - **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
 - **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
@@ -312,8 +312,8 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Storage layout** (2026-12-12): a private and a public bucket, with a folder per municipality in each, instead of a bucket per municipality (M1.012).
 - **Lighter checks** (2026-12-11): no per-file license headers and no page-speed budget (M1.002, M3.003). Screen reader support stays a requirement for the pilot launch.
 - **Strict typing** (2026-12-11): mypy strict on `app/` from the first commit; untyped libraries get narrow overrides and typed wrappers (M1.001).
-- **HTTPS proxy** (2026-12-11): nginx in development and production (certbot DNS-01 for the wildcard certificate). Development runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.014, M3.013).
-- **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (WSL in development, systemd in production), with Celery beat for periodic jobs (M1.011).
+- **HTTPS proxy** (2026-12-11, changed 2026-12-13): nginx in production (certbot DNS-01 for the wildcard certificate). No nginx in development: uvicorn serves HTTPS itself with a mkcert certificate. Development still runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.006, M1.014, M3.013).
+- **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (Redis in WSL in development, systemd in production), with Celery beat for periodic jobs. The development worker runs on Windows with `--pool=solo` (M1.011).
 - **Representative invites** (2026-12-11): no temporary passwords. The admin invites a representative by email; a single-use link lets them set their own password. Admin-initiated resets send the same kind of link (M5.001, M5.003).
 - **Public image copies** (2026-12-11): a private stored copy is kept per image; public copies exist only while a photo is published. Hiding a photo (unpublish, archive, copyright removal) deletes its public copies and clears the CDN; bringing it back regenerates them. Drafts are previewed through an admin-only route (M1.031, M1.034, M3.007).
 - **Plans and billing** (2026-12-11): deferred. M5.016 stays `Open` but must not be started; plan fields are stored but have no effect.
