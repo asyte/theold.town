@@ -1,0 +1,117 @@
+"""Jinja templates and static files.
+
+Templates live in `app/templates/`: a root layout (`base.html`) that every page
+shares, with `public/base.html` and `admin/base.html` on top of it. Render a page
+with `templates.TemplateResponse(request, "public/home.html", {...})`; every page
+gets `site` (from `app/hosts.py`), `lang` and `text_dir`.
+
+Static files are served from `app/static/` at `/static/`. Link to them with
+`static_url("css/base.css")` in a template: the URL carries a hash of the file
+(`?v=...`), so a changed file gets a new URL and browsers may keep each version for
+a year. A request with an old or missing hash still gets the file, but with
+`Cache-Control: no-cache`, so it is never kept stale.
+"""
+
+import hashlib
+import os
+from pathlib import Path
+from typing import Any
+
+from fastapi import Request
+from fastapi.templating import Jinja2Templates
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
+
+from app.hosts import SiteKind
+
+APP_DIR = Path(__file__).resolve().parent
+TEMPLATES_DIR = APP_DIR / "templates"
+STATIC_DIR = APP_DIR / "static"
+STATIC_PREFIX = "/static"
+
+IMMUTABLE = "public, max-age=31536000, immutable"
+REVALIDATE = "no-cache"
+
+# Languages written right to left, by primary language subtag. M1.008 picks the
+# language per request; until then every page is English.
+_RTL_LANGUAGES = frozenset({"ar", "fa", "he", "ur", "yi", "ps", "sd", "ug", "dv"})
+DEFAULT_LANGUAGE = "en"
+
+_versions: dict[str, tuple[int, int, str]] = {}
+
+
+def text_direction(lang: str) -> str:
+    """`rtl` or `ltr`, for the `dir` attribute of a page in language `lang`."""
+    return "rtl" if lang.split("-")[0].lower() in _RTL_LANGUAGES else "ltr"
+
+
+def _file_version(full_path: str, stat_result: os.stat_result) -> str:
+    """A short hash of the file's contents, recomputed only when the file changes."""
+    cached = _versions.get(full_path)
+    if cached and cached[:2] == (stat_result.st_mtime_ns, stat_result.st_size):
+        return cached[2]
+    with open(full_path, "rb") as file:
+        digest = hashlib.sha256(file.read()).hexdigest()[:12]
+    _versions[full_path] = (stat_result.st_mtime_ns, stat_result.st_size, digest)
+    return digest
+
+
+def static_url(path: str) -> str:
+    """The URL of a file in `app/static/`, with its content hash. A missing file
+    raises `FileNotFoundError`, so a typo in a template shows up at once."""
+    root = os.path.realpath(STATIC_DIR)
+    full_path = os.path.realpath(os.path.join(root, path))
+    if os.path.commonpath([full_path, root]) != root:
+        raise ValueError(f"{path!r} is outside the static folder")
+    stat_result = os.stat(full_path)
+    return f"{STATIC_PREFIX}/{path}?v={_file_version(full_path, stat_result)}"
+
+
+class StaticAssets(StaticFiles):
+    """`StaticFiles` with cache headers that follow the `?v=` hash, served only on
+    the app's own sites (404 on unknown hosts, like every other page)."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        site = scope.get("state", {}).get("site")
+        if site is None or site.kind is SiteKind.UNKNOWN:
+            raise HTTPException(status_code=404)
+        await super().__call__(scope, receive, send)
+
+    def file_response(
+        self,
+        full_path: Any,
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        requested = Request(scope).query_params.get("v")
+        current = _file_version(str(full_path), stat_result)
+        response.headers["Cache-Control"] = IMMUTABLE if requested == current else REVALIDATE
+        return response
+
+
+def _page_context(request: Request) -> dict[str, Any]:
+    lang = DEFAULT_LANGUAGE
+    return {
+        "site": getattr(request.state, "site", None),
+        "lang": lang,
+        "text_dir": text_direction(lang),
+    }
+
+
+def _environment() -> Environment:
+    env = Environment(
+        loader=FileSystemLoader(TEMPLATES_DIR),
+        autoescape=select_autoescape(),
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    env.globals["static_url"] = static_url
+    return env
+
+
+templates = Jinja2Templates(env=_environment(), context_processors=[_page_context])

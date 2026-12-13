@@ -1,0 +1,18 @@
+/* The Old Town admin panel: additions to base.css. M1.021 adds the shell styles. */
+
+.site-brand__tag {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-accent);
+  border-radius: 0.25rem;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* The admin panel uses the full width for tables and forms. */
+.layout-admin .site-main > * {
+  max-width: none;
+}

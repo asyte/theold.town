@@ -1,0 +1,16 @@
+{#- Layout for the public sites: the homepage and each municipality's site.
+M2.001 fills in the header (municipality name, search, language switcher) and the
+footer (policy pages, source code, map attribution). -#}
+{% extends "base.html" %}
+{% block body_class %}layout-public{% endblock %}
+{% block brand %}
+<a class="site-brand" href="/">The Old Town</a>
+{% endblock %}
+{% block nav %}
+<ul class="site-nav__list">
+  <li><a href="/">Home</a></li>
+</ul>
+{% endblock %}
+{% block footer %}
+<p>The Old Town: historical photographs, placed on the map.</p>
+{% endblock %}

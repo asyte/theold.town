@@ -1,0 +1,35 @@
+{#- Root layout shared by every page. public/base.html and admin/base.html extend it.
+
+Blocks: title, head (extra <link>/<meta>), body_class, brand, nav, content, footer,
+scripts (load JavaScript only on pages that use it, from /static with defer). -#}
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ text_dir }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}The Old Town{% endblock %}</title>
+  <link rel="icon" href="{{ static_url('img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static_url('css/base.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <div class="container site-header__inner">
+      {% block brand %}{% endblock %}
+      <nav class="site-nav" aria-label="Main">
+        {% block nav %}{% endblock %}
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="container site-main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      {% block footer %}{% endblock %}
+    </div>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

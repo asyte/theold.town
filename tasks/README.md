@@ -64,7 +64,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.004](M1/closed/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/closed/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
 | [M1.006](M1/closed/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |
-| [M1.007](M1/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
+| [M1.007](M1/closed/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
 | [M1.008](M1/M1.008-i18n-scaffolding.md) | Interface translation scaffolding *(groundwork)* | M1.007 |
 | [M1.009](M1/M1.009-ci-pipeline.md) | Continuous integration *(groundwork)* | M1.001 M1.005 |
 | [M1.010](M1/M1.010-logging-privacy.md) | Logging, error handling and privacy-safe request logs *(groundwork)* | M1.006 |

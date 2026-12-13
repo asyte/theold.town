@@ -1,0 +1,8 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ title }} – The Old Town admin{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ message }}</p>
+<p><a href="/">Go to the dashboard</a></p>
+<p class="error-code">Error {{ status_code }}</p>
+{% endblock %}

@@ -18,10 +18,18 @@ def get(client: TestClient, host: str, path: str = "/") -> tuple[int, str]:
     return response.status_code, response.text
 
 
+def heading(text: str) -> str:
+    return text.split("<h1>", 1)[1].split("</h1>", 1)[0]
+
+
 def test_each_site_reaches_its_placeholder(client: TestClient) -> None:
-    assert get(client, "theold.town") == (200, "The Old Town homepage (placeholder)")
-    assert get(client, "admin.theold.town") == (200, "The Old Town admin panel (placeholder)")
-    assert get(client, "pontiac.theold.town:8000") == (200, "The Old Town: pontiac (placeholder)")
+    for host, expected in [
+        ("theold.town", "The Old Town"),
+        ("admin.theold.town", "Admin panel"),
+        ("pontiac.theold.town:8000", "pontiac"),
+    ]:
+        status, text = get(client, host)
+        assert (status, heading(text)) == (200, expected)
 
 
 @pytest.mark.parametrize("host", ["a.b.theold.town", "example.com", "127.0.0.1"])
@@ -89,4 +97,4 @@ def test_forwarded_host_from_an_untrusted_client_is_ignored() -> None:
     response = client.get(
         "/", headers={"Host": "theold.town", "X-Forwarded-Host": "admin.theold.town"}
     )
-    assert response.text == "The Old Town homepage (placeholder)"
+    assert "layout-public" in response.text
