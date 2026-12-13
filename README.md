@@ -19,13 +19,16 @@ pip install -r requirements-dev.txt -e .
 pre-commit install
 Copy-Item .env.example .env          # safe development defaults; see the comments inside
 python scripts/dev-db-setup.py       # role, databases and PostGIS; safe to run again
+alembic upgrade head                 # create the tables (dev-start.py also does this)
 
-# Start (Ctrl+C stops everything)
+# Start: runs `alembic upgrade head`, then the app (Ctrl+C stops everything)
 python scripts/dev-start.py
 
 # Empty the development and test databases
 python scripts/dev-db-reset.py
 ```
+
+Database migrations are Alembic's, in [migrations/](migrations/README.md): `alembic upgrade head` brings the database up to date, and `alembic revision --autogenerate -m "..."` drafts a migration after a model in `app/models/` changes.
 
 Then open <http://admin.localhost>. If port 80 is taken, set `DEV_PORT=8000` in `.env` and use `http://admin.localhost:8000`.
 
@@ -37,6 +40,8 @@ ruff format --check
 mypy
 python -m pytest
 ```
+
+The tests use the `theoldtown_test` database and set it up themselves (every migration, run once per test run); each test's writes are rolled back. Without PostgreSQL running, those tests are skipped; `python -m pytest -m "not db"` leaves them out on purpose.
 
 ## Dependencies
 

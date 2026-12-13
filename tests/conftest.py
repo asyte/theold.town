@@ -1,16 +1,52 @@
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
+from sqlalchemy.engine import make_url
 
 from app.config import Settings, get_settings
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_TEST_DATABASE_URL = (
+    "postgresql+asyncpg://theoldtown:theoldtown@localhost:5432/theoldtown_test"
+)
+
+
+def _test_database_url() -> str:
+    """The database the tests use: `TEST_DATABASE_URL` if set (as in CI), otherwise
+    `DATABASE_URL` from the developer's `.env` with `_test` added to the name (the
+    database `scripts/dev-db-setup.py` makes), otherwise the `.env.example` one."""
+    if url := os.environ.get("TEST_DATABASE_URL"):
+        return url
+    dev_url = dotenv_values(REPO_ROOT / ".env").get("DATABASE_URL")
+    if dev_url:
+        parsed = make_url(dev_url)
+        return parsed.set(database=f"{parsed.database}_test").render_as_string(hide_password=False)
+    return DEFAULT_TEST_DATABASE_URL
+
+
+TEST_DATABASE_URL = _test_database_url()
+
 TEST_ENV = {
-    "DATABASE_URL": "postgresql+asyncpg://theoldtown:theoldtown@localhost:5432/theoldtown_test",
+    "DATABASE_URL": TEST_DATABASE_URL,
     "REDIS_URL": "redis://localhost:6379/15",
     "SECRET_KEY": "test-secret-key-that-is-long-enough-000000",
     "ALTCHA_HMAC_KEY": "test-altcha-key-that-is-long-enough-000000",
 }
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> str:
+    return TEST_DATABASE_URL
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark every test that uses the test database `db`, so `-m "not db"` skips them."""
+    for item in items:
+        if "database_url" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.db)
 
 
 @pytest.fixture(autouse=True)

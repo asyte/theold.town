@@ -75,6 +75,14 @@ The script reads `DATABASE_URL` from `.env`. It creates the `theoldtown` role an
 
 Running it again is safe. It leaves existing data alone and only adds what is missing. It also sets the role's password back to the one in `.env`.
 
+Then create the tables:
+
+```powershell
+alembic upgrade head
+```
+
+`python scripts/dev-start.py` also runs this every time it starts, so later migrations are applied without thinking about it. The tests prepare `theoldtown_test` themselves. Migrations are explained in [migrations/README.md](../migrations/README.md).
+
 ## 5. Redis in WSL2
 
 Redis runs in WSL2 Ubuntu. If you do not have WSL2 with Ubuntu yet, run `wsl --install -d Ubuntu` in an administrator PowerShell and restart.
@@ -101,7 +109,7 @@ WSL2 stops its Linux system a short while after the last WSL window or program c
 python scripts/dev-start.py
 ```
 
-This starts the processes listed in `Procfile.dev`. For now that is uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. Later tasks add database migrations (M1.005) and the Celery worker and beat (M1.011). Open:
+This starts the processes listed in `Procfile.dev`. First it runs the database migrations (`alembic upgrade head`) to completion; if they fail, nothing else starts. Then it starts uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. M1.011 adds the Celery worker and beat. Open:
 
 - <http://admin.localhost>: the admin panel (from M1.021; until then the app only shows its API page at <http://admin.localhost/docs>)
 - <http://pontiac.localhost>: a municipality's site (from M1.024)
@@ -118,10 +126,13 @@ Stop everything with **Ctrl+C** in that window. Press it a second time to stop a
 | --- | --- |
 | Start | `.venv\Scripts\Activate.ps1`, then `python scripts/dev-start.py` |
 | Stop | Ctrl+C |
-| Empty both databases | `python scripts/dev-db-reset.py` (asks first; `--yes` skips the question) |
+| Apply new migrations | `alembic upgrade head` (or just start: `dev-start.py` runs it first) |
+| Empty both databases | `python scripts/dev-db-reset.py` (asks first; `--yes` skips the question); the next start recreates the tables |
 | Check | `ruff check`, `ruff format --check`, `mypy`, `python -m pytest` |
 
 Before `python scripts/dev-start.py`, make sure the services are running: PostgreSQL starts with Windows, and Redis starts in WSL (see [step 5](#5-redis-in-wsl2)).
+
+Tests that need the database (marked `db`) use `theoldtown_test`. At the start of each test run they remove everything the app's role owns there and run every migration, and each test's writes are rolled back. If PostgreSQL is not running they are skipped (in CI, where `CI` is set, they fail instead); `python -m pytest -m "not db"` leaves them out.
 
 `tests/integration/test_dev_db_setup.py` checks the database script against your PostgreSQL using throwaway names. It runs only when a superuser password is available (`$env:PGPASSWORD` or pgpass) and is skipped otherwise.
 

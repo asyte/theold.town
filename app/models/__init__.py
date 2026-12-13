@@ -1,0 +1,5 @@
+"""SQLAlchemy models, one module per area (for example `photo.py`).
+
+Import every model module here, so that `Base.metadata` knows all tables when
+Alembic autogenerates a migration (see `migrations/env.py` and `app/db.py`).
+"""

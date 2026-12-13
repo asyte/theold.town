@@ -24,7 +24,7 @@ async def main() -> None:
     connect = devdb.admin_connector(target, args.admin_user, None)
     await devdb.drop(target, connect)
     await devdb.setup(target, connect)
-    print("Done. The databases are empty.")
+    print("Done. The databases are empty; `alembic upgrade head` (or dev-start.py) adds tables.")
 
 
 if __name__ == "__main__":

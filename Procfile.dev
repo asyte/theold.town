@@ -1,6 +1,10 @@
 # Development processes. Start them all with:  python scripts/dev-start.py
 # Stop with Ctrl+C. Format and rules: scripts/devrun.py.
 #
+# release: database migrations, run to completion before anything else starts;
+# if they fail, nothing starts.
+release: python -m alembic upgrade head
+
 # web: uvicorn over plain HTTP (no nginx and no certificate in development; in
 # production nginx terminates HTTPS and proxies to the app). Reloads when app/
 # changes. DEV_PORT (in .env) changes the port if 80 is taken; the URLs then

@@ -16,6 +16,9 @@ dependencies = [
     "jinja2",
     "pydantic-settings",
     "asyncpg",
+    "sqlalchemy[asyncio]>=2.0",
+    "geoalchemy2",
+    "alembic",
 ]
 
 [project.optional-dependencies]
@@ -98,3 +101,6 @@ pythonpath = ["scripts"]  # so tests can import the development tools
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "db: uses the PostgreSQL test database (added automatically; skip with -m \"not db\")",
+]
