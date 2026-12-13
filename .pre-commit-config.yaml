@@ -5,9 +5,11 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
+      # License files must stay byte-for-byte identical to the official texts.
       - id: end-of-file-fixer
+        exclude: ^(LICENSE|docs/LICENSE)$
       - id: trailing-whitespace
-        exclude: \.md$
+        exclude: \.md$|^(LICENSE|docs/LICENSE)$
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files

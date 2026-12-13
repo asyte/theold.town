@@ -58,7 +58,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M1.001](M1/closed/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
-| [M1.002](M1/M1.002-license.md) | Add the open-source licenses | none |
+| [M1.002](M1/closed/M1.002-license.md) | Add the open-source licenses | none |
 | [M1.003](M1/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
 | [M1.004](M1/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
@@ -295,7 +295,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Server over client** (2026-12-11): do as much as possible on the server. Exception: visitor location never leaves the phone, and The Old Town never knows where visitors are. Nearby photos are worked out on the phone (also offline); location features are hidden once location is denied or fails (M4.011). Tour routes are generated on the server and downloaded with offline tours; the phone's location (kept in the browser, works offline) shows a "you are here" dot and the next stop (M5.009–M5.011). Uploads are resized only on the server, after a warning, and can be replaced (M1.030, M1.036).
 - **JavaScript** (2026-12-11): allowed basically everywhere it helps, not just for the map, sliders and AR. Pages still need accessible alternatives where WCAG requires them (for example the photo list beside the map). docs/design.md (Stack: App) updated.
 - **Address search** (2026-12-11): an address query puts a hidden pin at the address and returns the photos around it, sorted by distance from the pin. Geocoding is local, built from OpenStreetMap data (M2.005, M2.006).
-- **Licenses** (2026-12-11): code AGPL-3.0-or-later; docs CC BY 4.0; data download CC BY 4.0; the project's own restorations and colorizations CC0 by default. Photos keep their own rights (M1.002).
+- **Licenses** (2026-12-11): code AGPL-3.0-or-later; docs CC BY 4.0; data download CC BY 4.0; the project's own restorations and colorizations CC0 by default. Photos keep their own rights. The data download never includes OpenStreetMap-derived data (2026-12-13). Recorded in docs/decisions/0001-license.md (M1.002).
 - **Photo rights and permission** (2026-12-11): each photo keeps its own rights status, shown publicly. Separately and privately, the project records why it may show the photo (basis, who granted it, scope, documents). Uploaders confirm they have the right to share. Restored and colorized versions are allowed only when the original's rights permit altered versions (M1.029, M1.030, M1.032, M1.034, M1.036, M3.001).
 - **Sign-in** (2026-12-11): email and password only (single factor), built to work with password managers. No passkeys or authenticator-app codes. docs/design.md updated (Security, Stack, Data model, roadmap, MVP criteria).
 - **Places** (2026-12-11): a place is a point on the map plus a radius. "This place over time" lists the photos within the radius, in date order (M4.003). docs/design.md updated (Timeline).

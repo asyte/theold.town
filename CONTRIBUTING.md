@@ -32,3 +32,9 @@ Development is on Windows and production is Linux, so code must work on both. Us
 `pre-commit install` runs ruff and mypy on every commit. mypy is strict on `app/`. For an untyped library, add a narrow per-module override in `pyproject.toml` and wrap the library in a small typed module; do not loosen strict mode.
 
 Tests live in `tests/`: `unit/`, `integration/` (database and services) and `e2e/` (Playwright, added later).
+
+## License of contributions
+
+By contributing, you agree that your contribution is licensed under the project's licenses: code under the [AGPL-3.0-or-later](LICENSE), documentation in `docs/` under [CC BY 4.0](docs/LICENSE). There is no contributor license agreement, and you keep your copyright. No per-file license headers are needed.
+
+New dependencies must be compatible with AGPL-3.0-or-later. Permissive licenses (MIT, BSD, Apache-2.0, ISC), LGPL, GPL-3.0 and AGPL-3.0 are fine. Anything else needs an owner decision first; see [docs/decisions/0001-license.md](docs/decisions/0001-license.md).

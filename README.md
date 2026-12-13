@@ -39,3 +39,15 @@ pip-sync requirements-dev.txt && pip install -e .
 Add `--upgrade` (or `--upgrade-package NAME`) to move pins forward.
 
 Because the pins are compiled on Windows, they include a few Windows-only packages (such as `colorama`) that install harmlessly on Linux. They also leave out Linux-only extras such as `uvloop`, which uvicorn uses only to run faster.
+
+## License
+
+- **Code:** [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Anyone may use, change and self-host The Old Town. If you run a modified copy as a website, you must offer its users the source code of your version.
+- **Documentation** (`docs/`): [Creative Commons Attribution 4.0](docs/LICENSE) (CC BY 4.0).
+- **Data download** (each municipality's photo locations and details as GeoJSON): CC BY 4.0.
+- **Restorations and colorizations made by the project:** dedicated to the public domain (CC0 1.0) by default.
+- **Photographs are not covered by any of these licenses.** Each photo keeps its own rights, which are shown with the photo.
+
+Maps use OpenStreetMap data, © OpenStreetMap contributors, under the [Open Database License](https://opendatacommons.org/licenses/odbl/).
+
+The reasons and the dependency check are in [docs/decisions/0001-license.md](docs/decisions/0001-license.md).
