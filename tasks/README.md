@@ -35,6 +35,7 @@ app/
   templates/       Jinja templates (admin/, public/, email/)
   static/          CSS, minimal JS, vendored MapLibre, fonts, sprites
 migrations/        Alembic
+scripts/           development tools: dev-db-setup, dev-db-reset, dev-start (runs Procfile.dev)
 tests/             unit, integration, e2e (Playwright)
 docs/              design, ops, self-hosting
 ```
@@ -60,7 +61,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.001](M1/closed/M1.001-repository-scaffold.md) | Repository scaffold and tooling *(groundwork)* | none |
 | [M1.002](M1/closed/M1.002-license.md) | Add the open-source licenses | none |
 | [M1.003](M1/closed/M1.003-configuration.md) | Configuration and .env handling | M1.001 |
-| [M1.004](M1/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
+| [M1.004](M1/closed/M1.004-local-dev-environment.md) | Development environment on Windows (no Docker) *(groundwork)* | M1.001 |
 | [M1.005](M1/M1.005-database-and-migrations.md) | Database layer and migrations *(groundwork)* | M1.003 M1.004 |
 | [M1.006](M1/M1.006-app-skeleton-host-routing.md) | App skeleton and host-based routing | M1.003 |
 | [M1.007](M1/M1.007-templates-base-layout.md) | Templates, base layouts and security headers *(groundwork)* | M1.006 |
@@ -312,7 +313,7 @@ Owner decisions made while planning. They take precedence over earlier wording i
 - **Storage layout** (2026-12-12): a private and a public bucket, with a folder per municipality in each, instead of a bucket per municipality (M1.012).
 - **Lighter checks** (2026-12-11): no per-file license headers and no page-speed budget (M1.002, M3.003). Screen reader support stays a requirement for the pilot launch.
 - **Strict typing** (2026-12-11): mypy strict on `app/` from the first commit; untyped libraries get narrow overrides and typed wrappers (M1.001).
-- **HTTPS proxy** (2026-12-11, changed 2026-12-13): nginx in production (certbot DNS-01 for the wildcard certificate). No nginx in development: uvicorn serves HTTPS itself with a mkcert certificate. Development still runs over HTTPS, so cookies are always `Secure` with no insecure mode (M1.004, M1.006, M1.014, M3.013).
+- **HTTPS proxy** (2026-12-11, changed 2026-12-13): nginx in production terminates HTTPS (certbot DNS-01 for the wildcard certificate) and proxies to the app. The app itself works over plain HTTP: in development uvicorn serves HTTP directly, with no nginx and no certificate. Session cookies are `Secure` with the `__Host-` prefix everywhere except `BASE_DOMAIN=localhost` (M1.004, M1.006, M1.014, M3.013).
 - **Job queue** (2026-12-11): Celery with Redis as the broker, run natively (Redis in WSL in development, systemd in production), with Celery beat for periodic jobs. The development worker runs on Windows with `--pool=solo` (M1.011).
 - **Representative invites** (2026-12-11): no temporary passwords. The admin invites a representative by email; a single-use link lets them set their own password. Admin-initiated resets send the same kind of link (M5.001, M5.003).
 - **Public image copies** (2026-12-11): a private stored copy is kept per image; public copies exist only while a photo is published. Hiding a photo (unpublish, archive, copyright removal) deletes its public copies and clears the CDN; bringing it back regenerates them. Drafts are previewed through an admin-only route (M1.031, M1.034, M3.007).

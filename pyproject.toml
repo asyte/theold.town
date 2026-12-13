@@ -15,6 +15,7 @@ dependencies = [
     "uvicorn[standard]",
     "jinja2",
     "pydantic-settings",
+    "asyncpg",
 ]
 
 [project.optional-dependencies]
@@ -58,10 +59,10 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is how pytest works
+"tests/**" = ["S101", "S105", "S106"]  # assert is how pytest works; test passwords are fake
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+known-first-party = ["app", "devdb", "devrun"]  # devdb, devrun: modules in scripts/
 
 # --- mypy -----------------------------------------------------------------
 # Strict on app/ from the first commit (owner decision 2026-12-11).
@@ -72,9 +73,17 @@ known-first-party = ["app"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app"]
+# scripts/: the development tools (dev-*.py are thin wrappers around these modules).
+files = ["app", "scripts/devdb.py", "scripts/devrun.py"]
+mypy_path = "scripts"
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# asyncpg ships no type hints; it is used directly only by scripts/devdb.py
+# (the app reaches it through SQLAlchemy).
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -85,6 +94,7 @@ warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]  # so tests can import the development tools
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"

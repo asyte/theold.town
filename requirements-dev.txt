@@ -16,6 +16,8 @@ anyio==4.16.0
     #   watchfiles
 ast-serialize==0.13.1
     # via mypy
+asyncpg==0.32.0
+    # via theold-town (pyproject.toml)
 build==1.6.1
     # via pip-tools
 certifi==2026.11.20

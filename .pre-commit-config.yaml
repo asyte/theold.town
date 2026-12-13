@@ -27,8 +27,8 @@ repos:
         language: system
         types_or: [python, pyi]
       - id: mypy
-        name: mypy (strict, app/)
-        entry: mypy app
+        name: mypy (strict, app/ and scripts/)
+        entry: mypy
         language: system
         types_or: [python, pyi]
         pass_filenames: false

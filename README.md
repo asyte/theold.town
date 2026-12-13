@@ -8,23 +8,34 @@ The Old Town puts a town's historical photographs on its map. Each municipality 
 
 ## Run locally
 
-Development runs natively on Windows 11 with Python 3.12. WSL2 Ubuntu is used only for Linux-only services such as Redis. The full setup, with PostgreSQL/PostGIS, Redis and HTTPS, is added in M1.004. For now, in PowerShell:
+Development runs natively on Windows 11 with Python 3.12. PostgreSQL 18 with PostGIS is installed on Windows, Redis runs in WSL2 Ubuntu, and uvicorn serves plain HTTP. There is no Docker, no nginx and no certificate in development; in production nginx handles HTTPS in front of the app. **[docs/dev-setup.md](docs/dev-setup.md)** walks through installing each piece. In short, in PowerShell:
 
 ```powershell
+# One-time setup (after installing Python 3.12, PostgreSQL 18 + PostGIS and Redis in WSL2)
+git config core.autocrlf false
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt -e .
 pre-commit install
-Copy-Item .env.example .env   # safe development defaults; see the comments inside
+Copy-Item .env.example .env          # safe development defaults; see the comments inside
+python scripts/dev-db-setup.py       # role, databases and PostGIS; safe to run again
 
-# Checks
+# Start (Ctrl+C stops everything)
+python scripts/dev-start.py
+
+# Empty the development and test databases
+python scripts/dev-db-reset.py
+```
+
+Then open <http://admin.localhost>. If port 80 is taken, set `DEV_PORT=8000` in `.env` and use `http://admin.localhost:8000`.
+
+Checks, with `.venv` activated:
+
+```powershell
 ruff check
 ruff format --check
-mypy app
+mypy
 python -m pytest
-
-# Run the app
-uvicorn app.main:create_app --factory --reload
 ```
 
 ## Dependencies

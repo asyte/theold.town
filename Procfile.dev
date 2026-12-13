@@ -1,0 +1,8 @@
+# Development processes. Start them all with:  python scripts/dev-start.py
+# Stop with Ctrl+C. Format and rules: scripts/devrun.py.
+#
+# web: uvicorn over plain HTTP (no nginx and no certificate in development; in
+# production nginx terminates HTTPS and proxies to the app). Reloads when app/
+# changes. DEV_PORT (in .env) changes the port if 80 is taken; the URLs then
+# carry it, e.g. http://admin.localhost:8000.
+web: python -m uvicorn app.main:create_app --factory --reload --reload-dir app --host 127.0.0.1 --port ${DEV_PORT:-80}
