@@ -6,13 +6,13 @@
 {% endblock %}
 {% block body_class %}layout-admin{% endblock %}
 {% block brand %}
-<a class="site-brand" href="/">The Old Town <span class="site-brand__tag">Admin</span></a>
+<a class="site-brand" href="/">The Old Town <span class="site-brand__tag">{{ _("Admin") }}</span></a>
 {% endblock %}
 {% block nav %}
 <ul class="site-nav__list">
-  <li><a href="/">Dashboard</a></li>
+  <li><a href="/">{{ _("Dashboard") }}</a></li>
 </ul>
 {% endblock %}
 {% block footer %}
-<p>The Old Town admin panel</p>
+<p>{{ _("The Old Town admin panel") }}</p>
 {% endblock %}

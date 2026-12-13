@@ -13,6 +13,8 @@ from app.admin import routes as admin_routes
 from app.config import Settings, get_settings
 from app.db import dispose_engines
 from app.hosts import HostMiddleware
+from app.i18n import Catalogs
+from app.i18n import web as i18n_web
 from app.proxy import ProxyHeadersMiddleware
 from app.public import routes as public_routes
 from app.security_headers import SecurityHeadersMiddleware
@@ -25,13 +27,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await dispose_engines()
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, catalogs: Catalogs | None = None) -> FastAPI:
     """Build and return the FastAPI application.
 
     Settings are read and validated here, so a bad configuration stops the app at
     startup with a message naming the variables. Routes get settings through the
     `get_settings` dependency; tests pass their own `settings` or override it.
     The database is reached on first use (`app.db.get_session`), not at startup.
+    Translation catalogs are read here too (`app/i18n/`); tests may pass their own.
     """
     # No /docs, /redoc or /openapi.json: they load scripts from a third-party CDN,
     # which the Content Security Policy forbids, and would answer on every host.
@@ -43,8 +46,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     else:
         app.dependency_overrides[get_settings] = lambda: settings
     app.state.settings = settings
+    if catalogs is None:
+        catalogs = Catalogs()
+    app.state.catalogs = catalogs
 
     app.include_router(health.router)
+    app.include_router(i18n_web.router)
     app.include_router(admin_routes.router)
     app.include_router(public_routes.homepage_router)
     app.include_router(public_routes.municipality_router)
@@ -52,7 +59,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     errors.install(app)
 
     # The last added runs first: proxy headers, then security headers (so they are
-    # on every response, the 400 for a bad Host included), then the site.
+    # on every response, the 400 for a bad Host included), then the site, then the
+    # page's language (which M2.001 narrows to the site's languages).
+    app.add_middleware(i18n_web.LocaleMiddleware, catalogs=catalogs)
     app.add_middleware(HostMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(ProxyHeadersMiddleware, trusted=settings.forwarded_networks)

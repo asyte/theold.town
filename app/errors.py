@@ -15,22 +15,23 @@ from starlette.exceptions import HTTPException
 from starlette.responses import PlainTextResponse, Response
 
 from app.hosts import SiteKind
+from app.i18n import N_, gettext
 from app.security_headers import add_security_headers
 from app.templating import templates
 
-# Status code: (page title, explanation). Wrapped for translation in M1.008.
+# Status code: (page title, explanation), in English; translated per request.
 ERROR_TEXTS: dict[int, tuple[str, str]] = {
     404: (
-        "Page not found",
-        "There is no page at this address. Check that the address is typed correctly.",
+        N_("Page not found"),
+        N_("There is no page at this address. Check that the address is typed correctly."),
     ),
     410: (
-        "Page removed",
-        "This page has been removed and is no longer available.",
+        N_("Page removed"),
+        N_("This page has been removed and is no longer available."),
     ),
     500: (
-        "Something went wrong",
-        "The server could not complete your request. Please try again in a few minutes.",
+        N_("Something went wrong"),
+        N_("The server could not complete your request. Please try again in a few minutes."),
     ),
 }
 
@@ -39,7 +40,8 @@ def error_page(request: Request, status_code: int) -> Response:
     """The error page for `status_code` (404, 410 or 500) in the request's layout."""
     site = getattr(request.state, "site", None)
     layout = "admin" if site is not None and site.kind is SiteKind.ADMIN else "public"
-    title, message = ERROR_TEXTS[status_code]
+    _ = gettext(request)
+    title, message = (_(text) for text in ERROR_TEXTS[status_code])
     return templates.TemplateResponse(
         request,
         f"{layout}/error.html",

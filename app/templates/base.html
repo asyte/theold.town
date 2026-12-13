@@ -1,7 +1,10 @@
 {#- Root layout shared by every page. public/base.html and admin/base.html extend it.
 
 Blocks: title, head (extra <link>/<meta>), body_class, brand, nav, content, footer,
-scripts (load JavaScript only on pages that use it, from /static with defer). -#}
+scripts (load JavaScript only on pages that use it, from /static with defer).
+
+Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
+"The Old Town" is the site's name and stays as it is. -#}
 <!DOCTYPE html>
 <html lang="{{ lang }}" dir="{{ text_dir }}">
 <head>
@@ -13,11 +16,12 @@ scripts (load JavaScript only on pages that use it, from /static with defer). -#
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  <a class="skip-link" href="#main">Skip to main content</a>
+  <a class="skip-link" href="#main">{{ _("Skip to main content") }}</a>
   <header class="site-header">
     <div class="container site-header__inner">
       {% block brand %}{% endblock %}
-      <nav class="site-nav" aria-label="Main">
+      {# Translators: the name of the main navigation, read out by screen readers. #}
+      <nav class="site-nav" aria-label="{{ _('Main') }}">
         {% block nav %}{% endblock %}
       </nav>
     </div>
@@ -28,6 +32,7 @@ scripts (load JavaScript only on pages that use it, from /static with defer). -#
   <footer class="site-footer">
     <div class="container">
       {% block footer %}{% endblock %}
+      {% include "components/language_switcher.html" %}
     </div>
   </footer>
   {% block scripts %}{% endblock %}

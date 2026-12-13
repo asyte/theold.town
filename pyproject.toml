@@ -19,6 +19,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0",
     "geoalchemy2",
     "alembic",
+    "babel",
 ]
 
 [project.optional-dependencies]
@@ -36,7 +37,7 @@ dev = [
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["templates/**/*", "static/**/*"]
+app = ["templates/**/*", "static/**/*", "i18n/*.toml", "i18n/*.pot", "i18n/**/*.po"]
 
 # --- ruff -----------------------------------------------------------------
 

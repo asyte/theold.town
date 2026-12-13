@@ -17,6 +17,8 @@ anyio==4.16.0
     #   watchfiles
 asyncpg==0.32.0
     # via theold-town (pyproject.toml)
+babel==2.19.0
+    # via theold-town (pyproject.toml)
 click==8.5.1
     # via uvicorn
 fastapi==0.168.0

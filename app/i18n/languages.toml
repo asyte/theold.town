@@ -1,0 +1,14 @@
+# The interface languages.
+#
+# Each table is a language tag (BCP 47: `es`, `fr-CA`) with the language's name
+# written in that language. English is the source language: its text is in the code
+# and templates, so it has no catalog and is always complete.
+#
+# Add a language with `pybabel init` (see CONTRIBUTING.md) and list it here with
+# `complete = false`. Set `complete = true` only once every string is translated and
+# reviewed: `python -m app.i18n check` then fails whenever a string is missing or
+# fuzzy. Only complete languages are offered to visitors.
+
+[en]
+name = "English"
+complete = true

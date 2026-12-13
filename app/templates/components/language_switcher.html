@@ -1,0 +1,17 @@
+{#- Language switcher: shown only when there is more than one language to choose.
+A form, so it works without JavaScript; the visitor submits it with the button
+rather than on change (WCAG 3.2.2). Posts to /language (app/i18n/web.py), which sets
+the `lang` cookie and comes back to this page. Each option is named in its own
+language and marked with `lang`, so screen readers pronounce it correctly. -#}
+{% if languages|length > 1 %}
+<form class="language-switcher" method="post" action="/language">
+  <label for="language-switcher-lang">{{ _("Language") }}</label>
+  <select id="language-switcher-lang" name="lang">
+    {% for language in languages %}
+    <option value="{{ language.code }}" lang="{{ language.code }}"{% if language.code == lang %} selected{% endif %}>{{ language.name }}</option>
+    {% endfor %}
+  </select>
+  <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+  <button type="submit">{{ _("Change language") }}</button>
+</form>
+{% endif %}

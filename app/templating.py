@@ -3,7 +3,12 @@
 Templates live in `app/templates/`: a root layout (`base.html`) that every page
 shares, with `public/base.html` and `admin/base.html` on top of it. Render a page
 with `templates.TemplateResponse(request, "public/home.html", {...})`; every page
-gets `site` (from `app/hosts.py`), `lang` and `text_dir`.
+gets `site` (from `app/hosts.py`), `lang` (the page's language tag), `text_dir`,
+`languages` (for the language switcher) and `translations`.
+
+Templates mark text for translation with `{{ _("...") }}` or `{% trans %}`
+(`app/i18n/`); the Jinja i18n extension looks up each string in the request's
+language, with `{% trans %}` blocks trimmed of surrounding whitespace.
 
 Static files are served from `app/static/` at `/static/`. Link to them with
 `static_url("css/base.css")` in a template: the URL carries a hash of the file
@@ -19,13 +24,15 @@ from typing import Any
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, FileSystemLoader, pass_context, select_autoescape
+from jinja2.runtime import Context
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
 from app.hosts import SiteKind
+from app.i18n.web import current_language, translations
 
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
@@ -35,10 +42,8 @@ STATIC_PREFIX = "/static"
 IMMUTABLE = "public, max-age=31536000, immutable"
 REVALIDATE = "no-cache"
 
-# Languages written right to left, by primary language subtag. M1.008 picks the
-# language per request; until then every page is English.
+# Languages written right to left, by primary language subtag.
 _RTL_LANGUAGES = frozenset({"ar", "fa", "he", "ur", "yi", "ps", "sd", "ug", "dv"})
-DEFAULT_LANGUAGE = "en"
 
 _versions: dict[str, tuple[int, int, str]] = {}
 
@@ -95,12 +100,40 @@ class StaticAssets(StaticFiles):
 
 
 def _page_context(request: Request) -> dict[str, Any]:
-    lang = DEFAULT_LANGUAGE
+    lang = current_language(request)
     return {
         "site": getattr(request.state, "site", None),
         "lang": lang,
         "text_dir": text_direction(lang),
+        "languages": getattr(request.state, "languages", []),
+        "translations": translations(request),
     }
+
+
+# The page's translations come from its context (`_page_context`), so one shared
+# environment serves every language. Jinja passes the context to these because
+# they are marked `pass_context`.
+
+
+@pass_context
+def _gettext(context: Context, message: str) -> str:
+    return context["translations"].gettext(message)  # type: ignore[no-any-return]
+
+
+@pass_context
+def _ngettext(context: Context, singular: str, plural: str, n: int) -> str:
+    return context["translations"].ngettext(singular, plural, n)  # type: ignore[no-any-return]
+
+
+@pass_context
+def _pgettext(context: Context, msgctxt: str, message: str) -> str:
+    return context["translations"].pgettext(msgctxt, message)  # type: ignore[no-any-return]
+
+
+@pass_context
+def _npgettext(context: Context, msgctxt: str, singular: str, plural: str, n: int) -> str:
+    found = context["translations"].npgettext(msgctxt, singular, plural, n)
+    return found  # type: ignore[no-any-return]
 
 
 def _environment() -> Environment:
@@ -109,6 +142,13 @@ def _environment() -> Environment:
         autoescape=select_autoescape(),
         trim_blocks=True,
         lstrip_blocks=True,
+        extensions=["jinja2.ext.i18n"],
+    )
+    env.policies["ext.i18n.trimmed"] = True
+    # Added to the environment by the i18n extension, so unknown to mypy.
+    i18n_env: Any = env
+    i18n_env.install_gettext_callables(
+        _gettext, _ngettext, newstyle=True, pgettext=_pgettext, npgettext=_npgettext
     )
     env.globals["static_url"] = static_url
     return env
