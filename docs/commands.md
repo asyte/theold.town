@@ -74,7 +74,15 @@ pip-compile --extra dev --strip-extras --no-emit-index-url -o requirements-dev.t
 pip-sync requirements-dev.txt; pip install -e .
 ```
 
-Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward. Dependabot does this too: every week it opens pull requests on GitHub with updated pins, and right away when a pinned package has a known vulnerability.
+Add `--upgrade-package NAME` to move one pin forward. Dependabot does this too, but only for the packages `pyproject.toml` names: every week it opens pull requests on GitHub with updated pins, and right away when one of them has a known vulnerability. A vulnerable transitive pin gets no pull request; CI's `pip-audit` job reports it, and `--upgrade-package NAME` fixes it.
+
+Upgrade every pin, transitive ones included (Dependabot leaves those alone, so do this now and then and run the checks after):
+
+```powershell
+pip-compile --upgrade --strip-extras --no-emit-index-url -o requirements.txt pyproject.toml
+pip-compile --upgrade --extra dev --strip-extras --no-emit-index-url -o requirements-dev.txt pyproject.toml
+pip-sync requirements-dev.txt; pip install -e .
+```
 
 ## Continuous integration
 

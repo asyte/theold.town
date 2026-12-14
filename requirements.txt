@@ -50,7 +50,7 @@ botocore==1.40.61
     #   aiobotocore
     #   boto3
     #   s3transfer
-celery==5.6.3
+celery==5.7.0
     # via theold-town (pyproject.toml)
 cffi==2.1.1
     # via argon2-cffi-bindings
@@ -92,7 +92,7 @@ jmespath==1.1.0
     #   aiobotocore
     #   boto3
     #   botocore
-kombu==5.6.2
+kombu==5.7.0
     # via celery
 mako==1.4.3
     # via alembic
@@ -107,7 +107,7 @@ multidict==6.9.1
     #   yarl
 opentelemetry-api==1.46.1
     # via fastapi
-packaging==26.4
+packaging==26.3
     # via
     #   geoalchemy2
     #   kombu
@@ -140,7 +140,7 @@ python-multipart==0.0.34
     # via theold-town (pyproject.toml)
 pyyaml==6.0.4
     # via theold-town (pyproject.toml)
-redis==6.4.0
+redis==8.2.0
     # via kombu
 s3transfer==0.14.0
     # via boto3
@@ -181,7 +181,7 @@ tzlocal==5.4.5
     # via celery
 urllib3==2.8.0
     # via botocore
-uvicorn==0.56.0
+uvicorn==0.57.0
     # via theold-town (pyproject.toml)
 vine==5.1.0
     # via

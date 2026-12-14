@@ -10,6 +10,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    # Only the packages pyproject.toml names. A transitive pin bumped on its own
+    # usually breaks a cap its parent sets (aioboto3 pins aiobotocore exactly,
+    # which caps botocore, multidict, wrapt...) and the install fails. Transitive
+    # pins move when the whole file is re-locked: see "Upgrade every pin" in
+    # docs/commands.md.
+    allow:
+      - dependency-type: direct
     groups:
       # Minor and patch updates in one pull request; major ones each get their own.
       python:
