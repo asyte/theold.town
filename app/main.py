@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from app import errors, health
+from app.admin import account as admin_account
 from app.admin import routes as admin_routes
 from app.auth import routes as auth_routes
 from app.auth.authorization import admin_guard
@@ -71,6 +72,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(health.router)
     app.include_router(i18n_web.router)
     app.include_router(admin_routes.router)
+    app.include_router(admin_account.router)
     app.include_router(auth_routes.router)
     app.include_router(public_routes.homepage_router)
     app.include_router(public_routes.municipality_router)

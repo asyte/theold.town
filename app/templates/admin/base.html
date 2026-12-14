@@ -14,6 +14,7 @@ The navigation shows only to a signed-in user (`request.state.user`, set by the
 {% if request.state.user %}
 <ul class="site-nav__list">
   <li><a href="/">{{ _("Dashboard") }}</a></li>
+  <li><a href="/account">{{ _("Account") }}</a></li>
   <li>
     <form class="sign-out-form" method="post" action="/sign-out">
       {{ csrf_field() }}

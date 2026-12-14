@@ -90,3 +90,91 @@
 .form-error p {
   margin: 0;
 }
+
+/* Confirmations after a change. --color-ok is 7.5:1 on its tint, 7.8:1 on bg. */
+:root {
+  --color-ok: #1e5a2b;
+  --color-ok-bg: #edf6ee;
+}
+
+.form-status {
+  max-width: 24rem;
+  margin-block-end: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ok);
+  background: var(--color-ok-bg);
+  border-inline-start: 4px solid var(--color-ok);
+}
+
+.form-status p {
+  margin: 0;
+}
+
+.form__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Problems with one field, between its label and the input. */
+.field-error {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* Account settings (app/templates/admin/account.html). */
+.account-section {
+  margin-block-end: var(--space-5);
+}
+
+.button--secondary {
+  color: var(--color-accent);
+  background: var(--color-surface);
+}
+
+.session-table {
+  margin-block-end: var(--space-3);
+  border-collapse: collapse;
+}
+
+.session-table th,
+.session-table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  text-align: start;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.session-table tbody th {
+  font-weight: inherit;
+}
+
+.session-table__current {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  font-weight: 600;
+}
+
+.session-table form {
+  margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .session-table thead {
+    display: none;
+  }
+
+  .session-table tr,
+  .session-table th,
+  .session-table td {
+    display: block;
+    border: 0;
+  }
+
+  .session-table tr {
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--color-border);
+  }
+}

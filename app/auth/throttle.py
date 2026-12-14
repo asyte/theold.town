@@ -45,8 +45,12 @@ from app.models.security_event import SecurityEvent, SecurityEventKind
 WINDOW = timedelta(hours=24)
 """Failures older than this are no longer counted."""
 
-FAILURE_KINDS = frozenset({SecurityEventKind.SIGN_IN_FAILED})
-"""The events that count as failed attempts."""
+FAILURE_KINDS = frozenset(
+    {SecurityEventKind.SIGN_IN_FAILED, SecurityEventKind.PASSWORD_CHECK_FAILED}
+)
+"""The events that count as failed attempts. A wrong current password on the account
+settings page (`app/admin/account.py`) counts against the account's email like a
+failed sign-in, so a stolen session cannot be used to guess the password."""
 
 Address = IPv4Address | IPv6Address
 

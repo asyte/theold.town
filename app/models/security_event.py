@@ -1,16 +1,18 @@
 """Security events on the admin host and from the recovery CLI (`app/auth/security_events.py`).
 
 One row per event: sign-ins that succeeded or failed, passwords changed or reset,
+current passwords refused on the account settings page, email addresses changed,
 sessions ended, accounts created, deactivated or activated. Sign-in throttling
 (`app/auth/throttle.py`) counts the failures here, so its state survives restarts
 and is backed up with the rest of the database.
 
 - `user_id`: the account, when there is one. A failed sign-in for an email with no
   account has none. Kept (set to NULL) if the account is deleted.
-- `email_key`: for sign-ins only, an HMAC of the email typed (lower-cased, keyed with
-  `SECRET_KEY`), never the email itself. Throttling counts failures per email with
-  it, whether or not the email has an account, so the throttle does not tell
-  whether one exists. Changing `SECRET_KEY` resets those counts.
+- `email_key`: for sign-ins and refused current passwords only, an HMAC of the
+  email typed or the account's (lower-cased, keyed with `SECRET_KEY`), never the
+  email itself. Throttling counts failures per email with it, whether or not the
+  email has an account, so the throttle does not tell whether one exists. Changing
+  `SECRET_KEY` resets those counts.
 - `ip`: the full address the request came from. Admin host only, so it may be kept
   (docs/privacy-engineering.md); NULL for the CLI.
 - `source`: `web` or `cli`.
@@ -39,6 +41,10 @@ class SecurityEventKind(enum.StrEnum):
     PASSWORD_CHANGED = "password_changed"  # noqa: S105 (by the user, M1.018)
     PASSWORD_RESET = "password_reset"  # noqa: S105 (CLI M1.019, or emailed link M5.003)
     SESSIONS_ENDED = "sessions_ended"  # other than signing out (M1.018, M1.019)
+    # A wrong current password on the account settings page (M1.018); throttled
+    # like a failed sign-in.
+    PASSWORD_CHECK_FAILED = "password_check_failed"  # noqa: S105
+    EMAIL_CHANGED = "email_changed"  # by the user, on the account settings page (M1.018)
     ACCOUNT_CREATED = "account_created"
     ACCOUNT_DEACTIVATED = "account_deactivated"
     ACCOUNT_ACTIVATED = "account_activated"

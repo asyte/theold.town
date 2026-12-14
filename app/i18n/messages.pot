@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 13:32+0000\n"
+"POT-Creation-Date: 2026-12-14 14:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -54,14 +54,76 @@ msgid ""
 "minutes."
 msgstr ""
 
-#: app/auth/password_policy.py
+#: app/admin/account.py
+msgid "Your name and email are saved."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Your password is changed. You are signed out on every other device."
+msgstr ""
+
+#: app/admin/account.py
+msgid "The session is ended. That device is signed out."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Every other session is ended. You are signed out on every other device."
+msgstr ""
+
+#: app/admin/account.py
+msgid "There were no other sessions to end."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Unknown browser"
+msgstr ""
+
+#: app/admin/account.py
+msgid "Enter your name."
+msgstr ""
+
+#: app/admin/account.py app/auth/password_policy.py
 #, python-format
-msgid "Use at least %(min)d characters."
+msgid "Use at most %(max)d characters."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Enter your email address."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Enter an email address such as name@example.org."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Another account already uses this email address."
+msgstr ""
+
+#: app/admin/account.py
+#, python-format
+msgid "Too many attempts. Try again in %(num)d second."
+msgid_plural "Too many attempts. Try again in %(num)d seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/admin/account.py
+#, python-format
+msgid "Too many attempts. Try again in %(num)d minute."
+msgid_plural "Too many attempts. Try again in %(num)d minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/admin/account.py
+msgid "The two new passwords are not the same."
+msgstr ""
+
+#: app/admin/account.py
+msgid "The current password is incorrect."
 msgstr ""
 
 #: app/auth/password_policy.py
 #, python-format
-msgid "Use at most %(max)d characters."
+msgid "Use at least %(min)d characters."
 msgstr ""
 
 #: app/auth/password_policy.py
@@ -85,6 +147,116 @@ msgstr ""
 msgid "Main"
 msgstr ""
 
+#: app/templates/admin/account.html
+msgid "Account settings"
+msgstr ""
+
+#: app/templates/admin/account.html app/templates/admin/error.html
+#: app/templates/admin/sign_in.html
+msgid "The Old Town admin"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "The change was not saved. Check the messages below."
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Name and email"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Name"
+msgstr ""
+
+#: app/templates/admin/account.html app/templates/admin/sign_in.html
+msgid "Email"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "You sign in with this address."
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Save name and email"
+msgstr ""
+
+#: app/templates/admin/account.html app/templates/admin/sign_in.html
+msgid "Password"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Changing your password signs you out on every other device."
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Current password"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "New password"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "At least 12 characters. A few unrelated words make a good password."
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "New password again"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Change password"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Where you are signed in"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "If you do not recognize a session, end it and change your password."
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Device"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Address"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Signed in"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Last active"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "Action"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "This device"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "End"
+msgstr ""
+
+#: app/templates/admin/account.html
+#, python-format
+msgid "the session on %(device)s"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "End all other sessions"
+msgstr ""
+
+#: app/templates/admin/account.html
+msgid "You are not signed in anywhere else."
+msgstr ""
+
 #: app/templates/admin/base.html app/templates/admin/home.html
 msgid "Admin"
 msgstr ""
@@ -94,15 +266,15 @@ msgid "Dashboard"
 msgstr ""
 
 #: app/templates/admin/base.html
+msgid "Account"
+msgstr ""
+
+#: app/templates/admin/base.html
 msgid "Sign out"
 msgstr ""
 
 #: app/templates/admin/base.html
 msgid "The Old Town admin panel"
-msgstr ""
-
-#: app/templates/admin/error.html app/templates/admin/sign_in.html
-msgid "The Old Town admin"
 msgstr ""
 
 #: app/templates/admin/error.html
@@ -148,14 +320,6 @@ msgid "Too many attempts. Try again in %(count)s minute."
 msgid_plural "Too many attempts. Try again in %(count)s minutes."
 msgstr[0] ""
 msgstr[1] ""
-
-#: app/templates/admin/sign_in.html
-msgid "Email"
-msgstr ""
-
-#: app/templates/admin/sign_in.html
-msgid "Password"
-msgstr ""
 
 #: app/templates/components/language_switcher.html
 msgid "Language"

@@ -39,6 +39,7 @@ OWNER_NOTIFIED = frozenset(
         SecurityEventKind.PASSWORD_CHANGED,
         SecurityEventKind.PASSWORD_RESET,
         SecurityEventKind.SESSIONS_ENDED,
+        SecurityEventKind.EMAIL_CHANGED,
         SecurityEventKind.ACCOUNT_DEACTIVATED,
         SecurityEventKind.ACCOUNT_ACTIVATED,
     }
@@ -101,7 +102,9 @@ async def notify_owner(user: User, event: SecurityEvent) -> None:
     """Tell `user` that `event` happened to their account.
 
     M3.004: email them here (queue the email job, which sends after the commit),
-    saying what changed, when, and what to do if it was not them.
+    saying what changed, when, and what to do if it was not them. For
+    `EMAIL_CHANGED`, write to the old address as well as the new one: `user.email`
+    is already the new one, so the caller will need to pass the old one in.
     """
     logger.debug("No email sent for %s on user %s: email is not set up", event.kind, user.id)
 
