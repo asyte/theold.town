@@ -1,13 +1,18 @@
+import contextlib
 import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import redis
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
 from app.config import Settings, get_settings
+from app.db import dispose_engines
+from app.jobs import celery_app
+from app.jobs.asyncio_support import get_worker_loop
 from app.logs import HANDLER_MARK
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +43,12 @@ TEST_ENV = {
     "ALTCHA_HMAC_KEY": "test-altcha-key-that-is-long-enough-000000",
 }
 
+# Celery reads its settings once, the first time a job is looked at, and pytest
+# looks at every job a test module defines while collecting it, before any fixture
+# runs. Set the test values now, so that whenever that happens the broker is the
+# test Redis and never the one in the developer's .env.
+os.environ.update(TEST_ENV)
+
 
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
@@ -45,10 +56,61 @@ def test_database_url() -> str:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Mark every test that uses the test database `db`, so `-m "not db"` skips them."""
+    """Mark every test that uses the test database `db`, and every test that uses the
+    test Redis `redis`, so `-m "not db and not redis"` skips them."""
     for item in items:
-        if "database_url" in getattr(item, "fixturenames", ()):
+        fixtures = getattr(item, "fixturenames", ())
+        if "database_url" in fixtures:
             item.add_marker(pytest.mark.db)
+        if "redis_url" in fixtures:
+            item.add_marker(pytest.mark.redis)
+
+
+@pytest.fixture
+def redis_url() -> Iterator[str]:
+    """The test Redis (database 15 of the local server), emptied before and after.
+
+    Without Redis the test is skipped, except in CI (when `CI` is set), where it
+    fails. Skip such tests on purpose with `pytest -m "not redis"`.
+    """
+    url = TEST_ENV["REDIS_URL"]
+    client = redis.Redis.from_url(url)
+    try:
+        client.ping()
+    except redis.RedisError as exc:
+        message = f"no Redis at {url}: {exc}"
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(f"{message}. Start it (see docs/commands.md).")
+    client.flushdb()
+    try:
+        yield url
+    finally:
+        client.flushdb()
+        client.close()
+
+
+def _dispose_job_engines() -> None:
+    # Engines belong to the loop that made them: drop any left by another test's
+    # loop, and close the ones the jobs opened on the worker loop.
+    with contextlib.suppress(Exception):
+        get_worker_loop().run_until_complete(dispose_engines())
+
+
+@pytest.fixture
+def eager_jobs() -> Iterator[None]:
+    """Run jobs in the test process, at once, when they are queued.
+
+    Use from synchronous tests: a job runs on the worker loop, which cannot start
+    while another loop (an async test's) is running.
+    """
+    _dispose_job_engines()
+    celery_app.conf.task_always_eager = True
+    try:
+        yield
+    finally:
+        celery_app.conf.task_always_eager = False
+        _dispose_job_engines()
 
 
 @pytest.fixture(autouse=True)

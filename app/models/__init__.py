@@ -3,3 +3,5 @@
 Import every model module here, so that `Base.metadata` knows all tables when
 Alembic autogenerates a migration (see `migrations/env.py` and `app/db.py`).
 """
+
+from app.models import job as job

@@ -12,6 +12,18 @@ When a task adds a command, add it here.
 | Stop | Ctrl+C (twice to stop at once) |
 | Start Redis if WSL stopped it | `wsl -u root service redis-server start` |
 
+`dev-start.py` runs the web app, the Celery worker (background jobs) and Celery beat (periodic jobs). The worker does not reload: stop and start again after changing a job.
+
+## Background jobs
+
+| To | Run |
+| --- | --- |
+| List the jobs the worker knows | `python -m app.jobs list` |
+| Queue the sample job (the worker logs `ping: hello`) | `python -m app.jobs ping hello` |
+| Queue a job by name (arguments as JSON) | `python -m app.jobs enqueue app.jobs.purge_old_failed_jobs` |
+| Run only a worker (as `Procfile.dev` does) | `celery -A app.jobs worker --pool=solo` |
+| Run only beat | `celery -A app.jobs beat` |
+
 Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) or <http://pontiac.localhost> (a municipality). With `DEV_PORT=8000` in `.env`, add `:8000` to each URL.
 
 ## Database
@@ -34,7 +46,7 @@ First-time database setup, with checks: [setup.md](setup.md).
 | Formatting | `ruff format --check` (without `--check` to reformat) |
 | Types | `mypy` |
 | All tests | `python -m pytest` |
-| Tests without the database | `python -m pytest -m "not db"` |
+| Tests without the database or Redis (as CI runs them on Windows) | `python -m pytest -m "not db and not redis"` |
 | One file or test | `python -m pytest tests/unit/test_i18n.py -k selection` |
 | Every pre-commit hook on every file | `pre-commit run --all-files` |
 | Tests with coverage, as CI runs them (fails below the floor in `pyproject.toml`) | `python -m pytest --cov` (`--cov-report=html` for a browsable report in `htmlcov/`) |

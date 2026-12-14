@@ -2,7 +2,7 @@
 #
 # linux   - everything, against PostgreSQL 18 + PostGIS installed on the runner
 #           with apt (no service containers: the project uses no Docker).
-# windows - lint, types and the tests that need no database, to catch
+# windows - lint, types and the tests that need no database or Redis, to catch
 #           Windows-only breakage in the development setup.
 # audit   - pip-audit on the runtime pins; does not block merging yet.
 #
@@ -163,9 +163,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: mypy
 
-      - name: pytest (no database)
+      - name: pytest (no database, no Redis)
         if: ${{ !cancelled() }}
-        run: python -m pytest -m "not db"
+        run: python -m pytest -m "not db and not redis"
 
   audit:
     name: dependency audit

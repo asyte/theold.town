@@ -28,6 +28,8 @@ dependencies = [
     "geoalchemy2",
     "alembic",
     "babel",
+    # Background jobs (app/jobs/): Celery with Redis as the broker.
+    "celery[redis]",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +43,8 @@ dev = [
     "pip-tools",
     "pytest-cov",
     "pip-audit",
+    # Type stubs for Celery, which ships none; mypy is strict on app/jobs/.
+    "celery-types",
     # Needed by pytest and build on Windows only; listed so the pins keep it when
     # pip-compile runs on Linux (Dependabot). Harmless on Linux.
     "colorama",
@@ -117,6 +121,7 @@ asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "db: uses the PostgreSQL test database (added automatically; skip with -m \"not db\")",
+    "redis: uses the test Redis (added automatically; skip with -m \"not redis\")",
 ]
 
 # --- coverage -------------------------------------------------------------

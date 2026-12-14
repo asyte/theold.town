@@ -53,6 +53,18 @@ def current_request_id() -> str:
     return _request_id.get()
 
 
+def bind_request_id(value: str) -> contextvars.Token[str]:
+    """Show `value` as the request ID on log lines until `reset_request_id`.
+
+    For work outside a request: background jobs use `job-<task ID>`.
+    """
+    return _request_id.set(value)
+
+
+def reset_request_id(token: contextvars.Token[str]) -> None:
+    _request_id.reset(token)
+
+
 def new_request_id() -> str:
     """16 hexadecimal characters: short enough to read out, random enough not to repeat."""
     return secrets.token_hex(8)

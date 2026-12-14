@@ -13,3 +13,13 @@ release: python -m alembic upgrade head
 # The app writes its own access log without full IPs or query strings
 # (app/logs.py), so uvicorn's is off too.
 web: python -m uvicorn app.main:create_app --factory --reload --reload-dir app --host 127.0.0.1 --port ${DEV_PORT:-80} --no-proxy-headers --no-access-log
+
+# worker: Celery runs the background jobs (app/jobs/). Celery's default prefork
+# pool does not work on Windows, so development uses the solo pool: one job at a
+# time, in the worker process. Production (Linux) uses prefork. Needs Redis
+# (docs/dev-setup.md). Restart it after changing a job: it does not reload.
+worker: celery -A app.jobs worker --pool=solo --loglevel=${LOG_LEVEL:-INFO}
+
+# beat: queues the periodic jobs listed in app/jobs/celeryconfig.py. It keeps
+# when each last ran in celerybeat-schedule* in this folder (not committed).
+beat: celery -A app.jobs beat --loglevel=${LOG_LEVEL:-INFO}

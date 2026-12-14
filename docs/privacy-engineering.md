@@ -47,6 +47,10 @@ A traceback can include the exception's message. Database errors name the failin
 - The `httpx` and `httpcore` HTTP clients write only warnings and errors. Their `INFO` lines carry each outgoing request's full URL, which can include query strings and the Google Cloud API keys.
 - Code that logs must not log personal data: no email addresses, names, IP addresses, request headers, form values or search terms. Log IDs (a user's or photo's database ID) instead. Put structured values in `extra=` so they become JSON fields.
 
+### Background jobs
+
+The Celery worker and beat (`app/jobs/`) log through the same handler and format. Lines written while a job runs carry `job-` and the first 8 characters of the job's ID where a request's lines carry the request ID. Each job logs when it starts (name, ID, attempt) and finishes (duration), a warning for each retry and an error with the traceback when it fails for good. **Job arguments and return values are never logged**: Celery's own lines for each job carry both (`celery.app.trace` and `celery.worker.strategy`), so the worker switches those loggers off. Job arguments are IDs, not personal data (`app/jobs/__init__.py`).
+
 ### Where and for how long
 
 | Environment | Where | Kept for |
@@ -80,7 +84,7 @@ These belong to later tasks, which must follow this page and update it.
 | nginx access log | Off (`access_log off;`): the app's access log replaces it, without full IPs or query strings | Not kept | M3.013 |
 | nginx error log | Proxy and TLS errors. nginx adds the client's full IP address to each line and its format cannot be changed, so keep it at `warn` or above | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
 | PostgreSQL server log | Errors only (the default `log_statement = none`), so statement values are not logged | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
-| Background job logs | Same format and rules as the app; job arguments are logged without personal data | Same as the app | M1.011 |
+| Failed-job records (`failed_job` table) | Each background job that failed for good: job name, its arguments, the error message and traceback, attempts, time. Jobs whose arguments may carry personal data are declared `private_args=True`, and their arguments are not stored | 90 days, then deleted by a daily job (`app.jobs.purge_old_failed_jobs`) | M1.011 |
 | Sessions table | Admin and representative sessions; the admin host may store the full IP address | Until the session expires or is ended | M1.014 |
 | Security event log | Sign-in failures and other security events on the admin host, with full IP addresses | To be set in M1.016 | M1.016 |
 | Activity log | Who changed what (signed-in users only), no IP addresses | To be set in M1.020 | M1.020 |
