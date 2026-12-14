@@ -14,7 +14,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, ValidationError, field_validator, model_validator
+from pydantic import (
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.proxy import Network, parse_networks
@@ -42,6 +48,12 @@ class Settings(BaseSettings):
     admin_subdomain: str = "admin"
     # Addresses whose X-Forwarded-* headers are believed: the reverse proxy.
     forwarded_allow_ips: str = "127.0.0.1"
+
+    # --- Logging -------------------------------------------------------------
+    # json: one JSON object per line (production); text: readable lines
+    # (development). Unset: text when BASE_DOMAIN is localhost, otherwise json.
+    log_format: Literal["json", "text"] | None = None
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # --- Database and job broker ---------------------------------------------
     database_url: str
@@ -78,6 +90,13 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_host_part(cls, value: str) -> str:
         return value.strip().strip(".").lower()
+
+    @field_validator("log_format", "log_level", mode="before")
+    @classmethod
+    def _case_insensitive(cls, value: object, info: ValidationInfo) -> object:
+        if isinstance(value, str):
+            return value.upper() if info.field_name == "log_level" else value.lower()
+        return value
 
     @field_validator("forwarded_allow_ips")
     @classmethod
@@ -150,6 +169,13 @@ class Settings(BaseSettings):
     @property
     def translation_enabled(self) -> bool:
         return self.google_cloud_translation_api_key is not None
+
+    @property
+    def log_json(self) -> bool:
+        """Whether log lines are JSON (see `log_format`)."""
+        if self.log_format is None:
+            return self.base_domain != "localhost"
+        return self.log_format == "json"
 
     @property
     def forwarded_networks(self) -> list[Network] | None:

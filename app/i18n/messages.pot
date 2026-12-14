@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 22:49+0000\n"
+"POT-Creation-Date: 2026-12-14 01:11+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -76,6 +76,11 @@ msgstr ""
 #: app/templates/admin/error.html app/templates/public/error.html
 #, python-format
 msgid "Error %(code)s"
+msgstr ""
+
+#: app/templates/admin/error.html app/templates/public/error.html
+#, python-format
+msgid "Reference: %(id)s"
 msgstr ""
 
 #: app/templates/admin/home.html

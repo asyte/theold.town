@@ -84,3 +84,8 @@ def test_engine_and_sessionmaker_are_made_once_per_url() -> None:
     assert get_engine(settings) is engine
     assert get_sessionmaker(settings) is get_sessionmaker(settings)
     assert get_sessionmaker(settings).kw["expire_on_commit"] is False
+
+
+def test_database_errors_do_not_show_parameter_values() -> None:
+    # Values can be personal data; tracebacks with them would reach the error log.
+    assert get_engine(get_settings()).sync_engine.hide_parameters is True

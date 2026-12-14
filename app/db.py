@@ -119,7 +119,9 @@ def get_engine(settings: Settings) -> AsyncEngine:
     url = settings.database_url
     engine = _engines.get(url)
     if engine is None:
-        engine = create_async_engine(url, pool_pre_ping=True)
+        # hide_parameters: database errors name the statement but not its values,
+        # which can be personal data and would reach the error log in tracebacks.
+        engine = create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
         _engines[url] = engine
     return engine
 

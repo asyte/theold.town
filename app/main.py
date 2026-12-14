@@ -1,6 +1,7 @@
-"""Application factory: routers for each kind of site, static files, error pages,
-and the middleware that picks the site from the `Host` header (`app/hosts.py`) and
-adds security headers (`app/security_headers.py`).
+"""Application factory: logging, routers for each kind of site, static files, error
+pages, and the middleware that logs each request (`app/logs.py`), picks the site
+from the `Host` header (`app/hosts.py`) and adds security headers
+(`app/security_headers.py`).
 """
 
 from collections.abc import AsyncIterator
@@ -15,6 +16,7 @@ from app.db import dispose_engines
 from app.hosts import HostMiddleware
 from app.i18n import Catalogs
 from app.i18n import web as i18n_web
+from app.logs import RequestLogMiddleware, configure_logging
 from app.proxy import ProxyHeadersMiddleware
 from app.public import routes as public_routes
 from app.security_headers import SecurityHeadersMiddleware
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
         settings = get_settings()
     else:
         app.dependency_overrides[get_settings] = lambda: settings
+    configure_logging(settings)
     app.state.settings = settings
     if catalogs is None:
         catalogs = Catalogs()
@@ -58,11 +61,14 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.mount(STATIC_PREFIX, StaticAssets(directory=STATIC_DIR), name="static")
     errors.install(app)
 
-    # The last added runs first: proxy headers, then security headers (so they are
-    # on every response, the 400 for a bad Host included), then the site, then the
-    # page's language (which M2.001 narrows to the site's languages).
+    # The last added runs first: proxy headers, then the request log (request ID,
+    # access line, 500 page; it sees the visitor's address and host), then security
+    # headers (so they are on every response, the 400 for a bad Host included), then
+    # the site, then the page's language (which M2.001 narrows to the site's
+    # languages).
     app.add_middleware(i18n_web.LocaleMiddleware, catalogs=catalogs)
     app.add_middleware(HostMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestLogMiddleware)
     app.add_middleware(ProxyHeadersMiddleware, trusted=settings.forwarded_networks)
     return app

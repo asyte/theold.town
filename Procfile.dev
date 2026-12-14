@@ -10,4 +10,6 @@ release: python -m alembic upgrade head
 # changes. DEV_PORT (in .env) changes the port if 80 is taken; the URLs then
 # carry it, e.g. http://admin.localhost:8000. X-Forwarded-* headers are read by the
 # app itself (app/proxy.py, FORWARDED_ALLOW_IPS), so uvicorn's own handling is off.
-web: python -m uvicorn app.main:create_app --factory --reload --reload-dir app --host 127.0.0.1 --port ${DEV_PORT:-80} --no-proxy-headers
+# The app writes its own access log without full IPs or query strings
+# (app/logs.py), so uvicorn's is off too.
+web: python -m uvicorn app.main:create_app --factory --reload --reload-dir app --host 127.0.0.1 --port ${DEV_PORT:-80} --no-proxy-headers --no-access-log

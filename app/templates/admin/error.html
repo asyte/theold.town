@@ -5,4 +5,7 @@
 <p>{{ message }}</p>
 <p><a href="/">{{ _("Go to the dashboard") }}</a></p>
 <p class="error-code">{{ _("Error %(code)s", code=status_code) }}</p>
+{% if request_id %}
+<p class="error-code">{{ _("Reference: %(id)s", id=request_id) }}</p>
+{% endif %}
 {% endblock %}

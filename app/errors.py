@@ -4,7 +4,10 @@ The admin host gets `admin/error.html`; every other host (the homepage, the
 municipality sites, unknown hosts) gets `public/error.html`. Other HTTP errors
 (400, 405, 422 and so on) keep FastAPI's default answers.
 
-M1.010 adds logging and a request ID to the 500 page.
+An uncaught exception is logged and answered with the 500 page by
+`app.logs.RequestLogMiddleware`, which calls `server_error_response`. The page shows
+the request's ID (also in the `X-Request-ID` header) so a visitor can quote it, and
+never the exception or a traceback.
 """
 
 from typing import cast
@@ -36,8 +39,9 @@ ERROR_TEXTS: dict[int, tuple[str, str]] = {
 }
 
 
-def error_page(request: Request, status_code: int) -> Response:
-    """The error page for `status_code` (404, 410 or 500) in the request's layout."""
+def error_page(request: Request, status_code: int, request_id: str | None = None) -> Response:
+    """The error page for `status_code` (404, 410 or 500) in the request's layout,
+    showing `request_id` if given."""
     site = getattr(request.state, "site", None)
     layout = "admin" if site is not None and site.kind is SiteKind.ADMIN else "public"
     _ = gettext(request)
@@ -45,7 +49,12 @@ def error_page(request: Request, status_code: int) -> Response:
     return templates.TemplateResponse(
         request,
         f"{layout}/error.html",
-        {"status_code": status_code, "title": title, "message": message},
+        {
+            "status_code": status_code,
+            "title": title,
+            "message": message,
+            "request_id": request_id,
+        },
         status_code=status_code,
         headers={"Cache-Control": "no-store"},
     )
@@ -58,15 +67,25 @@ async def handle_http_exception(request: Request, exc: Exception) -> Response:
     return await http_exception_handler(request, exc)
 
 
-async def handle_server_error(request: Request, exc: Exception) -> Response:
-    """The 500 page. Starlette calls this from its outermost middleware, outside the
-    security headers middleware, so the headers are added here."""
+def server_error_response(request: Request) -> Response:
+    """The 500 page, with the request ID. It is sent from outside the security
+    headers middleware, so the headers are added here."""
+    request_id = getattr(request.state, "request_id", None)
     try:
-        response = error_page(request, 500)
+        response = error_page(request, 500, request_id)
     except Exception:  # the error page itself failed: answer in plain text
-        response = PlainTextResponse("Internal Server Error", status_code=500)
+        text = "Internal Server Error"
+        if request_id:
+            text += f"\nReference: {request_id}"
+        response = PlainTextResponse(text, status_code=500)
     add_security_headers(response.headers, request.url.scheme)
     return response
+
+
+async def handle_server_error(request: Request, exc: Exception) -> Response:
+    """Starlette's last resort, for an exception raised outside
+    `RequestLogMiddleware` (in the proxy headers middleware)."""
+    return server_error_response(request)
 
 
 def install(app: FastAPI) -> None:

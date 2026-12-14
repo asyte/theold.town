@@ -1,0 +1,96 @@
+# Privacy engineering: what is logged, where, and for how long
+
+The Old Town promises visitors that it is free and private: no public accounts, no trackers, no third-party analytics, and no knowledge of where visitors are ([design.md](design.md), Principles). This page lists everything the software records about requests, so that promise can be checked and the privacy policy (M3.010) can be written from it.
+
+Keep this page in step with the code. A change that logs something new, keeps it somewhere new or keeps it for longer must update this page in the same pull request.
+
+## Application logs
+
+Written by the app (`app/logs.py`), one line per event, to standard error. Nothing is written to log files by the app itself.
+
+| Format | When | Set by |
+| --- | --- | --- |
+| JSON, one object per line | Production (any `BASE_DOMAIN` other than `localhost`) | `LOG_FORMAT=json` |
+| Readable text | Development (`BASE_DOMAIN=localhost`) | `LOG_FORMAT=text` |
+
+`LOG_LEVEL` (default `INFO`) sets the least important level that is written.
+
+Every line has the time (UTC), level, logger name, message and **request ID**. The request ID is 16 random hexadecimal characters, made fresh for each request. It identifies one request, never a visitor: it is not stored in a cookie and is not reused. A request ID sent by the client is ignored. The ID is returned in the `X-Request-ID` response header and shown on the error page, so a visitor reporting a problem can quote it and the admin can find the matching lines. Lines written outside a request carry `-`.
+
+### Access log
+
+One line per request (logger `app.access`), for every host:
+
+| Field | Example | Notes |
+| --- | --- | --- |
+| `method` | `GET` | |
+| `host` | `pontiac.theold.town` | The site, as the app understood it. A malformed `Host` header is logged as `-`, not repeated. |
+| `path` | `/photos/123` | As sent, still percent-encoded, at most 300 characters. **Never the query string**, which carries search terms, typed place names and other things a visitor typed. |
+| `status` | `200` | |
+| `duration_ms` | `12.4` | |
+| `client_network` | `203.0.113.0/24` | The visitor's network, never their address: IPv4 truncated to /24 (256 addresses), IPv6 to /48. Behind nginx this is the visitor's network, taken from `X-Forwarded-For` (see `app/proxy.py`). |
+
+Not logged on any host: full IP addresses, query strings, request and response bodies (form fields, uploads), cookies, the `User-Agent` and `Referer` headers, and any other header.
+
+The admin host follows the same rules. Full IP addresses on the admin host are recorded only for security events (failed sign-ins and the like), by the security event log (M1.016); they never appear in the access log.
+
+### Errors
+
+An uncaught exception is logged once, at `ERROR` (logger `app.error`), with the request's method, path (no query string), request ID and the full traceback. The visitor gets the 500 page with the request ID and never sees the traceback or the error message.
+
+A traceback can include the exception's message. Database errors name the failing SQL statement but not its values (the engine is created with `hide_parameters=True` in `app/db.py`), since values can be personal data.
+
+### Other lines
+
+- uvicorn's server lines (start, stop, workers) go through the same handler and format.
+- uvicorn's own access log is switched off by the app, because it records full IP addresses and query strings. Start uvicorn with `--no-access-log` as well (`Procfile.dev` does), so it stays off however the app is started.
+- The `httpx` and `httpcore` HTTP clients write only warnings and errors. Their `INFO` lines carry each outgoing request's full URL, which can include query strings and the Google Cloud API keys.
+- Code that logs must not log personal data: no email addresses, names, IP addresses, request headers, form values or search terms. Log IDs (a user's or photo's database ID) instead. Put structured values in `extra=` so they become JSON fields.
+
+### Where and for how long
+
+| Environment | Where | Kept for |
+| --- | --- | --- |
+| Development | The terminal running `scripts/dev-start.py` | Until the terminal is closed |
+| Production | Log files on the server, in `/var/log/theoldtown/` (M3.013) | **90 days** in all: the last 24 hours as a plain log file, older days in a compressed archive until day 90, then deleted |
+
+How production logs are kept (set up in M3.013):
+
+- The app's output goes to one plain log file, which holds only the current day.
+- Every night logrotate moves that day's file into the archive folder, `/var/log/theoldtown/archive/`, compressed (gzip) at once, with the date in its name.
+- Archived days older than 90 days are deleted by the same nightly run. Nothing is kept longer.
+- Log files and the archive are readable only by root and the admin's group, not by the app's own system user.
+- Logs and the archive stay on the server. They are left out of the off-site backups (M3.012), so deleting them on day 90 deletes every copy.
+
+Logs are not sent to any outside service: no error tracking service, no log hosting.
+
+## What is never recorded
+
+- **Visitor location.** "Nearby photos" (M4.011) and "Find the nearest town" (M5.013) run on the phone; no request contains the location.
+- **Where a visitor is, guessed from their IP address.** Not done anywhere (owner decision, 2026-12-12).
+- **Place names typed into the homepage search (M5.013) and the map search (M2.006).** They travel in query strings, which are not logged, and are not stored.
+- **IP addresses of public visitors** in full, in logs or in the database. Rate limits for public forms (search M2.006, flags M3.006, the contact form M5.022) count requests in memory only.
+
+## Other places that hold personal data
+
+These belong to later tasks, which must follow this page and update it.
+
+| Where | What | Kept for | Task |
+| --- | --- | --- | --- |
+| nginx access log | Off (`access_log off;`): the app's access log replaces it, without full IPs or query strings | Not kept | M3.013 |
+| nginx error log | Proxy and TLS errors. nginx adds the client's full IP address to each line and its format cannot be changed, so keep it at `warn` or above | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
+| PostgreSQL server log | Errors only (the default `log_statement = none`), so statement values are not logged | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
+| Background job logs | Same format and rules as the app; job arguments are logged without personal data | Same as the app | M1.011 |
+| Sessions table | Admin and representative sessions; the admin host may store the full IP address | Until the session expires or is ended | M1.014 |
+| Security event log | Sign-in failures and other security events on the admin host, with full IP addresses | To be set in M1.016 | M1.016 |
+| Activity log | Who changed what (signed-in users only), no IP addresses | To be set in M1.020 | M1.020 |
+| CDN and storage provider | The provider's own request logs for images and tiles | The provider's terms; recorded when chosen | M3.013 |
+
+## For the privacy policy (M3.010)
+
+In plain terms:
+
+- Each request to The Old Town is logged with the page asked for (without anything typed into a search), the time, and the visitor's network (the first three parts of an IPv4 address, the first three groups of an IPv6 one). It is not logged with the visitor's full IP address.
+- Logs are used to keep the service running and secure, are not shared with anyone, and are deleted after 90 days (after the first day they are kept only in a compressed archive on the server).
+- Visitor location is never sent to The Old Town.
+- Signed-in staff (the admin and representatives) have their full IP address recorded with security events such as failed sign-ins.
