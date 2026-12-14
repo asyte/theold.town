@@ -21,11 +21,15 @@ A session ends when it has been idle for `SESSION_IDLE_MINUTES`, when it is
 is then deleted and the browser told to drop the cookie. The session ID changes at
 sign-in and whenever the user's privileges change (`rotate_session`), so a token
 seen before cannot be used afterwards.
+
+The account settings page (`app/admin/account.py`) lists a user's sessions
+(`active_sessions`) and ends them (`end_user_session`, `end_other_sessions`).
 """
 
 import hashlib
 import logging
 import secrets
+import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -130,6 +134,36 @@ async def end_session(db: AsyncSession, request: Request) -> None:
     cookies.queue_cookie(request.scope, _session_cookie(request), None)
     request.state.user_session = None
     request.state.user = None
+
+
+async def active_sessions(db: AsyncSession, user: User, settings: Settings) -> list[UserSession]:
+    """`user`'s sessions that have not ended, the most recently used first."""
+    now = utc_now()
+    found = await db.scalars(
+        select(UserSession)
+        .where(UserSession.user_id == user.id)
+        .order_by(UserSession.last_seen_at.desc(), UserSession.created_at.desc())
+    )
+    return [session for session in found if not is_expired(session, settings, now)]
+
+
+async def end_user_session(db: AsyncSession, user: User, session_id: uuid.UUID) -> bool:
+    """End one of `user`'s sessions by its ID; whether there was one. The caller
+    commits. Takes effect on that browser's next request."""
+    result = await db.execute(
+        delete(UserSession).where(UserSession.id == session_id, UserSession.user_id == user.id)
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def end_other_sessions(db: AsyncSession, user: User, keep: UserSession | None) -> int:
+    """End every session of `user` but `keep` (None ends them all); how many ended.
+    The caller commits."""
+    statement = delete(UserSession).where(UserSession.user_id == user.id)
+    if keep is not None:
+        statement = statement.where(UserSession.id != keep.id)
+    result = await db.execute(statement)
+    return int(result.rowcount)  # type: ignore[attr-defined]
 
 
 async def _load(
