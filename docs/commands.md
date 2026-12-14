@@ -62,8 +62,8 @@ pip-compile --extra dev --strip-extras --no-emit-index-url -o requirements-dev.t
 pip-sync requirements-dev.txt; pip install -e .
 ```
 
-Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward. Once the code is on GitHub, Dependabot opens weekly pull requests that do this.
+Add `--upgrade-package NAME` (or `--upgrade`) to move pins forward. Dependabot does this too: every week it opens pull requests on GitHub with updated pins, and right away when a pinned package has a known vulnerability.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs the checks above on every pull request and push to `master`: everything on Linux against PostgreSQL 18 with PostGIS, the checks that need no database on Windows, and `pip-audit` (not blocking yet). The coverage report is attached to each run as the `coverage` artifact.
+`.github/workflows/ci.yml` runs the checks above on every pull request and push to `master`: everything on Linux against PostgreSQL 18 with PostGIS, the checks that need no database on Windows, and `pip-audit` (not blocking yet). The coverage report is attached to each run as the `coverage` artifact. A pull request can be merged into `master` only when the `linux` and `windows` checks pass.
