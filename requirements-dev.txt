@@ -191,7 +191,7 @@ moto==5.2.7
     # via theold-town (pyproject.toml)
 msgpack==1.2.4
     # via cachecontrol
-multidict==6.9.1
+multidict==7.2.1
     # via
     #   aiobotocore
     #   aiohttp

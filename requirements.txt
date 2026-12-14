@@ -100,7 +100,7 @@ markupsafe==3.0.4
     # via
     #   jinja2
     #   mako
-multidict==6.9.1
+multidict==7.2.1
     # via
     #   aiobotocore
     #   aiohttp
