@@ -20,6 +20,8 @@ from app.logs import RequestLogMiddleware, configure_logging
 from app.proxy import ProxyHeadersMiddleware
 from app.public import routes as public_routes
 from app.security_headers import SecurityHeadersMiddleware
+from app.storage import close_storages
+from app.storage import web as storage_web
 from app.templating import STATIC_DIR, STATIC_PREFIX, StaticAssets
 
 
@@ -27,6 +29,7 @@ from app.templating import STATIC_DIR, STATIC_PREFIX, StaticAssets
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
     await dispose_engines()
+    await close_storages()
 
 
 def create_app(settings: Settings | None = None, catalogs: Catalogs | None = None) -> FastAPI:
@@ -58,6 +61,8 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(admin_routes.router)
     app.include_router(public_routes.homepage_router)
     app.include_router(public_routes.municipality_router)
+    app.include_router(storage_web.public_router)
+    app.include_router(storage_web.private_router)
     app.mount(STATIC_PREFIX, StaticAssets(directory=STATIC_DIR), name="static")
     errors.install(app)
 

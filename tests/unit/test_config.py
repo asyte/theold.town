@@ -76,6 +76,7 @@ FLAG_CASES = [
             "S3_SECRET_ACCESS_KEY": "secret",
             "S3_PRIVATE_BUCKET": "private",
             "S3_PUBLIC_BUCKET": "public",
+            "CDN_BASE_URL": "https://media.example.org",
         },
     ),
 ]
@@ -123,7 +124,7 @@ def test_s3_backend_without_keys_names_them(monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(ConfigError) as info:
         load_settings(env_file=None)
     message = str(info.value)
-    for name in ("S3_SECRET_ACCESS_KEY", "S3_PRIVATE_BUCKET", "S3_PUBLIC_BUCKET"):
+    for name in ("S3_SECRET_ACCESS_KEY", "S3_PRIVATE_BUCKET", "S3_PUBLIC_BUCKET", "CDN_BASE_URL"):
         assert name in message
     assert "S3_ACCESS_KEY_ID" not in message
 

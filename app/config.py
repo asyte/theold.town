@@ -140,6 +140,7 @@ class Settings(BaseSettings):
                 "s3_secret_access_key",
                 "s3_private_bucket",
                 "s3_public_bucket",
+                "cdn_base_url",
             )
             missing = [n.upper() for n in required if getattr(self, n) is None]
             if missing:

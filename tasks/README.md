@@ -69,7 +69,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.009](M1/closed/M1.009-ci-pipeline.md) | Continuous integration *(groundwork)* | M1.001 M1.005 |
 | [M1.010](M1/closed/M1.010-logging-privacy.md) | Logging, error handling and privacy-safe request logs *(groundwork)* | M1.006 |
 | [M1.011](M1/closed/M1.011-background-jobs.md) | Background job runner *(groundwork)* | M1.005 |
-| [M1.012](M1/M1.012-storage-abstraction.md) | Storage abstraction (local disk and S3-compatible) | M1.003 |
+| [M1.012](M1/closed/M1.012-storage-abstraction.md) | Storage abstraction (local disk and S3-compatible) | M1.003 |
 
 **Authentication and recovery**
 

@@ -142,7 +142,17 @@ def text_formatter() -> logging.Formatter:
 HANDLER_MARK = "_theoldtown_handler"
 
 # Libraries whose INFO lines can carry personal data or secrets.
-QUIET_LOGGERS = ("httpx", "httpcore")
+# botocore and aiobotocore (S3 storage) log request headers and presigned URLs at
+# DEBUG; aiohttp is their HTTP client.
+QUIET_LOGGERS = (
+    "httpx",
+    "httpcore",
+    "botocore",
+    "aiobotocore",
+    "aioboto3",
+    "aiohttp",
+    "s3transfer",
+)
 
 
 def configure_logging(settings: Settings) -> None:
@@ -174,8 +184,8 @@ def configure_logging(settings: Settings) -> None:
     uvicorn_access.propagate = False
     uvicorn_access.disabled = True
 
-    # HTTP clients log every request's full URL at INFO: query strings, and API
-    # keys for the Google Cloud services. Keep only their warnings.
+    # HTTP clients log every request's full URL: query strings, API keys for the
+    # Google Cloud services, signed storage URLs. Keep only their warnings.
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
