@@ -194,7 +194,7 @@ wcwidth==0.9.6
     # via prompt-toolkit
 websockets==17.4
     # via theold-town (pyproject.toml)
-wrapt==1.17.3
+wrapt==2.5.2
     # via aiobotocore
 yarl==1.25.1
     # via aiohttp
