@@ -2,7 +2,7 @@
 
 The Old Town is developed natively on Windows 11 and runs on Linux in production. There is no Docker, no nginx and no certificate in development:
 
-- The app, the tests and the tools run on Windows, in a Python 3.12 virtual environment (`.venv`). Background jobs (Celery, from M1.011) will run there too.
+- The app, the tests, the tools and the background jobs (the Celery worker and beat) run on Windows, in a Python 3.12 virtual environment (`.venv`).
 - PostgreSQL with PostGIS is installed on Windows.
 - WSL2 Ubuntu hosts only Linux-only software: Redis now, Valhalla later (M5.008). Windows forwards `localhost` to WSL2, so the app reaches Redis at `localhost:6379`.
 - uvicorn serves plain HTTP. In production nginx handles HTTPS and passes requests on to the app, so the app itself never needs a certificate.
@@ -109,7 +109,7 @@ WSL2 stops its Linux system a short while after the last WSL window or program c
 python scripts/dev-start.py
 ```
 
-This starts the processes listed in `Procfile.dev`. First it runs the database migrations (`alembic upgrade head`) to completion; if they fail, nothing else starts. Then it starts uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. M1.011 adds the Celery worker and beat. Open:
+This starts the processes listed in `Procfile.dev`. First it runs the database migrations (`alembic upgrade head`) to completion; if they fail, nothing else starts. Then it starts uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. It also starts the Celery worker, which runs background jobs (with `--pool=solo`, since Celery's default pool does not work on Windows), and Celery beat, which queues the periodic ones. Both need Redis. Open:
 
 - <http://localhost>: the homepage
 - <http://admin.localhost>: the admin panel (a placeholder until M1.021)
@@ -130,7 +130,7 @@ Every command (start, migrations, checks, translations, dependencies) is listed 
 
 Before `python scripts/dev-start.py`, make sure the services are running: PostgreSQL starts with Windows, and Redis starts in WSL (see [step 5](#5-redis-in-wsl2)).
 
-Tests that need the database (marked `db`) use `theoldtown_test`. At the start of each test run they remove everything the app's role owns there and run every migration, and each test's writes are rolled back. If PostgreSQL is not running they are skipped (in CI, where `CI` is set, they fail instead); `python -m pytest -m "not db"` leaves them out.
+Tests that need the database (marked `db`) use `theoldtown_test`. At the start of each test run they remove everything the app's role owns there and run every migration, and each test's writes are rolled back. If PostgreSQL is not running they are skipped (in CI, where `CI` is set, they fail instead); `python -m pytest -m "not db"` leaves them out. Tests that need Redis (marked `redis`) use its database 15, which they empty before and after each test; they are skipped the same way when Redis is not running, and `-m "not redis"` leaves them out.
 
 ## Tools added by later tasks
 

@@ -1,0 +1,51 @@
+"""Celery settings, read by Celery the first time it needs them (`runner.py`).
+
+Settings that change between deployments come from `app.config` (`REDIS_URL`);
+the rest is fixed here, in code. The periodic jobs (Celery beat) are listed at the
+end.
+"""
+
+from celery.schedules import crontab
+
+from app.config import get_settings
+from app.jobs.runner import DEFAULT_TIME_LIMIT, HARD_LIMIT_GRACE, VISIBILITY_TIMEOUT
+
+broker_url = get_settings().redis_url
+broker_connection_retry_on_startup = True
+broker_transport_options = {"visibility_timeout": VISIBILITY_TIMEOUT}
+
+# JSON only: a pickled message could run code when read.
+task_serializer = "json"
+result_serializer = "json"
+event_serializer = "json"
+accept_content = ["json"]
+
+# Jobs write their results to the database; Celery keeps none.
+task_ignore_result = True
+result_backend = None
+
+# A job is acknowledged when it finishes, not when it starts, so a job whose
+# worker dies is run again (jobs are idempotent). Each worker process takes one
+# job at a time, so a long job holds up no others queued behind it.
+task_acks_late = True
+task_reject_on_worker_lost = True
+worker_prefetch_multiplier = 1
+
+task_soft_time_limit = DEFAULT_TIME_LIMIT
+task_time_limit = DEFAULT_TIME_LIMIT + HARD_LIMIT_GRACE
+
+timezone = "UTC"
+enable_utc = True
+
+# The worker logs through app.logs (runner.py), not Celery's own setup.
+worker_hijack_root_logger = False
+
+# --- Periodic jobs (Celery beat) ----------------------------------------------------
+# Times are UTC. Add an entry here when a feature needs a job run on a schedule.
+
+beat_schedule = {
+    "purge-old-failed-jobs": {
+        "task": "app.jobs.purge_old_failed_jobs",
+        "schedule": crontab(hour=3, minute=30),
+    },
+}
