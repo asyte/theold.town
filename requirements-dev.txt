@@ -6,7 +6,7 @@
 #
 aioboto3==15.5.0
     # via theold-town (pyproject.toml)
-aiobotocore==2.25.1
+aiobotocore==3.10.0
     # via aioboto3
 aiofiles==25.1.0
     # via aioboto3
