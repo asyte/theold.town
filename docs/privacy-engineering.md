@@ -44,7 +44,8 @@ A traceback can include the exception's message. Database errors name the failin
 
 - uvicorn's server lines (start, stop, workers) go through the same handler and format.
 - uvicorn's own access log is switched off by the app, because it records full IP addresses and query strings. Start uvicorn with `--no-access-log` as well (`Procfile.dev` does), so it stays off however the app is started.
-- The `httpx` and `httpcore` HTTP clients write only warnings and errors. Their `INFO` lines carry each outgoing request's full URL, which can include query strings and the Google Cloud API keys.
+- The `httpx` and `httpcore` HTTP clients write only warnings and errors. Their `INFO` lines carry each outgoing request's full URL, which can include query strings and the Google Cloud API keys. The S3 client libraries (`botocore`, `aiobotocore`, `aioboto3`, `aiohttp`, `s3transfer`) are held to warnings too: at `DEBUG` they write request headers and signed URLs.
+- Signed URLs for private files (`app/storage/`) carry their signature in the query string, so the access line never records it.
 - Code that logs must not log personal data: no email addresses, names, IP addresses, request headers, form values or search terms. Log IDs (a user's or photo's database ID) instead. Put structured values in `extra=` so they become JSON fields.
 
 ### Background jobs

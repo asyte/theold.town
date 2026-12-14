@@ -30,6 +30,8 @@ dependencies = [
     "babel",
     # Background jobs (app/jobs/): Celery with Redis as the broker.
     "celery[redis]",
+    # S3-compatible storage (app/storage/s3.py): R2, B2, Amazon S3.
+    "aioboto3",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +47,15 @@ dev = [
     "pip-audit",
     # Type stubs for Celery, which ships none; mypy is strict on app/jobs/.
     "celery-types",
+    # Type stubs for aioboto3's S3 client; mypy is strict on app/storage/.
+    "types-aioboto3[s3]",
+    # In-process S3 for the storage contract tests. aioboto3 talks HTTP through
+    # aiohttp, which moto's patching does not reach, so the tests run moto's
+    # threaded server, which needs flask and flask-cors. Not moto[server]: that
+    # extra pulls in docker, cfn-lint and more, for services we never mock.
+    "moto[s3]",
+    "flask",
+    "flask-cors",
     # Needed by pytest and build on Windows only; listed so the pins keep it when
     # pip-compile runs on Linux (Dependabot). Harmless on Linux.
     "colorama",
