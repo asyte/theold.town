@@ -277,7 +277,7 @@ pytest-asyncio==1.5.0
     # via theold-town (pyproject.toml)
 pytest-cov==7.1.0
     # via theold-town (pyproject.toml)
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   aiobotocore
     #   botocore
