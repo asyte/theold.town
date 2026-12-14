@@ -14,6 +14,18 @@ When a task adds a command, add it here.
 
 `dev-start.py` runs the web app, the Celery worker (background jobs) and Celery beat (periodic jobs). The worker does not reload: stop and start again after changing a job.
 
+## Accounts
+
+Setting up and recovering accounts from the command line; step-by-step scenarios in [ops/admin-recovery.md](ops/admin-recovery.md).
+
+| To | Run |
+| --- | --- |
+| Create the admin (asks for the password twice) | `theoldtown admin create --email EMAIL --name NAME` |
+| Reset a forgotten password (asks for it twice) | `theoldtown password reset --email EMAIL` |
+| Sign an account out on every device | `theoldtown sessions end --email EMAIL` |
+| List every account | `theoldtown user list` |
+| Stop an account signing in, or let it again | `theoldtown user deactivate --email EMAIL`, `theoldtown user activate --email EMAIL` |
+
 ## Background jobs
 
 | To | Run |

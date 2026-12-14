@@ -6,7 +6,8 @@ two ways, and the longer of the two waits applies:
 - **Per email** (`EMAIL_LIMIT`): failures for the email typed, since the last
   successful sign-in with it, within `WINDOW`. Counted under the email's key
   whether or not it has an account, so the throttle does not tell whether one
-  exists. A successful sign-in starts the count again.
+  exists. A successful sign-in, or a password reset from the recovery CLI, starts
+  the count again (`RESTART_KINDS`).
 - **Per address** (`IP_LIMIT`): failures from the client's IP address within
   `WINDOW`, whatever the email. This slows down one machine trying many emails. A
   success does not start this count again, so one working account cannot be used
@@ -51,6 +52,11 @@ FAILURE_KINDS = frozenset(
 """The events that count as failed attempts. A wrong current password on the account
 settings page (`app/admin/account.py`) counts against the account's email like a
 failed sign-in, so a stolen session cannot be used to guess the password."""
+
+RESTART_KINDS = frozenset({SecurityEventKind.SIGN_IN_SUCCEEDED, SecurityEventKind.PASSWORD_RESET})
+"""The events, with an email key, that start the per-email count again. A password
+reset from the recovery CLI (`app/cli.py`) is recorded with the account's email key,
+so a locked-out admin can sign in with the new password at once."""
 
 Address = IPv4Address | IPv6Address
 
@@ -135,7 +141,7 @@ async def wait_seconds(
         last_success = await db.scalar(
             select(func.max(SecurityEvent.occurred_at)).where(
                 SecurityEvent.email_key == email_key,
-                SecurityEvent.kind == SecurityEventKind.SIGN_IN_SUCCEEDED,
+                SecurityEvent.kind.in_(RESTART_KINDS),
             )
         )
         since = max(window_start, last_success) if last_success else window_start

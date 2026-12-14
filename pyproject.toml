@@ -36,7 +36,15 @@ dependencies = [
     "argon2-cffi",
     # Form fields in routes (FastAPI's Form); the sign-in form first.
     "python-multipart",
+    # The setup and recovery command line (app/cli.py, `theoldtown`).
+    "typer",
+    # Needed by typer (and by pytest and build) on Windows only; listed so the pins
+    # keep it when pip-compile runs on Linux (Dependabot). Harmless on Linux.
+    "colorama",
 ]
+
+[project.scripts]
+theoldtown = "app.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -60,9 +68,6 @@ dev = [
     "moto[s3]",
     "flask",
     "flask-cors",
-    # Needed by pytest and build on Windows only; listed so the pins keep it when
-    # pip-compile runs on Linux (Dependabot). Harmless on Linux.
-    "colorama",
 ]
 
 [tool.setuptools.packages.find]

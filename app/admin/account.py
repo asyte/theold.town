@@ -22,7 +22,6 @@ refused is shown again with each problem next to its field, and status 400.
 """
 
 import math
-import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -55,16 +54,12 @@ from app.hosts import SiteKind, site_route
 from app.i18n import N_, current_language, gettext, translations
 from app.models.security_event import SecurityEventKind
 from app.models.session import UserSession
-from app.models.user import DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, User
+from app.models.user import DISPLAY_NAME_MAX_LENGTH, EMAIL_MAX_LENGTH, User, looks_like_email
 from app.templating import templates
 
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
 ACCOUNT_PATH = "/account"
-
-# Something@something.something, without spaces: enough to catch a typo. Whether
-# the address works is only known once an email reaches it (M5.003).
-_EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 
 DONE_MESSAGES = {
     "profile": N_("Your name and email are saved."),
@@ -193,7 +188,7 @@ async def save_profile(
         forms.add("email", _("Enter your email address."))
     elif len(email) > EMAIL_MAX_LENGTH:
         forms.add("email", _("Use at most %(max)d characters.") % {"max": EMAIL_MAX_LENGTH})
-    elif not _EMAIL_PATTERN.fullmatch(email):
+    elif not looks_like_email(email):
         forms.add("email", _("Enter an email address such as name@example.org."))
     elif email_changed:
         taken = await db.scalar(select(User.id).where(User.email_is(email), User.id != user.id))

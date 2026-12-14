@@ -12,6 +12,7 @@ comparing `User.email` directly.
 """
 
 import enum
+import re
 import uuid
 from datetime import datetime
 
@@ -35,6 +36,15 @@ EMAIL_MAX_LENGTH = 254
 """The longest usable email address (RFC 5321 path limit less the angle brackets)."""
 
 DISPLAY_NAME_MAX_LENGTH = 100
+
+# Something@something.something, without spaces: enough to catch a typo. Whether
+# the address works is only known once an email reaches it (M5.003).
+_EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+def looks_like_email(address: str) -> bool:
+    """Whether `address` has the shape of an email address (no check that it works)."""
+    return len(address) <= EMAIL_MAX_LENGTH and _EMAIL_PATTERN.fullmatch(address) is not None
 
 
 class UserRole(enum.StrEnum):

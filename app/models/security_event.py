@@ -8,11 +8,11 @@ and is backed up with the rest of the database.
 
 - `user_id`: the account, when there is one. A failed sign-in for an email with no
   account has none. Kept (set to NULL) if the account is deleted.
-- `email_key`: for sign-ins and refused current passwords only, an HMAC of the
-  email typed or the account's (lower-cased, keyed with `SECRET_KEY`), never the
-  email itself. Throttling counts failures per email with it, whether or not the
-  email has an account, so the throttle does not tell whether one exists. Changing
-  `SECRET_KEY` resets those counts.
+- `email_key`: for sign-ins, refused current passwords and CLI password resets
+  only, an HMAC of the email typed or the account's (lower-cased, keyed with
+  `SECRET_KEY`), never the email itself. Throttling counts failures per email with
+  it, whether or not the email has an account, so the throttle does not tell
+  whether one exists. Changing `SECRET_KEY` resets those counts.
 - `ip`: the full address the request came from. Admin host only, so it may be kept
   (docs/privacy-engineering.md); NULL for the CLI.
 - `source`: `web` or `cli`.

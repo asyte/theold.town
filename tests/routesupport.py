@@ -34,7 +34,7 @@ class AdminRoute:
     public: bool  # marked PUBLIC (app/auth/public.py)
 
 
-def _sample_url(path_format: str, param_convertors: dict[str, object]) -> str:
+def sample_url(path_format: str, param_convertors: dict[str, object]) -> str:
     values: dict[str, str] = {}
     for name, convertor in param_convertors.items():
         if isinstance(convertor, IntegerConvertor):
@@ -61,7 +61,7 @@ def admin_routes(app: FastAPI) -> list[AdminRoute]:
             continue
         # The path and methods as served, after any include_router prefix.
         path_format: str = context.path_format or ""
-        url = _sample_url(path_format, context.param_convertors)
+        url = sample_url(path_format, context.param_convertors)
         # Public as admin_guard sees it: from the route itself, as the guard does.
         public = is_public(route)
         for method in sorted(context.methods or ()):
