@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import (
+    Field,
     SecretStr,
     ValidationError,
     ValidationInfo,
@@ -62,6 +63,12 @@ class Settings(BaseSettings):
     # --- Secrets -------------------------------------------------------------
     secret_key: SecretStr
     altcha_hmac_key: SecretStr
+
+    # --- Admin sessions --------------------------------------------------------
+    # A session ends after this many minutes without a request, and in any case
+    # this many hours after sign-in (app/auth/sessions.py).
+    session_idle_minutes: int = Field(default=60, gt=0)
+    session_lifetime_hours: int = Field(default=12, gt=0)
 
     # --- Storage -------------------------------------------------------------
     storage_backend: Literal["local", "s3"] = "local"
@@ -186,6 +193,11 @@ class Settings(BaseSettings):
     @property
     def admin_host(self) -> str:
         return f"{self.admin_subdomain}.{self.base_domain}"
+
+    @property
+    def is_local_development(self) -> bool:
+        """`BASE_DOMAIN=localhost`: plain HTTP, so cookies drop `Secure` (app/auth/cookies.py)."""
+        return self.base_domain == "localhost"
 
 
 def load_settings(env_file: Path | str | None = ".env") -> Settings:

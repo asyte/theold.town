@@ -48,4 +48,8 @@ beat_schedule = {
         "task": "app.jobs.purge_old_failed_jobs",
         "schedule": crontab(hour=3, minute=30),
     },
+    "purge-expired-sessions": {
+        "task": "app.auth.purge_expired_sessions",
+        "schedule": crontab(hour=3, minute=40),
+    },
 }
