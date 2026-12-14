@@ -5,3 +5,4 @@ Alembic autogenerates a migration (see `migrations/env.py` and `app/db.py`).
 """
 
 from app.models import job as job
+from app.models import user as user
