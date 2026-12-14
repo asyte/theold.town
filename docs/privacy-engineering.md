@@ -32,7 +32,7 @@ One line per request (logger `app.access`), for every host:
 
 Not logged on any host: full IP addresses, query strings, request and response bodies (form fields, uploads), cookies, the `User-Agent` and `Referer` headers, and any other header.
 
-The admin host follows the same rules. Full IP addresses on the admin host are recorded only for security events (failed sign-ins and the like), by the security event log (M1.016); they never appear in the access log.
+The admin host follows the same rules. Full IP addresses on the admin host are recorded only for security events (failed sign-ins and the like), in the `security_event` table (below); they never appear in the access log.
 
 ### Errors
 
@@ -88,7 +88,7 @@ These belong to later tasks, which must follow this page and update it.
 | Failed-job records (`failed_job` table) | Each background job that failed for good: job name, its arguments, the error message and traceback, attempts, time. Jobs whose arguments may carry personal data are declared `private_args=True`, and their arguments are not stored | 90 days, then deleted by a daily job (`app.jobs.purge_old_failed_jobs`) | M1.011 |
 | Accounts (`app_user` table) | The admin and representatives: email address, display name, role, municipality, when they last signed in, and an Argon2id hash of the password (never the password itself; it is not logged either) | Until the account is deleted | M1.013, M1.015 |
 | Sessions (`user_session` table) | One row per signed-in session on the admin host: the user, when it started and was last used (to the minute), when it expires, the full IP address it was started from, and a short browser summary such as "Firefox on Windows" (never the full `User-Agent`). The session token itself is stored only as a hash | Until sign-out, `SESSION_IDLE_MINUTES` (60) without a request, or `SESSION_LIFETIME_HOURS` (12) after sign-in, whichever comes first; the row is deleted then, and a daily job (`app.auth.purge_expired_sessions`) deletes any left over | M1.014 |
-| Security event log | Sign-in failures and other security events on the admin host, with full IP addresses | To be set in M1.016 | M1.016 |
+| Security events (`security_event` table) | One row per sign-in (succeeded or failed) on the admin host, and per password change or reset, sessions ended, and account created, deactivated or activated, on the admin host or by the recovery CLI: the kind, the time, the account (when there is one), the full IP address (none for the CLI) and whether it came from the web or the CLI. For sign-ins, an HMAC of the email typed, keyed with `SECRET_KEY`, so failures for one email can be counted (`app/auth/throttle.py`); never the email itself, even for an unknown one, and never the password. Attempts refused while a wait is due are not recorded | 90 days, then deleted by a daily job (`app.auth.purge_old_security_events`); deleting the account keeps its events, without the account | M1.016 |
 | Activity log | Who changed what (signed-in users only), no IP addresses | To be set in M1.020 | M1.020 |
 | CDN and storage provider | The provider's own request logs for images and tiles | The provider's terms; recorded when chosen | M3.013 |
 
@@ -111,5 +111,5 @@ In plain terms:
 - Each request to The Old Town is logged with the page asked for (without anything typed into a search), the time, and the visitor's network (the first three parts of an IPv4 address, the first three groups of an IPv6 one). It is not logged with the visitor's full IP address.
 - Logs are used to keep the service running and secure, are not shared with anyone, and are deleted after 90 days (after the first day they are kept only in a compressed archive on the server).
 - Visitor location is never sent to The Old Town.
-- Signed-in staff (the admin and representatives) have their full IP address recorded with security events such as failed sign-ins, and with each session they sign in to, until it ends.
+- Signed-in staff (the admin and representatives) have their full IP address recorded with security events such as sign-ins and failed sign-ins, kept for 90 days, and with each session they sign in to, until it ends. Anyone trying to sign in to the admin panel has their full IP address recorded the same way, whether or not they have an account.
 - The only cookies are essential: the chosen language on every site, and, on the admin panel only, the sign-in session and its form protection.

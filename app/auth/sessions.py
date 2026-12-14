@@ -24,7 +24,6 @@ seen before cannot be used afterwards.
 """
 
 import hashlib
-import ipaddress
 import logging
 import secrets
 from datetime import datetime, timedelta
@@ -35,6 +34,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import cookies, csrf, useragent
+from app.auth.security_events import client_ip
 from app.config import Settings, get_settings
 from app.db import get_session, utc_now
 from app.models.session import UserSession
@@ -71,14 +71,6 @@ def _require_admin_host(request: Request) -> None:
         raise RuntimeError("sessions exist only on the admin host")
 
 
-def _client_ip(request: Request) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    host = request.client.host if request.client else None
-    try:
-        return ipaddress.ip_address(host) if host else None
-    except ValueError:
-        return None
-
-
 def is_expired(session: UserSession, settings: Settings, now: datetime | None = None) -> bool:
     """Whether `session` is past its lifetime or has been idle too long."""
     now = now or utc_now()
@@ -112,7 +104,7 @@ async def start_session(db: AsyncSession, request: Request, user: User) -> UserS
         created_at=now,
         last_seen_at=now,
         expires_at=now + timedelta(hours=settings.session_lifetime_hours),
-        ip=_client_ip(request),
+        ip=client_ip(request),
         user_agent=useragent.summarize(request.headers.get("user-agent")),
     )
     _issue(request, session)

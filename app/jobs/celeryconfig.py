@@ -52,4 +52,8 @@ beat_schedule = {
         "task": "app.auth.purge_expired_sessions",
         "schedule": crontab(hour=3, minute=40),
     },
+    "purge-old-security-events": {
+        "task": "app.auth.purge_old_security_events",
+        "schedule": crontab(hour=3, minute=50),
+    },
 }
