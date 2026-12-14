@@ -222,20 +222,22 @@ def test_switcher_is_hidden_with_one_language() -> None:
     assert "language-switcher" not in response.text
 
 
-@pytest.mark.parametrize("host", [APEX, TOWN, ADMIN])
-def test_switcher_lists_languages_and_marks_the_current_one(client: TestClient, host: str) -> None:
-    html = client.get("/?a=1", headers={"Host": host, "Cookie": f"lang={PSEUDO}"}).text
+@pytest.mark.parametrize(("host", "path"), [(APEX, "/"), (TOWN, "/"), (ADMIN, "/sign-in")])
+def test_switcher_lists_languages_and_marks_the_current_one(
+    client: TestClient, host: str, path: str
+) -> None:
+    html = client.get(f"{path}?a=1", headers={"Host": host, "Cookie": f"lang={PSEUDO}"}).text
     assert '<form class="language-switcher" method="post" action="/language">' in html
     assert '<option value="en" lang="en">English</option>' in html
     assert f'<option value="{PSEUDO}" lang="{PSEUDO}" selected>' in html
-    assert '<input type="hidden" name="next" value="/?a=1">' in html
+    assert f'<input type="hidden" name="next" value="{path}?a=1">' in html
     assert '<label for="language-switcher-lang">' in html
 
 
 def test_switcher_on_the_admin_host_needs_the_csrf_token(pseudo_catalogs: Catalogs) -> None:
     app = create_app(catalogs=pseudo_catalogs)
     with TestClient(app, base_url=f"https://{ADMIN}", follow_redirects=False) as admin:
-        page = admin.get("/")
+        page = admin.get("/sign-in")
         found = re.search(r'<input type="hidden" name="csrf_token" value="([^"]+)">', page.text)
         assert found is not None
         assert page.headers["set-cookie"].startswith("__Host-csrf=")

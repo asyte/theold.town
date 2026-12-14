@@ -1,8 +1,9 @@
 """Server-side sessions on the admin host (app/auth/sessions.py) against PostgreSQL.
 
 The app's database session is the test's `db_session`, so everything is rolled
-back afterwards. Sign-in itself arrives with M1.015; here a test route signs a user
-in with `start_session`, as the sign-in form will.
+back afterwards. A test route signs a user in with `start_session`, as the sign-in
+form does (tested in test_sign_in.py). Without a valid session `current_user` sends
+the browser to the sign-in page: 303.
 """
 
 import hashlib
@@ -158,7 +159,7 @@ async def test_session_id_changes_after_sign_in(
     assert new.id != old.id
 
     use_cookie(client, first)
-    assert (await client.get("/test/me")).status_code == 401
+    assert (await client.get("/test/me")).status_code == 303
 
 
 async def test_csrf_token_changes_after_sign_in(client: AsyncClient, user: User) -> None:
@@ -182,19 +183,20 @@ async def test_rotation_changes_the_id_and_keeps_the_session(
     assert (await client.get("/test/me")).status_code == 200
 
     use_cookie(client, first)
-    assert (await client.get("/test/me")).status_code == 401
+    assert (await client.get("/test/me")).status_code == 303
 
 
-async def test_no_session_is_refused(client: AsyncClient) -> None:
-    response = await client.get("/test/me")
-    assert response.status_code == 401
+async def test_no_session_is_sent_to_sign_in(client: AsyncClient) -> None:
+    response = await client.get("/test/me?x=1")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/sign-in?next=%2Ftest%2Fme%3Fx%3D1"
     assert set_cookies(response) == []
 
 
 async def test_unknown_token_is_refused_and_cleared(client: AsyncClient) -> None:
     use_cookie(client, "made-up")
     response = await client.get("/test/me")
-    assert response.status_code == 401
+    assert response.status_code == 303
     assert set_cookies(response)[0].startswith(f'{SESSION}=""; ')
 
 
@@ -217,7 +219,7 @@ async def test_idle_or_expired_session_is_rejected_and_deleted(
     await db_session.commit()
 
     response = await client.get("/test/me")
-    assert response.status_code == 401
+    assert response.status_code == 303
     assert set_cookies(response)[0].startswith(f'{SESSION}=""; ')
     assert await sessions(db_session) == []
 
@@ -241,7 +243,7 @@ async def test_deactivated_user_is_signed_out(
     await sign_in(client, user)
     user.is_active = False
     await db_session.commit()
-    assert (await client.get("/test/me")).status_code == 401
+    assert (await client.get("/test/me")).status_code == 303
     assert await sessions(db_session) == []
 
 
@@ -250,12 +252,12 @@ async def test_sign_out_ends_the_session_on_the_server(
 ) -> None:
     token = await sign_in(client, user)
     response = await post(client, "/sign-out")
-    assert (response.status_code, response.headers["location"]) == (303, "/")
+    assert (response.status_code, response.headers["location"]) == (303, "/sign-in")
     assert set_cookies(response)[0].startswith(f'{SESSION}=""; ')
     assert await sessions(db_session) == []
 
     use_cookie(client, token)  # a copy of the old cookie
-    assert (await client.get("/test/me")).status_code == 401
+    assert (await client.get("/test/me")).status_code == 303
 
 
 async def test_sign_out_without_a_session(client: AsyncClient) -> None:

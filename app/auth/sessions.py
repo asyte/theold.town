@@ -1,7 +1,7 @@
 """Server-side sessions for the admin panel.
 
 A session exists only on the admin host. Signing in (`start_session`, called by the
-sign-in form in M1.015) makes a random token, stores its hash in `user_session`
+sign-in form in `app/auth/routes.py`) makes a random token, stores its hash in `user_session`
 (`app/models/session.py`) and gives the token to the browser in the session cookie
 (`app/auth/cookies.py`). Each request looks the token up again, so ending a session
 on the server (sign-out, the recovery CLI, the account settings page) takes effect
@@ -12,8 +12,9 @@ Routes get the signed-in user with a dependency:
     @router.get("/photos")
     async def photos(user: Annotated[User, Depends(current_user)]) -> ...
 
-`current_user` refuses a request without a valid session with 401 (M1.015 turns
-that into a redirect to the sign-in page); `optional_user` gives None instead.
+`current_user` answers a request without a valid session by sending the browser to
+the sign-in page (`SignInRequired`, turned into a redirect by `app/auth/routes.py`);
+`optional_user` gives None instead.
 
 A session ends when it has been idle for `SESSION_IDLE_MINUTES`, when it is
 `SESSION_LIFETIME_HOURS` old, when its user is deactivated, or on sign-out. Its row
@@ -29,7 +30,7 @@ import secrets
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Request
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -196,10 +197,27 @@ async def optional_user(
     return user
 
 
-async def current_user(user: Annotated[User | None, Depends(optional_user)]) -> User:
-    """FastAPI dependency: the signed-in user. Without one, 401."""
+class SignInRequired(Exception):
+    """Raised by `current_user` without a signed-in user; answered with a redirect to
+    the sign-in page, which comes back to `next` (a same-host path) afterwards."""
+
+    def __init__(self, next_path: str | None) -> None:
+        super().__init__("sign-in required")
+        self.next_path = next_path
+
+
+async def current_user(
+    request: Request, user: Annotated[User | None, Depends(optional_user)]
+) -> User:
+    """FastAPI dependency: the signed-in user. Without one, the browser is sent to
+    the sign-in page; a GET comes back to the same page after signing in."""
     if user is None:
-        raise HTTPException(status_code=401, detail="Sign-in required")
+        next_path = None
+        if request.method in ("GET", "HEAD"):
+            next_path = request.url.path
+            if request.url.query:
+                next_path += "?" + request.url.query
+        raise SignInRequired(next_path)
     return user
 
 

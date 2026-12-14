@@ -49,7 +49,8 @@ def assert_security_headers(headers: Mapping[str, str]) -> None:
     [
         ("theold.town", "/", 200),
         ("pontiac.theold.town", "/", 200),
-        ("admin.theold.town", "/", 200),
+        ("admin.theold.town", "/", 303),  # to the sign-in page
+        ("admin.theold.town", "/sign-in", 200),
         ("theold.town", "/no-such-page", 404),
         ("admin.theold.town", "/broken", 500),
         ("example.com", "/", 404),

@@ -32,6 +32,10 @@ anyio==4.16.0
     #   httpx
     #   starlette
     #   watchfiles
+argon2-cffi==25.1.0
+    # via theold-town (pyproject.toml)
+argon2-cffi-bindings==26.2.0
+    # via argon2-cffi
 ast-serialize==0.13.1
     # via mypy
 asyncpg==0.32.0
@@ -76,7 +80,9 @@ certifi==2026.11.20
     #   httpx
     #   requests
 cffi==2.1.1
-    # via cryptography
+    # via
+    #   argon2-cffi-bindings
+    #   cryptography
 cfgv==3.5.0
     # via pre-commit
 charset-normalizer==3.5.3
@@ -282,6 +288,8 @@ python-dotenv==1.2.4
     # via
     #   pydantic-settings
     #   theold-town (pyproject.toml)
+python-multipart==0.0.34
+    # via theold-town (pyproject.toml)
 pyyaml==6.0.4
     # via
     #   moto

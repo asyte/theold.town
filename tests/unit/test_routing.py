@@ -23,12 +23,12 @@ def heading(text: str) -> str:
 
 
 def test_each_site_reaches_its_placeholder(client: TestClient) -> None:
-    for host, expected in [
-        ("theold.town", "The Old Town"),
-        ("admin.theold.town", "Admin panel"),
-        ("pontiac.theold.town:8000", "pontiac"),
+    for host, path, expected in [
+        ("theold.town", "/", "The Old Town"),
+        ("admin.theold.town", "/sign-in", "Sign in"),  # the dashboard needs a session
+        ("pontiac.theold.town:8000", "/", "pontiac"),
     ]:
-        status, text = get(client, host)
+        status, text = get(client, host, path)
         assert (status, heading(text)) == (200, expected)
 
 
