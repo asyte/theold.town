@@ -63,8 +63,15 @@ def write_catalogs(
         for message in template:
             if not message.id:
                 continue
-            text = message.id if isinstance(message.id, str) else message.id[0]
-            string = pseudo(text) if given is None else given.get(text, "")
+            plural = not isinstance(message.id, str)
+            text = message.id[0] if plural else message.id
+            string: str | tuple[str, ...]
+            if given is None:
+                string = tuple(pseudo(form) for form in message.id) if plural else pseudo(text)
+            else:
+                string = given.get(text, "")
+                if plural and isinstance(string, str):
+                    string = (string, string)  # the same text for every plural form
             catalog.add(
                 message.id,
                 string,

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 12:31+0000\n"
+"POT-Creation-Date: 2026-12-14 13:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -134,6 +134,20 @@ msgstr ""
 #: app/templates/admin/sign_in.html
 msgid "The email or password is incorrect."
 msgstr ""
+
+#: app/templates/admin/sign_in.html
+#, python-format
+msgid "Too many attempts. Try again in %(count)s second."
+msgid_plural "Too many attempts. Try again in %(count)s seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/templates/admin/sign_in.html
+#, python-format
+msgid "Too many attempts. Try again in %(count)s minute."
+msgid_plural "Too many attempts. Try again in %(count)s minutes."
+msgstr[0] ""
+msgstr[1] ""
 
 #: app/templates/admin/sign_in.html
 msgid "Email"

@@ -6,11 +6,16 @@ email, a wrong password, an account without a password yet (an invite not yet
 accepted) and a deactivated account. Each of them runs one Argon2id check, so they
 also take about as long (`app/auth/passwords.py`).
 
+Each attempt is recorded as a security event (`app/auth/security_events.py`), and
+repeated failures are slowed down (`app/auth/throttle.py`): while a wait is due the
+form says how long and the password is not checked.
+
 After signing in the browser goes back to `next`, the page that sent it to sign
 in, if that is a path on this host (`safe_next`); otherwise to the dashboard.
 """
 
 import logging
+import math
 from typing import Annotated, cast
 from urllib.parse import quote, urlsplit
 
@@ -19,11 +24,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import throttle
 from app.auth.password_policy import MAX_LENGTH
 from app.auth.passwords import hash_password, verify_password
+from app.auth.security_events import client_ip, email_key, record_event
 from app.auth.sessions import SignInRequired, end_session, optional_user, start_session
+from app.config import Settings
 from app.db import get_session, utc_now
 from app.hosts import SiteKind, site_route
+from app.models.security_event import SecurityEventKind
 from app.models.user import EMAIL_MAX_LENGTH, User
 from app.templating import templates
 
@@ -77,14 +86,32 @@ def install(app: FastAPI) -> None:
 
 
 def _form(
-    request: Request, *, email: str = "", next_path: str, error: bool = False
+    request: Request,
+    *,
+    email: str = "",
+    next_path: str,
+    error: bool = False,
+    wait: int = 0,
 ) -> HTMLResponse:
+    """The form; with `error`, saying the sign-in failed; with `wait`, saying how
+    many seconds to wait before trying again."""
+    headers = {"Cache-Control": "no-store"}
+    status_code = 400 if error else 200
+    if wait:
+        status_code = 429
+        headers["Retry-After"] = str(wait)
     return templates.TemplateResponse(
         request,
         "admin/sign_in.html",
-        {"email": email, "next": next_path, "error": error},
-        status_code=400 if error else 200,
-        headers={"Cache-Control": "no-store"},
+        {
+            "email": email,
+            "next": next_path,
+            "error": error,
+            "wait": wait,
+            "wait_minutes": math.ceil(wait / 60),
+        },
+        status_code=status_code,
+        headers=headers,
     )
 
 
@@ -100,8 +127,11 @@ async def sign_in_form(
     return _form(request, next_path=target)
 
 
-async def _check_credentials(db: AsyncSession, email: str, password: str) -> User | None:
-    """The user these credentials sign in, or None. Always one Argon2id check."""
+async def _check_credentials(
+    db: AsyncSession, email: str, password: str
+) -> tuple[User | None, bool]:
+    """The account with this email (or None), and whether the password signs it in.
+    Always one Argon2id check."""
     user = None
     if 0 < len(email) <= EMAIL_MAX_LENGTH:
         user = await db.scalar(select(User).where(User.email_is(email)))
@@ -111,10 +141,10 @@ async def _check_credentials(db: AsyncSession, email: str, password: str) -> Use
         password_hash, password = None, password[:MAX_LENGTH]
     result = await verify_password(password_hash, password)
     if user is None or not result.ok or not user.is_active:
-        return None
+        return user, False
     if result.needs_rehash:
         user.password_hash = await hash_password(password)
-    return user
+    return user, True
 
 
 @router.post(SIGN_IN_PATH, response_class=HTMLResponse)
@@ -127,14 +157,24 @@ async def sign_in(
 ) -> Response:
     email = email.strip()
     target = safe_next(next)
-    user = await _check_credentials(db, email, password)
-    if user is None:
-        logger.info("Sign-in failed")
+    settings: Settings = request.app.state.settings
+    key, ip = email_key(email, settings), client_ip(request)
+    # One attempt at a time per email and address, until the commit below.
+    await throttle.hold(db, email_key=key, ip=ip)
+    if wait := await throttle.wait_seconds(db, email_key=key, ip=ip):
+        await db.rollback()
+        logger.info("Sign-in refused for %d second(s): too many failures", wait)
+        return _form(request, email=email, next_path=target, wait=wait)
+
+    user, ok = await _check_credentials(db, email, password)
+    kind = SecurityEventKind.SIGN_IN_SUCCEEDED if ok else SecurityEventKind.SIGN_IN_FAILED
+    await record_event(db, kind, user=user, request=request, email=email, settings=settings)
+    if not ok or user is None:
+        await db.commit()
         return _form(request, email=email, next_path=target, error=True)
     user.last_sign_in_at = utc_now()
     await start_session(db, request, user)
     await db.commit()
-    logger.info("Signed in: user %s", user.id)
     return RedirectResponse(target, status_code=303)
 
 

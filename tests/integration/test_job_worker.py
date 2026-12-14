@@ -289,6 +289,12 @@ def test_session_purge_job_runs(clean_rows: None) -> None:
     assert purge_expired_sessions.apply().get() >= 0
 
 
+def test_security_event_purge_job_runs(clean_rows: None) -> None:
+    from app.auth.jobs import purge_old_security_events
+
+    assert purge_old_security_events.apply().get() >= 0
+
+
 # --- Start counts (Redis) -------------------------------------------------------------
 
 

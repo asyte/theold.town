@@ -10,6 +10,16 @@ tell whether an email has an account. -#}
 <div class="form-error" id="sign-in-error" role="alert">
   <p>{{ _("The email or password is incorrect.") }}</p>
 </div>
+{% elif wait %}
+{#- Too many failed sign-ins (app/auth/throttle.py): the same for every email, so it
+does not tell whether one has an account. -#}
+<div class="form-error" id="sign-in-error" role="alert">
+  <p>{% if wait < 60 %}
+    {%- trans count=wait %}Too many attempts. Try again in {{ count }} second.{% pluralize %}Too many attempts. Try again in {{ count }} seconds.{% endtrans %}
+  {%- else %}
+    {%- trans count=wait_minutes %}Too many attempts. Try again in {{ count }} minute.{% pluralize %}Too many attempts. Try again in {{ count }} minutes.{% endtrans %}
+  {%- endif %}</p>
+</div>
 {% endif %}
 <form class="form sign-in-form" method="post" action="/sign-in">
   {{ csrf_field() }}
