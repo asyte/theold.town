@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from app.auth.public import PUBLIC
 from app.main import create_app
 from app.templating import text_direction
 
@@ -45,11 +46,11 @@ class Page(HTMLParser):
 def app_with_failing_routes() -> FastAPI:
     app = create_app()
 
-    @app.get("/gone")
+    @app.get("/gone", dependencies=[PUBLIC])  # open on the admin host too
     async def gone() -> None:
         raise HTTPException(status_code=410)
 
-    @app.get("/broken")
+    @app.get("/broken", dependencies=[PUBLIC])  # open on the admin host too
     async def broken() -> None:
         raise RuntimeError("boom")
 

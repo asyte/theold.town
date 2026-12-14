@@ -15,6 +15,7 @@ from starlette.datastructures import Headers
 from app.auth import cookies
 from app.auth.csrf import csrf_token, token_for
 from app.auth.middleware import MAX_FORM_BYTES
+from app.auth.public import PUBLIC
 from app.auth.sessions import start_session
 from app.auth.useragent import summarize
 from app.config import Settings, get_settings
@@ -30,7 +31,8 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     """The app with test routes on the admin host and on the public sites."""
     app = create_app(settings or get_settings())
     app.state.posts = 0
-    admin = APIRouter(route_class=site_route(SiteKind.ADMIN))
+    # Open without signing in: these tests are about the CSRF check, not sessions.
+    admin = APIRouter(route_class=site_route(SiteKind.ADMIN), dependencies=[PUBLIC])
     public = APIRouter(route_class=site_route(SiteKind.APEX, SiteKind.MUNICIPALITY))
 
     @admin.get("/test/token")

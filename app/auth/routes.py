@@ -10,6 +10,9 @@ Each attempt is recorded as a security event (`app/auth/security_events.py`), an
 repeated failures are slowed down (`app/auth/throttle.py`): while a wait is due the
 form says how long and the password is not checked.
 
+These routes are marked `PUBLIC` (`app/auth/public.py`): they answer without a
+session, which every other admin route needs.
+
 After signing in the browser goes back to `next`, the page that sent it to sign
 in, if that is a path on this host (`safe_next`); otherwise to the dashboard.
 """
@@ -27,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import throttle
 from app.auth.password_policy import MAX_LENGTH
 from app.auth.passwords import hash_password, verify_password
+from app.auth.public import PUBLIC
 from app.auth.security_events import client_ip, email_key, record_event
 from app.auth.sessions import SignInRequired, end_session, optional_user, start_session
 from app.config import Settings
@@ -115,7 +119,7 @@ def _form(
     )
 
 
-@router.get(SIGN_IN_PATH, response_class=HTMLResponse)
+@router.get(SIGN_IN_PATH, response_class=HTMLResponse, dependencies=[PUBLIC])
 async def sign_in_form(
     request: Request,
     user: Annotated[User | None, Depends(optional_user)],
@@ -147,7 +151,7 @@ async def _check_credentials(
     return user, True
 
 
-@router.post(SIGN_IN_PATH, response_class=HTMLResponse)
+@router.post(SIGN_IN_PATH, response_class=HTMLResponse, dependencies=[PUBLIC])
 async def sign_in(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],
@@ -178,7 +182,7 @@ async def sign_in(
     return RedirectResponse(target, status_code=303)
 
 
-@router.post("/sign-out")
+@router.post("/sign-out", dependencies=[PUBLIC])
 async def sign_out(
     request: Request, db: Annotated[AsyncSession, Depends(get_session)]
 ) -> RedirectResponse:

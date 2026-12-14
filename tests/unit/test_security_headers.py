@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 
+from app.auth.public import PUBLIC
 from app.main import create_app
 from app.security_headers import CONTENT_SECURITY_POLICY
 
@@ -20,7 +21,7 @@ EXPECTED = {
 def make_app() -> FastAPI:
     app = create_app()
 
-    @app.get("/broken")
+    @app.get("/broken", dependencies=[PUBLIC])  # open on the admin host too
     async def broken() -> None:
         raise RuntimeError("boom")
 

@@ -4,6 +4,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
+from app.auth.public import PUBLIC
 from app.hosts import SiteKind, site_route
 from app.main import create_app
 
@@ -43,7 +44,7 @@ def test_malformed_host_gets_400(client: TestClient) -> None:
 
 def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
     app = create_app()
-    admin = APIRouter(route_class=site_route(SiteKind.ADMIN))
+    admin = APIRouter(route_class=site_route(SiteKind.ADMIN), dependencies=[PUBLIC])
     municipality = APIRouter(route_class=site_route(SiteKind.MUNICIPALITY))
 
     # An admin GET and a public POST: a POST on the admin host needs a CSRF token.

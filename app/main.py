@@ -1,17 +1,20 @@
 """Application factory: logging, routers for each kind of site, static files, error
 pages, and the middleware that logs each request (`app/logs.py`), picks the site
 from the `Host` header (`app/hosts.py`), adds security headers
-(`app/security_headers.py`) and guards the admin host (`app/auth/`).
+(`app/security_headers.py`) and guards the admin host (`app/auth/`): CSRF checks
+and cookies in `AuthMiddleware`, and sign-in required on every route not marked
+public (`admin_guard`, `app/auth/authorization.py`).
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app import errors, health
 from app.admin import routes as admin_routes
 from app.auth import routes as auth_routes
+from app.auth.authorization import admin_guard
 from app.auth.middleware import AuthMiddleware
 from app.config import Settings, get_settings
 from app.db import dispose_engines
@@ -45,8 +48,15 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     """
     # No /docs, /redoc or /openapi.json: they load scripts from a third-party CDN,
     # which the Content Security Policy forbids, and would answer on every host.
+    # Every route of every router included below gets `admin_guard`: on the admin
+    # host, nothing but the routes marked PUBLIC answers without signing in.
     app = FastAPI(
-        title="The Old Town", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+        title="The Old Town",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        dependencies=[Depends(admin_guard)],
     )
     if settings is None:
         settings = get_settings()

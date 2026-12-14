@@ -198,18 +198,24 @@ class SignInRequired(Exception):
         self.next_path = next_path
 
 
+def sign_in_required(request: Request) -> SignInRequired:
+    """The exception that sends the browser to sign in; a GET comes back to the same
+    page afterwards."""
+    next_path = None
+    if request.method in ("GET", "HEAD"):
+        next_path = request.url.path
+        if request.url.query:
+            next_path += "?" + request.url.query
+    return SignInRequired(next_path)
+
+
 async def current_user(
     request: Request, user: Annotated[User | None, Depends(optional_user)]
 ) -> User:
     """FastAPI dependency: the signed-in user. Without one, the browser is sent to
     the sign-in page; a GET comes back to the same page after signing in."""
     if user is None:
-        next_path = None
-        if request.method in ("GET", "HEAD"):
-            next_path = request.url.path
-            if request.url.query:
-                next_path += "?" + request.url.query
-        raise SignInRequired(next_path)
+        raise sign_in_required(request)
     return user
 
 
