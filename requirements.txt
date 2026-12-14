@@ -140,7 +140,7 @@ python-multipart==0.0.34
     # via theold-town (pyproject.toml)
 pyyaml==6.0.4
     # via theold-town (pyproject.toml)
-redis==6.4.0
+redis==8.2.0
     # via kombu
 s3transfer==0.14.0
     # via boto3
