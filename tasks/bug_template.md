@@ -1,5 +1,6 @@
 B{bug_id:03d}: {bug_title}
 Status: {Open|Closed}
+Issue URL: github issue url
 Found: {date}, M{milestone_id}.{task_id:03d}
 
 Occurences:
