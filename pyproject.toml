@@ -32,6 +32,10 @@ dependencies = [
     "celery[redis]",
     # S3-compatible storage (app/storage/s3.py): R2, B2, Amazon S3.
     "aioboto3",
+    # Password hashing (app/auth/passwords.py): Argon2id.
+    "argon2-cffi",
+    # Form fields in routes (FastAPI's Form); the sign-in form first.
+    "python-multipart",
 ]
 
 [project.optional-dependencies]
@@ -65,7 +69,7 @@ dev = [
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["templates/**/*", "static/**/*", "i18n/*.toml", "i18n/*.pot", "i18n/**/*.po"]
+app = ["templates/**/*", "static/**/*", "i18n/*.toml", "i18n/*.pot", "i18n/**/*.po", "auth/data/*"]
 
 # --- ruff -----------------------------------------------------------------
 

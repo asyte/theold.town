@@ -16,3 +16,77 @@
 .layout-admin .site-main > * {
   max-width: none;
 }
+
+/* Forms (the sign-in form first; M1.021 builds on these). Targets are at least
+ * 44 px high. --color-error is 7.1:1 on bg, 7.5:1 on surface, 6.6:1 on its tint. */
+:root {
+  --color-error: #a3221b;
+  --color-error-bg: #fbeeec;
+}
+
+.form {
+  max-width: 24rem;
+}
+
+.form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+
+.form__field label {
+  font-weight: 600;
+}
+
+.form input[type="email"],
+.form input[type="password"],
+.form input[type="text"] {
+  min-height: 44px;
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+.form input[aria-invalid="true"] {
+  border-color: var(--color-error);
+  border-width: 2px;
+}
+
+.button,
+.sign-out-form button {
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-surface);
+  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sign-out-form button {
+  color: var(--color-link);
+  background: transparent;
+  border-color: transparent;
+  font-weight: inherit;
+  padding-inline: var(--space-1);
+  text-decoration: underline;
+}
+
+.form-error {
+  max-width: 24rem;
+  margin-block-end: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-inline-start: 4px solid var(--color-error);
+}
+
+.form-error p {
+  margin: 0;
+}

@@ -1,0 +1,31 @@
+{#- The sign-in form (app/auth/routes.py). The autocomplete values let password
+managers fill it and offer to save the password: `username` on the email field,
+`current-password` on the password. One message for every failure, so it does not
+tell whether an email has an account. -#}
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Sign in") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Sign in") }}</h1>
+{% if error %}
+<div class="form-error" id="sign-in-error" role="alert">
+  <p>{{ _("The email or password is incorrect.") }}</p>
+</div>
+{% endif %}
+<form class="form sign-in-form" method="post" action="/sign-in">
+  {{ csrf_field() }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="form__field">
+    <label for="sign-in-email">{{ _("Email") }}</label>
+    <input id="sign-in-email" name="email" type="email" value="{{ email }}"
+      autocomplete="username" autocapitalize="none" spellcheck="false" required
+      {% if error %}aria-invalid="true" aria-describedby="sign-in-error"{% endif %}>
+  </div>
+  <div class="form__field">
+    <label for="sign-in-password">{{ _("Password") }}</label>
+    <input id="sign-in-password" name="password" type="password"
+      autocomplete="current-password" required
+      {% if error %}aria-invalid="true" aria-describedby="sign-in-error"{% endif %}>
+  </div>
+  <button class="button" type="submit">{{ _("Sign in") }}</button>
+</form>
+{% endblock %}

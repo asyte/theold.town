@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 11:16+0000\n"
+"POT-Creation-Date: 2026-12-14 12:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -54,6 +54,28 @@ msgid ""
 "minutes."
 msgstr ""
 
+#: app/auth/password_policy.py
+#, python-format
+msgid "Use at least %(min)d characters."
+msgstr ""
+
+#: app/auth/password_policy.py
+#, python-format
+msgid "Use at most %(max)d characters."
+msgstr ""
+
+#: app/auth/password_policy.py
+msgid "This password is too common. Choose one that is harder to guess."
+msgstr ""
+
+#: app/auth/password_policy.py
+msgid "Do not use your email address as your password."
+msgstr ""
+
+#: app/auth/password_policy.py
+msgid "Do not repeat the same character or short pattern."
+msgstr ""
+
 #: app/templates/base.html
 msgid "Skip to main content"
 msgstr ""
@@ -72,10 +94,14 @@ msgid "Dashboard"
 msgstr ""
 
 #: app/templates/admin/base.html
+msgid "Sign out"
+msgstr ""
+
+#: app/templates/admin/base.html
 msgid "The Old Town admin panel"
 msgstr ""
 
-#: app/templates/admin/error.html
+#: app/templates/admin/error.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -99,6 +125,22 @@ msgstr ""
 
 #: app/templates/admin/home.html
 msgid "The admin panel is being built."
+msgstr ""
+
+#: app/templates/admin/sign_in.html
+msgid "Sign in"
+msgstr ""
+
+#: app/templates/admin/sign_in.html
+msgid "The email or password is incorrect."
+msgstr ""
+
+#: app/templates/admin/sign_in.html
+msgid "Email"
+msgstr ""
+
+#: app/templates/admin/sign_in.html
+msgid "Password"
 msgstr ""
 
 #: app/templates/components/language_switcher.html

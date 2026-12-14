@@ -1,4 +1,6 @@
-{#- Layout for the admin panel (admin.BASE_DOMAIN). M1.021 adds the navigation. -#}
+{#- Layout for the admin panel (admin.BASE_DOMAIN). M1.021 adds the navigation.
+The navigation shows only to a signed-in user (`request.state.user`, set by the
+`current_user` and `optional_user` dependencies). -#}
 {% extends "base.html" %}
 {% block head %}
 <meta name="robots" content="noindex, nofollow">
@@ -9,9 +11,17 @@
 <a class="site-brand" href="/">The Old Town <span class="site-brand__tag">{{ _("Admin") }}</span></a>
 {% endblock %}
 {% block nav %}
+{% if request.state.user %}
 <ul class="site-nav__list">
   <li><a href="/">{{ _("Dashboard") }}</a></li>
+  <li>
+    <form class="sign-out-form" method="post" action="/sign-out">
+      {{ csrf_field() }}
+      <button type="submit">{{ _("Sign out") }}</button>
+    </form>
+  </li>
 </ul>
+{% endif %}
 {% endblock %}
 {% block footer %}
 <p>{{ _("The Old Town admin panel") }}</p>

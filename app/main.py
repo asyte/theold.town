@@ -68,6 +68,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(storage_web.private_router)
     app.mount(STATIC_PREFIX, StaticAssets(directory=STATIC_DIR), name="static")
     errors.install(app)
+    auth_routes.install(app)
 
     # The last added runs first: proxy headers, then the request log (request ID,
     # access line, 500 page; it sees the visitor's address and host), then security
