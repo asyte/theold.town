@@ -1,0 +1,89 @@
+"""People who sign in to the admin panel: the admin and representatives.
+
+The public sites have no accounts. Phase 1 has one admin; representatives arrive
+in phase 3 (M5.001), but the table already holds them so no later migration has
+to reshape it.
+
+The table is `app_user`, since `user` is a reserved word in PostgreSQL.
+
+Email addresses are stored as typed and are unique ignoring case (a unique index
+on `lower(email)`). Look a user up with `User.email_is(address)`, never by
+comparing `User.email` directly.
+"""
+
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ColumnElement,
+    DateTime,
+    Enum,
+    Index,
+    String,
+    Text,
+    func,
+    true,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+EMAIL_MAX_LENGTH = 254
+"""The longest usable email address (RFC 5321 path limit less the angle brackets)."""
+
+DISPLAY_NAME_MAX_LENGTH = 100
+
+
+class UserRole(enum.StrEnum):
+    ADMIN = "admin"
+    REPRESENTATIVE = "representative"
+
+
+class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "app_user"
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'representative')", name="role"),
+        # A representative belongs to exactly one municipality; the admin to none.
+        # The foreign key to the municipality table is added with that table (M1.022).
+        CheckConstraint(
+            "(role = 'representative') = (municipality_id IS NOT NULL)",
+            name="municipality_matches_role",
+        ),
+        CheckConstraint("length(email) > 0", name="email_not_empty"),
+    )
+
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
+    display_name: Mapped[str] = mapped_column(String(DISPLAY_NAME_MAX_LENGTH))
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            native_enum=False,
+            create_constraint=False,  # the named check constraint above
+            length=20,
+            values_callable=lambda roles: [role.value for role in roles],
+        )
+    )
+    municipality_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    # Argon2id (M1.015). NULL until an invited representative sets a password
+    # (M5.001); a user without one cannot sign in.
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    last_sign_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @staticmethod
+    def email_is(address: str) -> ColumnElement[bool]:
+        """A filter matching the user with this email address, ignoring case.
+
+        Uses the `lower(email)` index: `select(User).where(User.email_is(address))`.
+        """
+        return func.lower(User.email) == address.lower()
+
+    def __repr__(self) -> str:
+        # No email or name: reprs end up in logs.
+        return f"<User {self.id} {self.role}>"
+
+
+Index("uq_app_user_email_lower", func.lower(User.email), unique=True)
