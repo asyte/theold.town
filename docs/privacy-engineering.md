@@ -86,10 +86,22 @@ These belong to later tasks, which must follow this page and update it.
 | nginx error log | Proxy and TLS errors. nginx adds the client's full IP address to each line and its format cannot be changed, so keep it at `warn` or above | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
 | PostgreSQL server log | Errors only (the default `log_statement = none`), so statement values are not logged | 90 days: the last 24 hours plain, then compressed until day 90, as above | M3.013 |
 | Failed-job records (`failed_job` table) | Each background job that failed for good: job name, its arguments, the error message and traceback, attempts, time. Jobs whose arguments may carry personal data are declared `private_args=True`, and their arguments are not stored | 90 days, then deleted by a daily job (`app.jobs.purge_old_failed_jobs`) | M1.011 |
-| Sessions table | Admin and representative sessions; the admin host may store the full IP address | Until the session expires or is ended | M1.014 |
+| Sessions (`user_session` table) | One row per signed-in session on the admin host: the user, when it started and was last used (to the minute), when it expires, the full IP address it was started from, and a short browser summary such as "Firefox on Windows" (never the full `User-Agent`). The session token itself is stored only as a hash | Until sign-out, `SESSION_IDLE_MINUTES` (60) without a request, or `SESSION_LIFETIME_HOURS` (12) after sign-in, whichever comes first; the row is deleted then, and a daily job (`app.auth.purge_expired_sessions`) deletes any left over | M1.014 |
 | Security event log | Sign-in failures and other security events on the admin host, with full IP addresses | To be set in M1.016 | M1.016 |
 | Activity log | Who changed what (signed-in users only), no IP addresses | To be set in M1.020 | M1.020 |
 | CDN and storage provider | The provider's own request logs for images and tiles | The provider's terms; recorded when chosen | M3.013 |
+
+## Cookies
+
+Only essential cookies, so no consent banner is needed ([design.md](design.md), Policy pages). None is readable by scripts (`HttpOnly`), all are `SameSite=Lax` and host-only (no `Domain`), and none identifies a public visitor.
+
+| Cookie | Hosts | Holds | Lasts | Set by |
+| --- | --- | --- | --- | --- |
+| `lang` | All sites | The language the visitor chose with the switcher | One year | `app/i18n/web.py` |
+| `__Host-session` | Admin host only | A random session token (its hash is in the sessions table) | Until the browser closes; the server ends the session sooner (see above) | `app/auth/sessions.py` |
+| `__Host-csrf` | Admin host only | A random value the CSRF token of forms shown before sign-in is tied to; removed at sign-in | Until the browser closes | `app/auth/csrf.py` |
+
+The public sites set no cookie but `lang`, and only when a visitor changes the language. With `BASE_DOMAIN=localhost` (development over plain HTTP) the admin cookies are named `session` and `csrf` and are not `Secure`.
 
 ## For the privacy policy (M3.010)
 
@@ -98,4 +110,5 @@ In plain terms:
 - Each request to The Old Town is logged with the page asked for (without anything typed into a search), the time, and the visitor's network (the first three parts of an IPv4 address, the first three groups of an IPv6 one). It is not logged with the visitor's full IP address.
 - Logs are used to keep the service running and secure, are not shared with anyone, and are deleted after 90 days (after the first day they are kept only in a compressed archive on the server).
 - Visitor location is never sent to The Old Town.
-- Signed-in staff (the admin and representatives) have their full IP address recorded with security events such as failed sign-ins.
+- Signed-in staff (the admin and representatives) have their full IP address recorded with security events such as failed sign-ins, and with each session they sign in to, until it ends.
+- The only cookies are essential: the chosen language on every site, and, on the admin panel only, the sign-in session and its form protection.

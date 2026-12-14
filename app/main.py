@@ -1,7 +1,7 @@
 """Application factory: logging, routers for each kind of site, static files, error
 pages, and the middleware that logs each request (`app/logs.py`), picks the site
-from the `Host` header (`app/hosts.py`) and adds security headers
-(`app/security_headers.py`).
+from the `Host` header (`app/hosts.py`), adds security headers
+(`app/security_headers.py`) and guards the admin host (`app/auth/`).
 """
 
 from collections.abc import AsyncIterator
@@ -11,6 +11,8 @@ from fastapi import FastAPI
 
 from app import errors, health
 from app.admin import routes as admin_routes
+from app.auth import routes as auth_routes
+from app.auth.middleware import AuthMiddleware
 from app.config import Settings, get_settings
 from app.db import dispose_engines
 from app.hosts import HostMiddleware
@@ -59,6 +61,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(health.router)
     app.include_router(i18n_web.router)
     app.include_router(admin_routes.router)
+    app.include_router(auth_routes.router)
     app.include_router(public_routes.homepage_router)
     app.include_router(public_routes.municipality_router)
     app.include_router(storage_web.public_router)
@@ -70,7 +73,8 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     # access line, 500 page; it sees the visitor's address and host), then security
     # headers (so they are on every response, the 400 for a bad Host included), then
     # the site, then the page's language (which M2.001 narrows to the site's
-    # languages).
+    # languages), then, on the admin host only, the CSRF check and session cookies.
+    app.add_middleware(AuthMiddleware, settings=settings)
     app.add_middleware(i18n_web.LocaleMiddleware, catalogs=catalogs)
     app.add_middleware(HostMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)

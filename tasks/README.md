@@ -76,7 +76,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M1.013](M1/closed/M1.013-user-model.md) | User model | M1.005 |
-| [M1.014](M1/M1.014-sessions-and-csrf.md) | Sessions and CSRF protection *(groundwork)* | M1.013 M1.006 |
+| [M1.014](M1/closed/M1.014-sessions-and-csrf.md) | Sessions and CSRF protection *(groundwork)* | M1.013 M1.006 |
 | [M1.015](M1/M1.015-password-sign-in.md) | Password hashing and password sign-in | M1.014 M1.007 |
 | [M1.016](M1/M1.016-sign-in-throttling.md) | Sign-in throttling and security events | M1.015 |
 | [M1.017](M1/M1.017-authorization-layer.md) | Authorization layer *(groundwork)* | M1.014 |

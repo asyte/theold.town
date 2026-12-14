@@ -232,6 +232,29 @@ def test_switcher_lists_languages_and_marks_the_current_one(client: TestClient, 
     assert '<label for="language-switcher-lang">' in html
 
 
+def test_switcher_on_the_admin_host_needs_the_csrf_token(pseudo_catalogs: Catalogs) -> None:
+    app = create_app(catalogs=pseudo_catalogs)
+    with TestClient(app, base_url=f"https://{ADMIN}", follow_redirects=False) as admin:
+        page = admin.get("/")
+        found = re.search(r'<input type="hidden" name="csrf_token" value="([^"]+)">', page.text)
+        assert found is not None
+        assert page.headers["set-cookie"].startswith("__Host-csrf=")
+        assert admin.post("/language", data={"lang": PSEUDO}).status_code == 403
+        response = admin.post(
+            "/language", data={"lang": PSEUDO, "next": "/", "csrf_token": found.group(1)}
+        )
+    assert response.status_code == 303
+    assert response.headers["set-cookie"].startswith(f"lang={PSEUDO};")
+
+
+@pytest.mark.parametrize("host", [APEX, TOWN])
+def test_switcher_on_public_hosts_has_no_token(client: TestClient, host: str) -> None:
+    response = client.get("/", headers={"Host": host})
+    assert "language-switcher" in response.text
+    assert "csrf_token" not in response.text
+    assert "set-cookie" not in response.headers
+
+
 def test_changing_language_sets_the_cookie_and_goes_back(client: TestClient) -> None:
     response = client.post(
         "/language", data={"lang": PSEUDO, "next": "/somewhere?x=1"}, headers={"Host": TOWN}

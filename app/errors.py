@@ -1,4 +1,4 @@
-"""Error pages: 404, 410 and 500, in the layout of the site the request was for.
+"""Error pages: 403, 404, 410 and 500, in the layout of the site the request was for.
 
 The admin host gets `admin/error.html`; every other host (the homepage, the
 municipality sites, unknown hosts) gets `public/error.html`. Other HTTP errors
@@ -24,6 +24,14 @@ from app.templating import templates
 
 # Status code: (page title, explanation), in English; translated per request.
 ERROR_TEXTS: dict[int, tuple[str, str]] = {
+    # The admin host's CSRF check (app/auth/csrf.py): an old form, or another site.
+    403: (
+        N_("Request refused"),
+        N_(
+            "The form was out of date or was sent from another site. Go back, reload "
+            "the page and try again."
+        ),
+    ),
     404: (
         N_("Page not found"),
         N_("There is no page at this address. Check that the address is typed correctly."),
@@ -40,7 +48,7 @@ ERROR_TEXTS: dict[int, tuple[str, str]] = {
 
 
 def error_page(request: Request, status_code: int, request_id: str | None = None) -> Response:
-    """The error page for `status_code` (404, 410 or 500) in the request's layout,
+    """The error page for `status_code` (403, 404, 410 or 500) in the request's layout,
     showing `request_id` if given."""
     site = getattr(request.state, "site", None)
     layout = "admin" if site is not None and site.kind is SiteKind.ADMIN else "public"

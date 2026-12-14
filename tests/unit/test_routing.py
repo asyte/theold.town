@@ -46,12 +46,13 @@ def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
     admin = APIRouter(route_class=site_route(SiteKind.ADMIN))
     municipality = APIRouter(route_class=site_route(SiteKind.MUNICIPALITY))
 
-    @admin.post("/upload")
+    # An admin GET and a public POST: a POST on the admin host needs a CSRF token.
+    @admin.get("/upload")
     async def upload() -> str:
         return "admin"
 
-    @municipality.get("/photos")
-    async def photos() -> str:
+    @municipality.post("/flags")
+    async def flags() -> str:
         return "public"
 
     app.include_router(admin)
@@ -60,13 +61,13 @@ def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
     admin_host = {"Host": "admin.theold.town"}
     town_host = {"Host": "pontiac.theold.town"}
 
-    assert client.post("/upload", headers=admin_host).json() == "admin"
-    assert client.get("/photos", headers=town_host).json() == "public"
+    assert client.get("/upload", headers=admin_host).json() == "admin"
+    assert client.post("/flags", headers=town_host).json() == "public"
     # On the wrong host the route does not exist: 404, never 405.
-    assert client.post("/upload", headers=town_host).status_code == 404
     assert client.get("/upload", headers=town_host).status_code == 404
-    assert client.get("/photos", headers=admin_host).status_code == 404
-    assert client.get("/photos", headers={"Host": "theold.town"}).status_code == 404
+    assert client.post("/upload", headers=town_host).status_code == 404
+    assert client.get("/flags", headers=admin_host).status_code == 404
+    assert client.post("/flags", headers={"Host": "theold.town"}).status_code == 404
 
 
 def test_www_redirects_to_the_apex(client: TestClient) -> None:

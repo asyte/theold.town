@@ -6,6 +6,10 @@ with `templates.TemplateResponse(request, "public/home.html", {...})`; every pag
 gets `site` (from `app/hosts.py`), `lang` (the page's language tag), `text_dir`,
 `languages` (for the language switcher) and `translations`.
 
+Every form that posts on the admin host includes `{{ csrf_field() }}`, the hidden
+field with its CSRF token (`app/auth/csrf.py`); without it the post is refused with
+403. On the public sites it renders nothing.
+
 Templates mark text for translation with `{{ _("...") }}` or `{% trans %}`
 (`app/i18n/`); the Jinja i18n extension looks up each string in the request's
 language, with `{% trans %}` blocks trimmed of surrounding whitespace.
@@ -26,11 +30,13 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, pass_context, select_autoescape
 from jinja2.runtime import Context
+from markupsafe import Markup
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
+from app.auth.csrf import csrf_field
 from app.hosts import SiteKind
 from app.i18n.web import current_language, translations
 
@@ -116,6 +122,11 @@ def _page_context(request: Request) -> dict[str, Any]:
 
 
 @pass_context
+def _csrf_field(context: Context) -> Markup:
+    return csrf_field(context["request"])
+
+
+@pass_context
 def _gettext(context: Context, message: str) -> str:
     return context["translations"].gettext(message)  # type: ignore[no-any-return]
 
@@ -151,6 +162,7 @@ def _environment() -> Environment:
         _gettext, _ngettext, newstyle=True, pgettext=_pgettext, npgettext=_npgettext
     )
     env.globals["static_url"] = static_url
+    env.globals["csrf_field"] = _csrf_field
     return env
 
 

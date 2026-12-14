@@ -1,0 +1,216 @@
+"""Server-side sessions for the admin panel.
+
+A session exists only on the admin host. Signing in (`start_session`, called by the
+sign-in form in M1.015) makes a random token, stores its hash in `user_session`
+(`app/models/session.py`) and gives the token to the browser in the session cookie
+(`app/auth/cookies.py`). Each request looks the token up again, so ending a session
+on the server (sign-out, the recovery CLI, the account settings page) takes effect
+at once.
+
+Routes get the signed-in user with a dependency:
+
+    @router.get("/photos")
+    async def photos(user: Annotated[User, Depends(current_user)]) -> ...
+
+`current_user` refuses a request without a valid session with 401 (M1.015 turns
+that into a redirect to the sign-in page); `optional_user` gives None instead.
+
+A session ends when it has been idle for `SESSION_IDLE_MINUTES`, when it is
+`SESSION_LIFETIME_HOURS` old, when its user is deactivated, or on sign-out. Its row
+is then deleted and the browser told to drop the cookie. The session ID changes at
+sign-in and whenever the user's privileges change (`rotate_session`), so a token
+seen before cannot be used afterwards.
+"""
+
+import hashlib
+import ipaddress
+import logging
+import secrets
+from datetime import datetime, timedelta
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import delete, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import cookies, csrf, useragent
+from app.config import Settings, get_settings
+from app.db import get_session, utc_now
+from app.models.session import UserSession
+from app.models.user import User
+
+logger = logging.getLogger("app.auth")
+
+TOKEN_BYTES = 32
+LAST_SEEN_RESOLUTION = timedelta(minutes=1)
+"""`last_seen_at` is written at most this often, not on every request."""
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(TOKEN_BYTES)
+
+
+def hash_token(token: str) -> bytes:
+    """The SHA-256 hash stored for a token. Tokens are long and random, so a plain
+    hash is enough: there is nothing to guess."""
+    return hashlib.sha256(token.encode()).digest()
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def _session_cookie(request: Request) -> str:
+    return cookies.cookie_name(cookies.SESSION, _settings(request))
+
+
+def _require_admin_host(request: Request) -> None:
+    if not csrf.is_admin(request.scope):
+        raise RuntimeError("sessions exist only on the admin host")
+
+
+def _client_ip(request: Request) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    host = request.client.host if request.client else None
+    try:
+        return ipaddress.ip_address(host) if host else None
+    except ValueError:
+        return None
+
+
+def is_expired(session: UserSession, settings: Settings, now: datetime | None = None) -> bool:
+    """Whether `session` is past its lifetime or has been idle too long."""
+    now = now or utc_now()
+    idle = timedelta(minutes=settings.session_idle_minutes)
+    return now >= session.expires_at or now - session.last_seen_at >= idle
+
+
+def _issue(request: Request, session: UserSession) -> None:
+    """Give `session` a new token and queue the cookie carrying it."""
+    token = new_token()
+    session.token_hash = hash_token(token)
+    cookies.queue_cookie(request.scope, _session_cookie(request), token)
+
+
+async def _delete_requested(db: AsyncSession, request: Request) -> None:
+    """Delete the session named by the request's cookie, if any."""
+    token = cookies.read_cookie(request.headers, _session_cookie(request))
+    if token:
+        await db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
+
+
+async def start_session(db: AsyncSession, request: Request, user: User) -> UserSession:
+    """Sign `user` in: end the request's current session, if any, and start a new
+    one with a new ID. The caller checks the credentials first and commits after."""
+    _require_admin_host(request)
+    settings = _settings(request)
+    await _delete_requested(db, request)
+    now = utc_now()
+    session = UserSession(
+        user_id=user.id,
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + timedelta(hours=settings.session_lifetime_hours),
+        ip=_client_ip(request),
+        user_agent=useragent.summarize(request.headers.get("user-agent")),
+    )
+    _issue(request, session)
+    db.add(session)
+    # The anonymous CSRF cookie is no longer needed: tokens now follow the session.
+    cookies.queue_cookie(request.scope, cookies.cookie_name(cookies.CSRF, settings), None)
+    request.state.user_session = session
+    request.state.user = user
+    return session
+
+
+def rotate_session(request: Request, session: UserSession) -> None:
+    """Give the current session a new ID, keeping its user and lifetime. Call when
+    the user's privileges change; the caller commits."""
+    _require_admin_host(request)
+    _issue(request, session)
+
+
+async def end_session(db: AsyncSession, request: Request) -> None:
+    """Sign out: delete the request's session and drop the cookie. The caller commits."""
+    _require_admin_host(request)
+    await _delete_requested(db, request)
+    cookies.queue_cookie(request.scope, _session_cookie(request), None)
+    request.state.user_session = None
+    request.state.user = None
+
+
+async def _load(
+    db: AsyncSession, request: Request, settings: Settings
+) -> tuple[UserSession, User] | None:
+    token = cookies.read_cookie(request.headers, _session_cookie(request))
+    if not token:
+        return None
+    row = (
+        await db.execute(
+            select(UserSession, User)
+            .join(User, UserSession.user_id == User.id)
+            .where(UserSession.token_hash == hash_token(token))
+        )
+    ).one_or_none()
+    now = utc_now()
+    if row is None:
+        cookies.queue_cookie(request.scope, _session_cookie(request), None)
+        return None
+    session, user = row
+    if not user.is_active or is_expired(session, settings, now):
+        await db.delete(session)
+        await db.commit()
+        cookies.queue_cookie(request.scope, _session_cookie(request), None)
+        return None
+    if now - session.last_seen_at >= LAST_SEEN_RESOLUTION:
+        session.last_seen_at = now
+        await db.commit()
+    return session, user
+
+
+async def current_session(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UserSession | None:
+    """FastAPI dependency: the request's valid session, or None. Always None off the
+    admin host, where no session cookie is read."""
+    if not csrf.is_admin(request.scope):
+        return None
+    if hasattr(request.state, "user_session"):
+        found: UserSession | None = request.state.user_session
+        return found
+    loaded = await _load(db, request, settings)
+    request.state.user_session, request.state.user = loaded or (None, None)
+    return request.state.user_session  # type: ignore[no-any-return]
+
+
+async def optional_user(
+    request: Request,
+    session: Annotated[UserSession | None, Depends(current_session)],
+) -> User | None:
+    """FastAPI dependency: the signed-in user, or None."""
+    if session is None:
+        return None
+    user: User = request.state.user
+    return user
+
+
+async def current_user(user: Annotated[User | None, Depends(optional_user)]) -> User:
+    """FastAPI dependency: the signed-in user. Without one, 401."""
+    if user is None:
+        raise HTTPException(status_code=401, detail="Sign-in required")
+    return user
+
+
+async def purge_expired(db: AsyncSession, settings: Settings) -> int:
+    """Delete every expired or idle session; how many were deleted."""
+    now = utc_now()
+    idle_since = now - timedelta(minutes=settings.session_idle_minutes)
+    result = await db.execute(
+        delete(UserSession).where(
+            or_(UserSession.expires_at <= now, UserSession.last_seen_at <= idle_since)
+        )
+    )
+    await db.commit()
+    return int(result.rowcount)  # type: ignore[attr-defined]
