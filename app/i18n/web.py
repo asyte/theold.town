@@ -25,6 +25,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.auth.public import PUBLIC
 from app.hosts import SiteKind, site_route
 from app.i18n.catalogs import SOURCE_LANGUAGE, Catalogs, Language
 from app.i18n.negotiation import select_language
@@ -113,6 +114,7 @@ def current_language(request: Request) -> str:
 router = APIRouter(
     route_class=site_route(SiteKind.APEX, SiteKind.ADMIN, SiteKind.MUNICIPALITY),
     include_in_schema=False,
+    dependencies=[PUBLIC],  # the sign-in page has the switcher too
 )
 
 

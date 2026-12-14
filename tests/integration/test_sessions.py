@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.csrf import csrf_token
+from app.auth.public import PUBLIC
 from app.auth.sessions import (
     current_session,
     current_user,
@@ -55,11 +56,11 @@ def _app(db_session: AsyncSession) -> FastAPI:
     app.dependency_overrides[get_session] = lambda: db_session
     admin = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
-    @admin.get("/test/token")
+    @admin.get("/test/token", dependencies=[PUBLIC])
     async def token(request: Request) -> PlainTextResponse:
         return PlainTextResponse(csrf_token(request))
 
-    @admin.post("/test/sign-in/{user_id}")
+    @admin.post("/test/sign-in/{user_id}", dependencies=[PUBLIC])
     async def sign_in(
         request: Request, user_id: uuid.UUID, db: Annotated[AsyncSession, Depends(get_session)]
     ) -> PlainTextResponse:

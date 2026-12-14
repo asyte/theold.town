@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
+from app.auth.public import PUBLIC
 from app.config import Settings, get_settings
 from app.logs import HANDLER_MARK, _log_path, configure_logging, truncate_ip
 from app.main import create_app
@@ -25,7 +26,7 @@ def make_app(log_format: str = "json") -> FastAPI:
     settings = get_settings().model_copy(update={"log_format": log_format})
     app = create_app(settings)
 
-    @app.get("/broken")
+    @app.get("/broken", dependencies=[PUBLIC])  # open on the admin host too
     async def broken() -> None:
         raise RuntimeError("boom: secret detail")
 

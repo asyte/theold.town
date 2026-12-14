@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from starlette.exceptions import HTTPException
 
+from app.auth.public import PUBLIC
 from app.hosts import SiteKind, site_route
 from app.storage import StorageDep
 from app.storage.keys import Area, InvalidKeyError, parse_key
@@ -29,10 +30,13 @@ from app.storage.local import PRIVATE_PREFIX, PUBLIC_PREFIX, LocalStorage
 INLINE_TYPES = frozenset({"image/webp", "image/jpeg", "image/png", "image/avif", "image/gif"})
 FILE_POLICY = "default-src 'none'; sandbox"
 
+# Both are open without signing in on the admin host: public files are public
+# everywhere, and a private file's signed URL is its own permission, as with S3.
 public_router = APIRouter(
-    route_class=site_route(SiteKind.APEX, SiteKind.ADMIN, SiteKind.MUNICIPALITY)
+    route_class=site_route(SiteKind.APEX, SiteKind.ADMIN, SiteKind.MUNICIPALITY),
+    dependencies=[PUBLIC],
 )
-private_router = APIRouter(route_class=site_route(SiteKind.ADMIN))
+private_router = APIRouter(route_class=site_route(SiteKind.ADMIN), dependencies=[PUBLIC])
 
 
 def _not_found() -> HTTPException:

@@ -9,13 +9,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.auth.public import PUBLIC
 from app.config import Settings, get_settings
 from app.db import get_sessionmaker
 
 DATABASE_TIMEOUT = 3.0
 """Seconds to wait for the database before calling it down."""
 
-router = APIRouter()
+router = APIRouter(dependencies=[PUBLIC])  # a monitor does not sign in
 
 
 def app_version() -> str:
