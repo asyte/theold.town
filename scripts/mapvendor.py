@@ -8,6 +8,11 @@ Writes, replacing what was there:
   library, its worker, its CSS) and its license.
 - `app/static/vendor/pmtiles-{version}/`: the pmtiles protocol for MapLibre
   (`pmtiles.js`, which sets the global `pmtiles`) and its license.
+- `app/static/vendor/terra-draw-{version}-maplibre-{version}/`: Terra Draw, the
+  drawing tools of the map settings page, and its MapLibre adapter (ES modules),
+  with `index.js`, which exports both, and their license. The adapter's
+  `import ... from "terra-draw"` is pointed at the file beside it, so the browser
+  needs no import map (`point_adapter_at_terra_draw`).
 - `app/static/map/fonts/`: the glyphs (font PBFs) the style uses, and their license.
 - `app/static/map/sprites/`: the light sprite sheets, and their license.
 - `app/static/map/style.json`: the Protomaps "light" style in English, with our
@@ -43,6 +48,9 @@ MAP = STATIC / "map"
 MAPLIBRE_VERSION = "6.22.0"
 PMTILES_JS_VERSION = "4.5.0"
 BASEMAPS_VERSION = "5.7.2"
+TERRA_DRAW_VERSION = "1.40.0"
+TERRA_DRAW_ADAPTER_VERSION = "1.5.0"  # terra-draw-maplibre-gl-adapter
+TERRA_DRAW_FOLDER = f"terra-draw-{TERRA_DRAW_VERSION}-maplibre-{TERRA_DRAW_ADAPTER_VERSION}"
 ASSETS_COMMIT = "028c18f713baecad011301ff7a69acc39bcc2ae7"  # protomaps/basemaps-assets
 
 FLAVOR = "light"
@@ -88,11 +96,25 @@ ASSETS = Download(
     f"https://codeload.github.com/protomaps/basemaps-assets/tar.gz/{ASSETS_COMMIT}",
     sha256="57e40e8c512bd8042d0a3a251f19d0d1c8523ad963c666c3c6643bada4dc92d0",
 )
-# The npm packages of pmtiles and the basemap style carry no license file.
+TERRA_DRAW = Download(
+    f"https://registry.npmjs.org/terra-draw/-/terra-draw-{TERRA_DRAW_VERSION}.tgz",
+    sha512_integrity="sha512-HMq/Eo0pU5nAm+KqKYYCoTChenh5PWXOFguIwIM1+w6jy7+smBElC3a7NRRqLGBb9oq/zOVZYypFUMui+JeqIA==",
+)
+TERRA_DRAW_ADAPTER = Download(
+    "https://registry.npmjs.org/terra-draw-maplibre-gl-adapter/-/"
+    f"terra-draw-maplibre-gl-adapter-{TERRA_DRAW_ADAPTER_VERSION}.tgz",
+    sha512_integrity="sha512-wUv7WDIKln+cWkJOJZ68cOLwFhcBXlSN3GF56Dx8GLnmTTnQEZbIyzWRHjsxhn+TOXvxBOlCDl5JmCghIW3L4g==",
+)
+# The npm packages of pmtiles, Terra Draw and the basemap style carry no license file.
 PMTILES_LICENSE = Download(
     "https://raw.githubusercontent.com/protomaps/PMTiles/"
     "2a924423ca7db9a17157e5b17cb50437ac2c5f62/LICENSE",
     sha256="0371c38f338835f7fc13ed71176f3d92144e22c8b736a31cced57adbbeb647b3",
+)
+TERRA_DRAW_LICENSE = Download(  # the repository's, at the terra-draw@1.40.0 tag
+    "https://raw.githubusercontent.com/JamesLMilner/terra-draw/"
+    "a598ae63393eceb5b31f88aeee7000bdf0f55f60/LICENSE",
+    sha256="78f5dfcbb9d43a76b4919d79dbd23381bb9cb48b4b40e49c050bbc175e3e7e28",
 )
 BASEMAPS_LICENSE = Download(
     "https://raw.githubusercontent.com/protomaps/basemaps/"
@@ -176,6 +198,40 @@ def vendor_pmtiles() -> None:
     write(target / "LICENSE", fetch(PMTILES_LICENSE))
 
 
+TERRA_DRAW_MODULE = "terra-draw.module.js"
+TERRA_DRAW_ADAPTER_MODULE = "terra-draw-maplibre-gl-adapter.module.js"
+TERRA_DRAW_INDEX = (
+    f'export * from "./{TERRA_DRAW_MODULE}";\n'
+    f'export {{ TerraDrawMapLibreGLAdapter }} from "./{TERRA_DRAW_ADAPTER_MODULE}";\n'
+)
+"""The module the page loads: one URL for both, so the adapter and the page share
+one copy of Terra Draw."""
+
+
+def point_adapter_at_terra_draw(adapter: bytes) -> bytes:
+    """The adapter module with its one import of `terra-draw` (a bare name, which
+    browsers resolve only with an import map) pointed at the file beside it."""
+    bare = b'from"terra-draw"'
+    if adapter.count(bare) != 1:
+        raise VendorError(f"expected one {bare.decode()!r} in the Terra Draw adapter")
+    return adapter.replace(bare, f'from"./{TERRA_DRAW_MODULE}"'.encode())
+
+
+def vendor_terra_draw() -> None:
+    for old in VENDOR.glob("terra-draw-*"):
+        shutil.rmtree(old)
+    library = tar_files(fetch(TERRA_DRAW))
+    adapter = tar_files(fetch(TERRA_DRAW_ADAPTER))
+    target = fresh_folder(VENDOR / TERRA_DRAW_FOLDER)
+    write(target / TERRA_DRAW_MODULE, library[f"dist/{TERRA_DRAW_MODULE}"])
+    write(
+        target / TERRA_DRAW_ADAPTER_MODULE,
+        point_adapter_at_terra_draw(adapter[f"dist/{TERRA_DRAW_ADAPTER_MODULE}"]),
+    )
+    write(target / "index.js", TERRA_DRAW_INDEX.encode())
+    write(target / "LICENSE", fetch(TERRA_DRAW_LICENSE))
+
+
 def vendor_fonts_and_sprites() -> None:
     files = tar_files(fetch(ASSETS))
     fonts = fresh_folder(MAP / "fonts")
@@ -237,6 +293,7 @@ def build_style() -> None:
 def main() -> int:
     vendor_maplibre()
     vendor_pmtiles()
+    vendor_terra_draw()
     vendor_fonts_and_sprites()
     build_style()
     print(f"Wrote {VENDOR.relative_to(REPO_ROOT)} and {MAP.relative_to(REPO_ROOT)}.")

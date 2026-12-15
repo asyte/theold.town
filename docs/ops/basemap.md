@@ -23,6 +23,7 @@ Builds are kept online for about a week, so the code never uses a fixed date. `l
 - **The sprites** are derived from Mapzen's MIT-licensed icons (`app/static/map/sprites/LICENSE.md`).
 - **The fonts** are Noto Sans glyphs, under the SIL Open Font License (`app/static/map/fonts/OFL.txt`).
 - **MapLibre GL JS and pmtiles.js** are BSD-3-Clause (their `LICENSE` files in `app/static/vendor/`).
+- **Terra Draw** and its MapLibre adapter, the drawing tools of the map settings page, are MIT (`app/static/vendor/terra-draw-*/LICENSE`).
 
 ## What is kept
 
@@ -32,7 +33,7 @@ Builds are kept online for about a week, so the code never uses a fixed date. `l
 | Which overview file is current | `_site/tiles/overview.json`, public | the same |
 | Each municipality's tiles | `{municipality}/tiles/`, public | the tile generation job (M1.027) |
 
-The overview map is shown on the admin dashboard now, and on the homepage later (M5.013). Its file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
+The overview map is shown on the admin dashboard now, and on the homepage later (M5.013). The map settings page draws on it too, until the municipality's own tiles are made. Its file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
 
 **Refresh** happens on the 2nd of January, April, July and October (Celery beat, `app/jobs/celeryconfig.py`). To refresh by hand, run this on the server:
 
@@ -65,6 +66,10 @@ With local storage, the app serves tiles itself at `/media/`, with range request
 
 - `python scripts/install-pmtiles.py` installs the `pmtiles` program, a pinned release checked against its SHA-256, into `.venv` (`PMTILES_BIN` points elsewhere if needed). Production and CI run it as part of setup.
 - `theoldtown basemap extract OUT --bbox=W,S,E,N [--max-zoom 15]` cuts an area into a file, to try one out (`--region area.geojson` for a polygon).
-- `python scripts/vendor-map-assets.py` moves MapLibre, pmtiles.js, the fonts, sprites and style to new versions. Change the version pins and checksums in `scripts/mapvendor.py`, run it (it needs Node.js, for the style only), change the versioned folders in `app/templates/components/map.html`, look at a map, and commit the output.
+- `python scripts/vendor-map-assets.py` moves MapLibre, pmtiles.js, Terra Draw, the fonts, sprites and style to new versions. Change the version pins and checksums in `scripts/mapvendor.py`, run it (it needs Node.js, for the style only), change the versioned folders in `app/templates/components/map.html`, look at a map, and commit the output.
 
 The style is the Protomaps "light" flavor with English labels. Points of interest and house numbers are left off (`REMOVED_LAYERS`), since photo markers will sit on top of the map.
+
+## A municipality's tile areas
+
+Each municipality's tiles are cut to its tile areas, up to `TILES_MAX_ZOOM` (15). The admin draws and changes them on the municipality's map settings page (`/municipalities/{id}/map`, `app/admin/map_settings.py`); usually the first one comes from its official outline ([places.md](places.md)). Areas that cross themselves are split where they cross; areas larger than `TILE_AREAS_MAX_KM2` (10,000 km²) in all are refused. Before saving, the page estimates the tiles' size: every tile each area's bounding box touches, from zoom 0 up, times 10 KB (`app/tiles/estimate.py`; Pontiac's 108 tiles came to about 1 MB). Saving changed areas queues the tile generation job once, however many saves follow before it starts.

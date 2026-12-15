@@ -471,3 +471,81 @@
 .place-results li {
   margin-block-end: var(--space-2);
 }
+
+/* A municipality's map settings (app/templates/admin/municipality_map.html). */
+.map-settings {
+  margin-block-end: var(--space-3);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-legend li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.map-legend__key {
+  display: inline-block;
+  width: 1.5rem;
+  height: 0.9rem;
+  border: 2px solid;
+}
+
+/* The colours map-settings.js and map.js draw with. */
+.map-legend__key--areas {
+  border-color: #1d5f8a;
+  background: rgb(29 95 138 / 15%);
+}
+
+.map-legend__key--outline {
+  border-color: #7a3a12;
+  background: rgb(122 58 18 / 12%);
+}
+
+.map-legend__key--view {
+  border: 2px dashed #2b2b2b;
+}
+
+.map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.map-tools .button[aria-pressed="true"] {
+  color: var(--color-surface);
+  background: var(--color-accent);
+}
+
+.map-tools .button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.map-estimate {
+  font-weight: 600;
+}
+
+.map-geojson textarea {
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.map-view-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.map-view-fields .form__field {
+  flex: 1 1 9rem;
+}

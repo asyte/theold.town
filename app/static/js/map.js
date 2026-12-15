@@ -10,7 +10,7 @@
 //   data-tiles     the PMTiles file
 //   data-locale    MapLibre's interface strings, translated (JSON)
 //   data-outline   optional: a GeoJSON Polygon or MultiPolygon to draw; the map
-//                  opens fitted to it
+//                  opens fitted to it, unless data-fit is "false"
 // When the map has loaded, the element gets data-map-ready="true" and a "map:ready"
 // event whose detail holds the map and the MapLibre module, for the page's own
 // script (drawing tools). If it fails, data-map-error holds the reason (and the
@@ -90,7 +90,9 @@ async function showMap(element) {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   const outline = data.outline ? JSON.parse(data.outline) : null;
-  if (outline) map.fitBounds(outlineBounds(outline), { padding: 32, animate: false });
+  if (outline && data.fit !== "false") {
+    map.fitBounds(outlineBounds(outline), { padding: 32, animate: false });
+  }
   map.on("load", () => {
     if (outline) drawOutline(map, outline);
     element.dataset.mapReady = "true";
