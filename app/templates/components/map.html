@@ -21,8 +21,9 @@ when it moves to a new version. -#}
 {% endmacro %}
 
 {#- `label` names the map for screen readers (MapLibre puts it on the map's canvas,
-which it makes a landmark region). `tiles_url` is the PMTiles file. -#}
-{% macro map(tiles_url, label, zoom=1, lat=20, lng=0) %}
+which it makes a landmark region). `tiles_url` is the PMTiles file. `outline`, a
+GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it. -#}
+{% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none) %}
 {% set locale = {
   "Map.Title": label,
   "AttributionControl.ToggleAttribution": _("Show or hide the map credits"),
@@ -36,5 +37,6 @@ which it makes a landmark region). `tiles_url` is the PMTiles file. -#}
   data-style="{{ static_url('map/style.json') }}"
   data-tiles="{{ tiles_url }}"
   data-zoom="{{ zoom }}" data-lat="{{ lat }}" data-lng="{{ lng }}"
+  {%- if outline %} data-outline="{{ outline }}"{% endif %}
   data-locale='{{ locale|tojson }}'></div>
 {% endmacro %}

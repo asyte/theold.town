@@ -8,6 +8,7 @@
     theoldtown user activate --email EMAIL
     theoldtown basemap overview                          a new world overview map
     theoldtown basemap extract OUT --bbox W,S,E,N        cut an area from the basemap
+    theoldtown places import                             load the Census list of US places
 
 The admin is created and recovered only here, by someone with access to the server:
 there is no web-based bypass (docs/design.md, Security: Recovery). Run it on the
@@ -29,6 +30,7 @@ up in the shell's history or the process list.
 
 import asyncio
 import json
+import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -44,9 +46,10 @@ from app.auth.passwords import hash_password_sync
 from app.auth.security_events import record_event
 from app.auth.sessions import active_sessions, end_other_sessions
 from app.config import ConfigError, Settings, get_settings
-from app.db import dispose_engines, get_sessionmaker
+from app.db import dispose_engines, get_sessionmaker, utc_now
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
+from app.places import gazetteer
 from app.storage import close_storages, get_storage
 from app.tiles.basemap import BasemapError, BBox, extract, latest_build, refresh_overview
 
@@ -70,11 +73,13 @@ password_cli = _typer("Passwords.")
 sessions_cli = _typer("Signed-in sessions.")
 user_cli = _typer("All accounts.")
 basemap_cli = _typer("The basemap: OpenStreetMap tiles from the daily Protomaps build.")
+places_cli = _typer("The US Census list of places a new municipality is picked from.")
 cli.add_typer(admin_cli, name="admin")
 cli.add_typer(password_cli, name="password")
 cli.add_typer(sessions_cli, name="sessions")
 cli.add_typer(user_cli, name="user")
 cli.add_typer(basemap_cli, name="basemap")
+cli.add_typer(places_cli, name="places")
 
 Email = Annotated[str, typer.Option("--email", help="The account's email address.")]
 
@@ -384,6 +389,61 @@ def extract_area(
 async def _newest_build_url(settings: Settings) -> str:
     async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
         return (await latest_build(client, settings.basemap_builds_url)).url
+
+
+# The list of places (app/places/gazetteer.py)
+
+
+async def _download_gazetteer(year: int | None, folder: Path) -> tuple[int, dict[str, Path]]:
+    async with httpx.AsyncClient(
+        headers={"User-Agent": gazetteer.USER_AGENT}, timeout=120, follow_redirects=True
+    ) as client:
+        if year is None:
+            year = await gazetteer.newest_year(client, gazetteer.GAZETTEER_URL, utc_now().date())
+        return year, await gazetteer.download(client, gazetteer.GAZETTEER_URL, year, folder)
+
+
+@places_cli.command("import")
+def import_places(
+    year: Annotated[
+        int | None,
+        typer.Option(help="The Gazetteer's year (default: the newest published)."),
+    ] = None,
+    source: Annotated[
+        Path | None,
+        typer.Option(
+            "--from",
+            help="A folder holding the three national files (places, county subdivisions, "
+            "counties), zipped or not, instead of downloading them.",
+            exists=True,
+            file_okay=False,
+        ),
+    ] = None,
+) -> None:
+    """Download the Census Gazetteer and replace the list of places with it. Safe to
+    run again; run it once a year for the new list."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            if source is None:
+                year, paths = asyncio.run(_download_gazetteer(year, Path(folder)))
+                where = f"the {year} Census Gazetteer"
+            else:
+                paths = gazetteer.find_files(source)
+                where = ", ".join(path.name for path in paths.values())
+            rows = gazetteer.parse(paths)
+    except gazetteer.GazetteerError as exc:
+        raise _fail(f"Nothing imported: {exc}") from exc
+
+    async def load(db: AsyncSession) -> gazetteer.ImportResult:
+        result = await gazetteer.load(db, rows)
+        await db.commit()
+        return result
+
+    result = run_with_session(load)
+    typer.echo(
+        f"Imported {result.places:,} places and {result.subdivisions:,} townships and towns "
+        f"from {where}."
+    )
 
 
 def main() -> None:

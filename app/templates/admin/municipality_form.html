@@ -4,15 +4,25 @@ form comes back with its problems in a summary at the top and under each field.
 A draft links to its preview, a published municipality to its site (app/hosts.py).
 Only the admin sees the subdomain and plan fields, and the archive actions. For a
 municipality that was ever published, a changed subdomain needs the
-`confirm_rename` box ticked: its old links then redirect for `redirect_days`. -#}
+`confirm_rename` box ticked: its old links then redirect for `redirect_days`.
+
+A new municipality picked in the search step (admin/municipality_find.html) shows
+the place, and its outline on the overview map with its area (`outline`), or why
+there is none (`outline_problem`). The place and outline go back in hidden fields. -#}
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import input, textarea, select, checkbox, checkboxes, error_summary, button with context %}
+{% from "components/map.html" import map_head, map, map_scripts with context %}
 {% if municipality %}
 {% set heading = _("Edit %(name)s", name=municipality.name) %}
 {% else %}
 {% set heading = _("New municipality") %}
 {% endif %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
+{% set show_map = outline is not none and outline.map_url %}
+{% block head %}
+{{ super() }}
+{% if show_map %}{{ map_head() }}{% endif %}
+{% endblock %}
 {% block content %}
 <p><a href="/municipalities">{{ _("All municipalities") }}</a></p>
 <h1>{{ heading }}</h1>
@@ -25,10 +35,36 @@ municipality that was ever published, a changed subdomain needs the
 {% endif %}
 {% endif %}
 
-{{ error_summary(errors) }}
+{{ error_summary(errors, ids={"place": "place-heading"}) }}
+
+{% if not municipality %}
+{% if form.place %}
+<section class="account-section" aria-labelledby="place-heading">
+  <h2 id="place-heading" tabindex="-1">{{ form.place_label }}</h2>
+  {% if errors.place %}<ul class="field-error">{% for message in errors.place %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+  {% if outline %}
+  <p>{{ _("Its official outline, %(area)s, becomes its first map area, with a margin of %(metres)s m so that streets along the edge are kept, and sets the map's opening view.", area=outline.area, metres=buffer_metres) }}</p>
+  {% if show_map %}
+  {{ map(outline.map_url, _("Map of the outline of %(place)s", place=form.place_label), outline=outline.geojson) }}
+  {% endif %}
+  {% elif outline_problem %}
+  <div class="form-warning"><p>{{ outline_problem }}</p></div>
+  {% endif %}
+  <p><a href="{{ new_path }}">{{ _("Pick another place") }}</a></p>
+</section>
+{% else %}
+<p><a href="{{ new_path }}">{{ _("Find the municipality by name instead, to fetch its outline") }}</a></p>
+{% endif %}
+{% endif %}
 
 <form class="form form--wide" method="post" action="{{ action }}" novalidate>
   {{ csrf_field() }}
+  {% if not municipality and form.place %}
+  <input type="hidden" name="place" value="{{ form.place }}">
+  <input type="hidden" name="place_label" value="{{ form.place_label }}">
+  <input type="hidden" name="outline" value="{{ form.outline }}">
+  <input type="hidden" name="outline_source" value="{{ form.outline_source }}">
+  {% endif %}
   {{ input("name", _("Name"), value=form.name, errors=errors,
       hint=_("As the municipality writes it, such as Pontiac."),
       attrs={"maxlength": name_max, "required": true, "autocomplete": "off"}) }}
@@ -84,4 +120,8 @@ municipality that was ever published, a changed subdomain needs the
   {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if show_map %}{{ map_scripts() }}{% endif %}
 {% endblock %}

@@ -120,7 +120,7 @@ async def post_form(
 
 async def create(client: AsyncClient, **changes: str | list[str]) -> Response:
     return await post_form(
-        client, "/municipalities/new", "/municipalities/new", {**PONTIAC_FORM, **changes}
+        client, "/municipalities/new?manual=1", "/municipalities/new", {**PONTIAC_FORM, **changes}
     )
 
 

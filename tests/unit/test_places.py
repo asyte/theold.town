@@ -1,0 +1,381 @@
+"""Finding a municipality's place without the database (app/places/): reading the
+Census Gazetteer, the outline lookups against mocked TIGERweb and Nominatim, and
+the default view fitted to an outline."""
+
+import json
+import math
+import zipfile
+from collections.abc import Callable
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from app.admin.municipalities import suggest_subdomain
+from app.config import Settings, get_settings
+from app.models.municipality import BoundarySource
+from app.models.place import Place, PlaceLevel
+from app.places import gazetteer, outlines
+from app.places.boundary import _is_outline, fit_view
+
+GAZETTEER = Path(__file__).resolve().parent.parent / "data" / "gazetteer"
+
+# A square around Pontiac, Michigan.
+PONTIAC_OUTLINE = {
+    "type": "Polygon",
+    "coordinates": [
+        [
+            [-83.335, 42.604],
+            [-83.248, 42.604],
+            [-83.248, 42.700],
+            [-83.335, 42.700],
+            [-83.335, 42.604],
+        ]
+    ],
+}
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return get_settings()
+
+
+# --- The Gazetteer ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("full", "name", "kind"),
+    [
+        ("Pontiac city", "Pontiac", "city"),
+        ("Lake in the Hills village", "Lake in the Hills", "village"),
+        ("Bloomfield charter township", "Bloomfield", "charter township"),
+        ("Coeur d'Alene city", "Coeur d'Alene", "city"),
+        ("Pontiac CDP", "Pontiac", "CDP"),
+        ("Indianapolis city (balance)", "Indianapolis", "city"),
+        ("Carson City", "Carson City", ""),
+        ("Aguada zona urbana", "Aguada", "zona urbana"),
+    ],
+)
+def test_names_are_split_from_their_kind(full: str, name: str, kind: str) -> None:
+    assert gazetteer.split_kind(full) == (name, kind)
+
+
+def test_names_are_folded_for_searching() -> None:
+    assert gazetteer.fold("Cañon City") == "canon city"
+    assert gazetteer.fold("Utqiaġvik") == "utqiagvik"
+
+
+def _rows() -> list[dict[str, Any]]:
+    return gazetteer.parse(gazetteer.find_files(GAZETTEER))
+
+
+def test_the_fixture_files_are_read() -> None:
+    rows = {row["geoid"]: row for row in _rows()}
+    places = {g for g, row in rows.items() if row["level"] is PlaceLevel.PLACE}
+    subdivisions = set(rows) - places
+    assert len(places) == 8
+    # Kept: townships and towns. Left out: the CCD (statistical) and the
+    # subdivisions that repeat a place (fictitious: Pontiac and Springfield cities).
+    assert subdivisions == {"1710561028", "2612509110", "3801763580", "5002769550"}
+
+    pontiac = rows["2665440"]
+    assert (pontiac["name"], pontiac["kind"], pontiac["state"], pontiac["county"]) == (
+        "Pontiac",
+        "city",
+        "MI",
+        "",
+    )
+    assert pontiac["land_area"] == 51503077
+    assert pontiac["location"].desc == "POINT(-83.287363 42.649228)"
+    township = rows["1710561028"]
+    assert (township["name"], township["kind"], township["county"]) == (
+        "Pontiac",
+        "township",
+        "Livingston County",
+    )
+    canon = rows["0811810"]
+    assert (canon["name"], canon["search_name"]) == ("Cañon City", "canon city")
+
+
+def test_zipped_files_are_read_too(tmp_path: Path) -> None:
+    for path in GAZETTEER.iterdir():
+        with zipfile.ZipFile(tmp_path / path.with_suffix(".zip").name, "w") as archive:
+            archive.write(path, path.name)
+    paths = gazetteer.find_files(tmp_path)
+    assert all(path.suffix == ".zip" for path in paths.values())
+    assert len(gazetteer.parse(paths)) == len(_rows())
+
+
+def test_missing_or_broken_files_are_reported(tmp_path: Path) -> None:
+    with pytest.raises(gazetteer.GazetteerError, match="place"):
+        gazetteer.find_files(tmp_path)
+    broken = tmp_path / "2025_Gaz_place_national.txt"
+    broken.write_text("USPS|GEOID|NAME\nMI|2665440\n", encoding="utf-8")
+    with pytest.raises(gazetteer.GazetteerError, match="line 2"):
+        gazetteer.parse_places(gazetteer.read_lines(broken))
+
+
+def _mock(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.asyncio
+async def test_the_newest_published_year_is_found() -> None:
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        return httpx.Response(200 if "/2025_Gazetteer/" in request.url.path else 404)
+
+    async with _mock(handler) as client:
+        year = await gazetteer.newest_year(client, "https://census.test", date(2026, 3, 1))
+    assert year == 2025
+    assert asked == [
+        "/2026_Gazetteer/2026_Gaz_place_national.zip",
+        "/2025_Gazetteer/2025_Gaz_place_national.zip",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_downloading_fetches_the_three_files(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=request.url.path.encode())
+
+    async with _mock(handler) as client:
+        paths = await gazetteer.download(client, "https://census.test", 2025, tmp_path)
+    assert set(paths) == set(gazetteer.FILES)
+    assert paths["place"].read_text() == "/2025_Gazetteer/2025_Gaz_place_national.zip"
+
+
+# --- Places -------------------------------------------------------------------------
+
+
+def _place(**fields: Any) -> Place:
+    base = {
+        "geoid": "2665440",
+        "level": PlaceLevel.PLACE,
+        "name": "Pontiac",
+        "kind": "city",
+        "county": "",
+        "state": "MI",
+    }
+    return Place(**(base | fields))
+
+
+def test_place_labels() -> None:
+    assert _place().label == "Pontiac, Michigan (city)"
+    township = _place(
+        geoid="1710561028",
+        level=PlaceLevel.COUNTY_SUBDIVISION,
+        kind="township",
+        county="Livingston County",
+        state="IL",
+    )
+    assert township.label == "Pontiac Township, Livingston County, Illinois"
+    assert _place(name="Carson City", kind="", state="NV").label == "Carson City, Nevada"
+
+
+@pytest.mark.parametrize(
+    ("name", "subdomain"),
+    [("Pontiac", "pontiac"), ("St. Louis", "st-louis"), ("Cañon City", "canon-city"), ("Ō", "")],
+)
+def test_a_subdomain_is_suggested_from_the_name(name: str, subdomain: str) -> None:
+    assert suggest_subdomain(name) == subdomain
+
+
+# --- Outlines -----------------------------------------------------------------------
+
+
+def _feature_collection(*geometries: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "geometry": g, "properties": {}} for g in geometries],
+    }
+
+
+@pytest.mark.asyncio
+async def test_tigerweb_finds_a_place_by_geoid(settings: Settings) -> None:
+    asked: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        if request.url.path.endswith("/4/query"):
+            return httpx.Response(200, json=_feature_collection(PONTIAC_OUTLINE))
+        return httpx.Response(404)
+
+    async with _mock(handler) as client:
+        found = await outlines.tigerweb_outline(client, settings, "2665440")
+    assert found == outlines.Outline(PONTIAC_OUTLINE, BoundarySource.TIGERWEB)
+    assert asked[0].url.params["where"] == "GEOID='2665440'"
+    assert asked[0].url.params["outSR"] == "4326"
+
+
+@pytest.mark.asyncio
+async def test_tigerweb_tries_cdps_and_reports_none(settings: Settings) -> None:
+    layers: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        layers.append(request.url.path.split("/")[-2])
+        return httpx.Response(200, json=_feature_collection())
+
+    async with _mock(handler) as client:
+        assert await outlines.tigerweb_outline(client, settings, "2959060") is None
+        assert await outlines.tigerweb_outline(client, settings, "1710561028") is None
+    assert layers == ["4", "5", "1"]
+
+
+@pytest.mark.asyncio
+async def test_tigerweb_errors_are_lookup_failures(settings: Settings) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"error": {"message": "Invalid SQL statement"}})
+
+    async with _mock(handler) as client:
+        with pytest.raises(outlines.LookupFailed):
+            await outlines.tigerweb_outline(client, settings, "2665440")
+    with pytest.raises(ValueError, match="GEOID"):
+        await outlines.tigerweb_outline(client, settings, "26654' OR '1'='1")
+
+
+NOMINATIM_PONTIAC = {
+    "osm_type": "relation",
+    "osm_id": 134564,
+    "name": "Pontiac",
+    "display_name": "Pontiac, Oakland County, Michigan, United States",
+    "addresstype": "city",
+    "address": {"city": "Pontiac", "state": "Michigan", "country_code": "us"},
+}
+
+
+def nominatim(geometry: dict[str, Any] | None = PONTIAC_OUTLINE) -> Callable[..., httpx.Response]:
+    """A Nominatim that knows Pontiac, Michigan (with `geometry` as its outline)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/search":
+            return httpx.Response(200, json=[NOMINATIM_PONTIAC])
+        if request.url.path == "/lookup" and request.url.params["osm_ids"] == "R134564":
+            feature = {"type": "Feature", "properties": NOMINATIM_PONTIAC, "geometry": geometry}
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": [feature]})
+        return httpx.Response(200, json=_feature_collection())
+
+    return handler
+
+
+@pytest.mark.asyncio
+async def test_nominatim_search_and_lookup(settings: Settings) -> None:
+    asked: list[httpx.Request] = []
+    handler = nominatim()
+
+    def recording(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return handler(request)
+
+    async with _mock(recording) as client:
+        found = await outlines.nominatim_search(client, settings, "Pontiac", "US", "en")
+        looked_up = await outlines.nominatim_lookup(client, settings, "R134564")
+        unknown = await outlines.nominatim_lookup(client, settings, "W1")
+    expected = outlines.Found(
+        osm_id="R134564",
+        label="Pontiac, Oakland County, Michigan, United States",
+        name="Pontiac",
+        state_or_region="Michigan",
+        country="US",
+        kind="city",
+    )
+    assert found == [expected]
+    assert looked_up == (expected, outlines.Outline(PONTIAC_OUTLINE, BoundarySource.NOMINATIM))
+    assert unknown is None
+    search = asked[0].url.params
+    assert (search["q"], search["countrycodes"], search["accept-language"]) == (
+        "Pontiac",
+        "us",
+        "en",
+    )
+    assert asked[1].url.params["polygon_geojson"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_a_place_mapped_as_a_point_has_no_outline(settings: Settings) -> None:
+    async with _mock(nominatim({"type": "Point", "coordinates": [-83.29, 42.64]})) as client:
+        found = await outlines.nominatim_lookup(client, settings, "R134564")
+    assert found is not None and found[1] is None
+
+
+@pytest.mark.asyncio
+async def test_a_census_place_falls_back_to_nominatim(settings: Settings) -> None:
+    fallback = nominatim()
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        if "/MapServer/" in request.url.path:
+            return httpx.Response(503)
+        return fallback(request)
+
+    async with _mock(handler) as client:
+        found = await outlines.place_outline(client, settings, _place())
+    assert found == outlines.Outline(PONTIAC_OUTLINE, BoundarySource.NOMINATIM)
+    assert asked[-2:] == ["/search", "/lookup"]
+
+
+@pytest.mark.asyncio
+async def test_a_place_outline_fails_only_when_both_services_fail(settings: Settings) -> None:
+    async with _mock(lambda request: httpx.Response(500)) as client:
+        with pytest.raises(outlines.LookupFailed):
+            await outlines.place_outline(client, settings, _place())
+
+    def tigerweb_down(request: httpx.Request) -> httpx.Response:
+        if "/MapServer/" in request.url.path:
+            return httpx.Response(500)
+        return httpx.Response(200, json=[])  # Nominatim: no such place
+
+    async with _mock(tigerweb_down) as client:
+        assert await outlines.place_outline(client, settings, _place()) is None
+
+
+@pytest.mark.asyncio
+async def test_the_lookup_client_says_who_it_is_and_nothing_more() -> None:
+    async with outlines.client() as client:
+        assert client.headers["User-Agent"] == "TheOldTown (+https://theold.town)"
+        assert "Cookie" not in client.headers and "Referer" not in client.headers
+
+
+# --- Cleaning and fitting -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        PONTIAC_OUTLINE,
+        {"type": "MultiPolygon", "coordinates": [PONTIAC_OUTLINE["coordinates"]]},
+    ],
+)
+def test_outlines_are_recognised(value: dict[str, Any]) -> None:
+    assert _is_outline(json.loads(json.dumps(value)))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "Pontiac",
+        {"type": "Point", "coordinates": [0, 0]},
+        {"type": "Polygon", "coordinates": []},
+        {"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [0, 0]]]},  # too few points
+        {"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [1, 0], ["x", 0]]]},
+        {"type": "Polygon", "coordinates": [[[0, 0], [1, 91], [1, 0], [0, 0]]]},
+    ],
+)
+def test_malformed_outlines_are_refused(value: Any) -> None:
+    assert not _is_outline(value)
+
+
+def test_the_view_fits_the_outline() -> None:
+    center, zoom = fit_view((-83.335, 42.604, -83.248, 42.700))
+    lng, lat = (float(n) for n in center.desc.removeprefix("POINT(").rstrip(")").split())
+    assert math.isclose(lng, -83.2915) and 42.604 < lat < 42.700
+    # About 7 km by 11 km: zoom 11 shows ~ 20 km by 12 km in 800 x 500 pixels.
+    assert zoom == 11
+    assert fit_view((-180, -85, 180, 85))[1] == 0
+    assert fit_view((-83.29, 42.64, -83.2899, 42.6401))[1] == 15

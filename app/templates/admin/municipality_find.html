@@ -1,0 +1,56 @@
+{#- The first step of a new municipality (app/admin/municipalities.py): find the place
+by name. In the US, static/js/place-search.js suggests places from the local Census
+list while the admin types, and picking one opens the form for it; the Search button
+does the same search without JavaScript. Outside the US, Search asks OpenStreetMap
+once. Each result links to the form for that place (`?place=...`); "by hand" opens
+the form with nothing looked up. -#}
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import select, button with context %}
+{% block title %}{{ _("New municipality") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="/municipalities">{{ _("All municipalities") }}</a></p>
+<h1>{{ _("New municipality") }}</h1>
+<p>{{ _("Find the municipality by its name. Its official outline is fetched and becomes the first area of its map, so the map is ready without drawing anything.") }}</p>
+
+{% if problem %}
+<div class="form-error" role="alert"><p>{{ problem }}</p></div>
+{% endif %}
+
+<form class="form form--wide" method="get" action="{{ new_path }}" novalidate>
+  {{ select("country", _("Country"), country_options, value=country,
+      hint=_("In the United States, places are suggested as you type. Elsewhere, press Search: the name is looked up on OpenStreetMap.")) }}
+  <div class="form__field place-search" data-place-search="{{ search_path }}"
+    data-pick="{{ new_path }}?place="
+    data-list-label="{{ _('Suggested places') }}"
+    data-found="{{ _('Places are suggested below the field. Use the up and down arrow keys to choose one, and Enter to pick it.') }}"
+    data-none="{{ _('No place matches.') }}">
+    <label for="q">{{ _("Name") }}</label>
+    <p class="form__hint" id="q-hint">{{ _("Such as Pontiac. Add the state after a comma to narrow it down: Pontiac, Michigan.") }}</p>
+    <input id="q" name="q" type="text" value="{{ query }}" maxlength="{{ query_max }}"
+      autocomplete="off" spellcheck="false" aria-describedby="q-hint">
+    <p class="visually-hidden" role="status" data-place-search-status></p>
+  </div>
+  {{ button(_("Search")) }}
+</form>
+
+{% if results is not none %}
+<section class="account-section" aria-labelledby="results-heading">
+  <h2 id="results-heading">{{ _("Places found") }}</h2>
+  {% if results %}
+  <ul class="place-results">
+    {% for href, label in results %}
+    <li><a href="{{ href }}">{{ label }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>{{ _("No place matches “%(query)s”. Check the spelling, or try the name without its kind (Pontiac rather than Pontiac city).", query=query) }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<p><a href="{{ new_path }}?manual=1">{{ _("Not in the list? Enter the details by hand.") }}</a> {{ _("Its map area is then drawn by hand.") }}</p>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ static_url('js/place-search.js') }}" defer></script>
+{% endblock %}

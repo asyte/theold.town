@@ -7,3 +7,7 @@
   Its low zoom levels cover the whole world. Map data © OpenStreetMap
   contributors, available under the Open Database License
   (https://www.openstreetmap.org/copyright).
+- `gazetteer/`: rows from the 2025 US Census Gazetteer national files (places,
+  county subdivisions, counties) for the place import and search tests: the
+  Pontiacs, Springfields and a few names with accents or apostrophes, plus rows the
+  import leaves out (a CCD, subdivisions that repeat a place). Public domain.

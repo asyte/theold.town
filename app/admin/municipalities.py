@@ -13,9 +13,23 @@ archiving and unarchiving it.
   subdomain may not be reserved, the admin host's or another municipality's.
   Languages are the complete interface languages (`languages.toml`), and the default
   is one of those chosen.
+- **Finding the place** (M1.037). `/municipalities/new` starts with a search: the
+  admin types the name and picks the place. In the US the suggestions come from
+  the local Census list as they type (`/places/search`, `app/admin/places.py`), or
+  from the Search button without JavaScript; elsewhere the Search button asks
+  OpenStreetMap's Nominatim once. Picking one (`?place=census:2665440` or
+  `?place=osm:R134564`) fetches its official outline (`app/places/outlines.py`)
+  and shows it on the overview map, with the form prefilled. With no outline, the
+  form says so and the tile area is drawn by hand later (M1.026). `?manual=1` is
+  the form with nothing looked up.
 - **Creating** saves the municipality with a storage key (`free_storage_key`), makes
   its storage folders (`ensure_namespace`, quick on both backends: a few folders on
-  disk, nothing on S3) and records `CREATED`, all before the one commit.
+  disk, nothing on S3) and records `CREATED`, all before the one commit. With an
+  outline, it also stores it (`boundary`), makes it plus `OUTLINE_BUFFER_METRES` the
+  first tile area, fits the default view to it (`app/places/boundary.py`) and
+  queues tile generation (`app.tiles.generate_municipality_tiles`) for after the
+  commit. The outline travels in the form as GeoJSON and is checked and cleaned
+  again when posted.
 - **Renaming the subdomain** of a municipality that was ever published breaks its
   old links, so the form warns and asks for a tick to confirm; the old subdomain
   then redirects (301) to the new one for `SUBDOMAIN_REDIRECT_DAYS`
@@ -33,13 +47,17 @@ After each commit the public sites' cache of municipalities is cleared
 Every change is recorded in the activity log before its commit (`app/activity.py`).
 """
 
+import re
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Annotated, Any
 
+import httpx
 from babel import Locale, UnknownLocaleError
-from fastapi import APIRouter, Depends, Form, Request
+from babel.numbers import format_decimal
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +65,7 @@ from starlette.exceptions import HTTPException
 
 from app.activity import record_activity, snapshot
 from app.admin.nav import NavItem, navigation
+from app.admin.places import CENSUS_PREFIX, OSM_PREFIX, SEARCH_PATH
 from app.admin.shell import confirmation_page, flash
 from app.auth.authorization import (
     require_admin,
@@ -65,6 +84,7 @@ from app.hosts import (
 )
 from app.i18n import N_, current_language, gettext
 from app.i18n.catalogs import Catalogs
+from app.jobs import enqueue
 from app.models.activity import ActivityAction
 from app.models.municipality import (
     COUNTRIES,
@@ -73,18 +93,28 @@ from app.models.municipality import (
     RESERVED_SUBDOMAINS,
     SUBDOMAIN_MAX_LENGTH,
     SUBDOMAIN_MIN_LENGTH,
+    BoundarySource,
     InvalidMunicipalityError,
     Municipality,
     MunicipalityPlan,
     MunicipalityStatus,
+    TilesStatus,
     check_subdomain,
     free_storage_key,
     keep_old_subdomain,
     release_subdomain,
 )
+from app.models.place import Place
 from app.models.user import User, UserRole
-from app.storage import StorageDep
+from app.places import outlines
+from app.places.boundary import CleanOutline, clean_outline, fit_view
+from app.places.gazetteer import fold
+from app.places.search import MAX_QUERY_LENGTH, search_places
+from app.security_headers import map_page_headers
+from app.storage import Storage, StorageDep
 from app.templating import templates
+from app.tiles.basemap import current_overview, overview_url
+from app.tiles.jobs import generate_municipality_tiles
 
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
@@ -94,6 +124,8 @@ NEW_PATH = MUNICIPALITIES_PATH + "/new"
 navigation.register(NavItem("municipalities", N_("Municipalities"), MUNICIPALITIES_PATH))
 
 DESCRIPTION_MAX_LENGTH = 5000
+FIND_LIMIT = 20
+"""The most places the search step lists."""
 
 STATUS_LABELS = {
     MunicipalityStatus.DRAFT: N_("Draft"),
@@ -124,6 +156,13 @@ class MunicipalityForm:
     plan: str = MunicipalityPlan.FREE.value
     plan_override: bool = False
     confirm_rename: bool = False
+    # The place picked in the search step (M1.037), carried in hidden fields:
+    # `place` is its ID (census:GEOID or osm:R123), `outline` its outline as GeoJSON
+    # and `outline_source` a `BoundarySource`. Empty when nothing was picked.
+    place: str = ""
+    place_label: str = ""
+    outline: str = ""
+    outline_source: str = ""
     errors: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
@@ -268,6 +307,15 @@ def was_published(municipality: Municipality) -> bool:
     return municipality.published_at is not None
 
 
+@dataclass(frozen=True)
+class OutlineView:
+    """The outline shown on the creation form: the place, its area, the map."""
+
+    area: str  # "52.5 km² (20.3 sq mi)", in the page's language
+    geojson: str
+    map_url: str | None  # the overview map; None if none is made yet
+
+
 def _page(
     request: Request,
     settings: Settings,
@@ -275,8 +323,14 @@ def _page(
     form: MunicipalityForm,
     municipality: Municipality | None,
     status_code: int = 200,
+    *,
+    outline: OutlineView | None = None,
+    outline_problem: str | None = None,
 ) -> HTMLResponse:
     _ = gettext(request)
+    headers = {"Cache-Control": "no-store"}
+    if outline is not None and outline.map_url is not None:
+        headers.update(map_page_headers(settings))
     return templates.TemplateResponse(
         request,
         "admin/municipality_form.html",
@@ -297,9 +351,13 @@ def _page(
             "region_max": REGION_MAX_LENGTH,
             "subdomain_max": SUBDOMAIN_MAX_LENGTH,
             "description_max": DESCRIPTION_MAX_LENGTH,
+            "outline": outline,
+            "outline_problem": outline_problem,
+            "buffer_metres": settings.outline_buffer_metres,
+            "new_path": NEW_PATH,
         },
         status_code=status_code,
-        headers={"Cache-Control": "no-store"},
+        headers=headers,
     )
 
 
@@ -349,18 +407,209 @@ async def municipality_list(
 # Creating
 
 
-@router.get(NEW_PATH, response_class=HTMLResponse)
-async def new_municipality(
-    request: Request,
-    settings: Annotated[Settings, Depends(get_settings)],
-    user: Annotated[User, Depends(require_admin)],
-) -> HTMLResponse:
+async def lookup_client() -> AsyncIterator[httpx.AsyncClient]:
+    """FastAPI dependency: the HTTP client for outline lookups. Tests override it."""
+    async with outlines.client() as http:
+        yield http
+
+
+LookupClient = Annotated[httpx.AsyncClient, Depends(lookup_client)]
+
+
+def _default_form(request: Request) -> MunicipalityForm:
     default = MunicipalityForm(country="US")
     offered = language_options(request)
     if offered:
         default.languages = [offered[0][0]]
         default.default_language = offered[0][0]
-    return _page(request, settings, user, default, None)
+    return default
+
+
+def suggest_subdomain(name: str) -> str:
+    """A subdomain for a place named `name`: "St. Louis" gives "st-louis". Empty if
+    the name gives none (too short, or no Latin letters or digits)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", fold(name)).strip("-")[:SUBDOMAIN_MAX_LENGTH].strip("-")
+    try:
+        return check_subdomain(slug)
+    except InvalidMunicipalityError:
+        return ""
+
+
+def _area(request: Request, square_metres: float) -> str:
+    _ = gettext(request)
+    locale = _locale(request)
+    return _("%(km2)s km² (%(mi2)s sq mi)") % {
+        "km2": format_decimal(square_metres / 1e6, "#,##0.0", locale=locale),
+        "mi2": format_decimal(square_metres / 2_589_988.110336, "#,##0.0", locale=locale),
+    }
+
+
+async def _outline_view(request: Request, storage: Storage, cleaned: CleanOutline) -> OutlineView:
+    overview = await current_overview(storage)
+    return OutlineView(
+        area=_area(request, cleaned.area_m2),
+        geojson=cleaned.geojson,
+        map_url=overview_url(storage, overview) if overview else None,
+    )
+
+
+def _usable(settings: Settings, cleaned: CleanOutline | None) -> CleanOutline | None:
+    """`cleaned` if it is small enough to be a town (`OUTLINE_MAX_KM2`)."""
+    if cleaned is None or cleaned.area_m2 > settings.outline_max_km2 * 1e6:
+        return None
+    return cleaned
+
+
+def _find_page(
+    request: Request,
+    country: str,
+    query: str,
+    results: list[tuple[str, str]] | None,
+    problem: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    """The search step: a name to type, and the places found for it."""
+    return templates.TemplateResponse(
+        request,
+        "admin/municipality_find.html",
+        {
+            "query": query,
+            "country": country,
+            "results": results,
+            "problem": problem,
+            "country_options": country_options(request),
+            "new_path": NEW_PATH,
+            "search_path": SEARCH_PATH,
+            "query_max": MAX_QUERY_LENGTH,
+        },
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(NEW_PATH, response_class=HTMLResponse)
+async def new_municipality(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    storage: StorageDep,
+    http: LookupClient,
+    user: Annotated[User, Depends(require_admin)],
+    q: Annotated[str, Query(max_length=MAX_QUERY_LENGTH)] = "",
+    country: Annotated[str, Query(max_length=2)] = "US",
+    place: Annotated[str, Query(max_length=40)] = "",
+    manual: str = "",
+) -> HTMLResponse:
+    """The search step; with `place`, the form for the place picked; with `manual`,
+    the form with nothing looked up."""
+    country = country.strip().upper()
+    if country not in COUNTRIES:
+        country = "US"
+    if place:
+        return await _picked_page(request, db, settings, storage, http, user, place)
+    if manual:
+        return _page(request, settings, user, _default_form(request), None)
+    query = q.strip()
+    if not query:
+        return _find_page(request, country, "", None)
+    _ = gettext(request)
+    if country == "US":
+        places = await search_places(db, query, FIND_LIMIT)
+        results = [(f"{NEW_PATH}?place={CENSUS_PREFIX}{p.geoid}", p.label) for p in places]
+        return _find_page(request, country, query, results)
+    try:
+        found = await outlines.nominatim_search(
+            http, settings, query, country, current_language(request)
+        )
+    except outlines.LookupFailed:
+        problem = _("OpenStreetMap's search did not answer. Try again in a minute.")
+        return _find_page(request, country, query, None, problem, status_code=502)
+    results = [
+        (f"{NEW_PATH}?place={OSM_PREFIX}{item.osm_id}", f"{item.label} ({item.kind})")
+        for item in found
+    ]
+    return _find_page(request, country, query, results)
+
+
+async def _picked_page(
+    request: Request,
+    db: AsyncSession,
+    settings: Settings,
+    storage: Storage,
+    http: httpx.AsyncClient,
+    user: User,
+    place: str,
+) -> HTMLResponse:
+    """The form for the place picked, prefilled, with its outline if one is found."""
+    _ = gettext(request)
+    language = current_language(request)
+    form = _default_form(request)
+    outline: outlines.Outline | None = None
+    failed = False
+    if place.startswith(CENSUS_PREFIX) and outlines.is_geoid(geoid := place[len(CENSUS_PREFIX) :]):
+        found_place = await db.get(Place, geoid)
+        if found_place is None:
+            problem = _("That place is not in the list. Search for it again.")
+            return _find_page(request, "US", "", None, problem, status_code=404)
+        form.name = found_place.name[:NAME_MAX_LENGTH]
+        form.state_or_region = found_place.state_name
+        form.place_label = found_place.label
+        try:
+            outline = await outlines.place_outline(http, settings, found_place, language)
+        except outlines.LookupFailed:
+            failed = True
+    elif place.startswith(OSM_PREFIX) and outlines.is_osm_id(osm_id := place[len(OSM_PREFIX) :]):
+        try:
+            result = await outlines.nominatim_lookup(http, settings, osm_id, language)
+        except outlines.LookupFailed:
+            problem = _("OpenStreetMap did not answer. Try again in a minute.")
+            return _find_page(request, "US", "", None, problem, status_code=502)
+        if result is None:
+            problem = _("OpenStreetMap no longer knows that place. Search for it again.")
+            return _find_page(request, "US", "", None, problem, status_code=404)
+        found, outline = result
+        form.name = found.name[:NAME_MAX_LENGTH]
+        form.state_or_region = found.state_or_region[:REGION_MAX_LENGTH]
+        form.country = found.country if found.country in COUNTRIES else ""
+        form.place_label = f"{found.label} ({found.kind})" if found.kind else found.label
+    else:
+        problem = _("Pick the place from the search results.")
+        return _find_page(request, "US", "", None, problem, status_code=404)
+
+    form.place = place
+    form.subdomain = suggest_subdomain(form.name)
+    cleaned: CleanOutline | None = None
+    outline_problem: str | None = None
+    if outline is not None:
+        cleaned = await clean_outline(db, outline.geometry, settings.outline_buffer_metres)
+        if cleaned is not None and _usable(settings, cleaned) is None:
+            outline_problem = _(
+                "The outline found for %(place)s is larger than %(max)s km², so it is "
+                "probably not the municipality's. Create it anyway, then draw its tile "
+                "area by hand on its map settings page."
+            ) % {
+                "place": form.place_label,
+                "max": format_decimal(settings.outline_max_km2, locale=_locale(request)),
+            }
+            cleaned = None
+    if cleaned is not None and outline is not None:
+        form.outline = cleaned.geojson
+        form.outline_source = outline.source.value
+        view = await _outline_view(request, storage, cleaned)
+        return _page(request, settings, user, form, None, outline=view)
+    if outline_problem is None:
+        if failed:
+            outline_problem = _(
+                "The outline could not be fetched: the lookup service did not answer. "
+                "Pick the place again in a minute, or create the municipality now and "
+                "draw its tile area by hand on its map settings page."
+            )
+        else:
+            outline_problem = _(
+                "No official outline was found for %(place)s. Create the municipality "
+                "anyway, then draw its tile area by hand on its map settings page."
+            ) % {"place": form.place_label}
+    return _page(request, settings, user, form, None, outline_problem=outline_problem)
 
 
 @router.post(NEW_PATH, response_class=HTMLResponse)
@@ -379,6 +628,10 @@ async def create_municipality(
     default_language: Annotated[str, Form()] = "",
     plan: Annotated[str, Form()] = MunicipalityPlan.FREE.value,
     plan_override: Annotated[str, Form()] = "",
+    place: Annotated[str, Form()] = "",
+    place_label: Annotated[str, Form()] = "",
+    outline: Annotated[str, Form()] = "",
+    outline_source: Annotated[str, Form()] = "",
 ) -> Response:
     form = MunicipalityForm(
         name=name,
@@ -390,12 +643,41 @@ async def create_municipality(
         default_language=default_language,
         plan=plan,
         plan_override=bool(plan_override),
+        place=place.strip(),
+        place_label=place_label.strip(),
+        outline=outline,
+        outline_source=outline_source,
     )
     await check_form(request, db, settings, form, None, admin=True)
+    _ = gettext(request)
+    cleaned: CleanOutline | None = None
+    source: BoundarySource | None = None
+    if form.outline:
+        cleaned = _usable(
+            settings, await clean_outline(db, form.outline, settings.outline_buffer_metres)
+        )
+        if form.outline_source in {member.value for member in BoundarySource}:
+            source = BoundarySource(form.outline_source)
+        if cleaned is None or source is None:
+            form.outline = ""
+            form.add("place", _("The outline could not be used. Search for the place again."))
     if form.errors:
-        return _page(request, settings, user, form, None, status_code=400)
+        view = await _outline_view(request, storage, cleaned) if cleaned else None
+        return _page(request, settings, user, form, None, status_code=400, outline=view)
 
     await release_subdomain(db, form.subdomain)
+    geoid = form.place.removeprefix(CENSUS_PREFIX)
+    map_fields: dict[str, Any] = {}
+    if cleaned is not None and source is not None:
+        center, zoom = fit_view(cleaned.bounds)
+        map_fields = {
+            "boundary": cleaned.outline,
+            "boundary_source": source,
+            "tile_areas": cleaned.tile_areas,
+            "default_center": center,
+            "default_zoom": zoom,
+            "tiles_status": TilesStatus.PENDING,
+        }
     municipality = Municipality(
         name=form.name,
         state_or_region=form.state_or_region,
@@ -407,13 +689,25 @@ async def create_municipality(
         plan=MunicipalityPlan(form.plan),
         plan_override=form.plan_override,
         storage_key=await free_storage_key(db, form.subdomain),
+        census_geoid=(
+            geoid if form.place.startswith(CENSUS_PREFIX) and outlines.is_geoid(geoid) else None
+        ),
+        **map_fields,
     )
     db.add(municipality)
     await db.flush()
     await storage.namespace(municipality.storage_key).ensure()
     await record_activity(db, ActivityAction.CREATED, municipality, actor=user)
-    _ = gettext(request)
-    flash(request, _("%(name)s is created, as a draft.") % {"name": municipality.name})
+    if municipality.tile_areas is not None:
+        key = str(municipality.id)
+        enqueue(generate_municipality_tiles, key, dedupe_key=key, session=db)
+        flash(
+            request,
+            _("%(name)s is created, as a draft. Its map tiles are made from its outline.")
+            % {"name": municipality.name},
+        )
+    else:
+        flash(request, _("%(name)s is created, as a draft.") % {"name": municipality.name})
     await db.commit()
     forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)

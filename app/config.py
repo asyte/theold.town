@@ -74,6 +74,17 @@ class Settings(BaseSettings):
     # After a published municipality's subdomain is renamed, the old one redirects
     # (301) to the new one for this many days (app/admin/municipalities.py).
     subdomain_redirect_days: int = Field(default=365, gt=0)
+    # A new municipality's official outline (app/places/): where it is looked up,
+    # the margin around it that its first tile area adds, in metres, so streets on
+    # the edge are not cut off, and the largest outline used (in km²; a bigger one
+    # is more likely a wrong match than a town, and its area is drawn by hand).
+    tigerweb_url: str = (
+        "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/"
+        "Places_CouSub_ConCity_SubMCD/MapServer"
+    )
+    nominatim_url: str = "https://nominatim.openstreetmap.org"
+    outline_buffer_metres: int = Field(default=200, ge=0, le=5000)
+    outline_max_km2: int = Field(default=10_000, gt=0)
 
     # --- Storage -------------------------------------------------------------
     storage_backend: Literal["local", "s3"] = "local"
@@ -127,7 +138,7 @@ class Settings(BaseSettings):
             ) from None
         return value
 
-    @field_validator("cdn_base_url", "basemap_builds_url")
+    @field_validator("cdn_base_url", "basemap_builds_url", "tigerweb_url", "nominatim_url")
     @classmethod
     def _strip_trailing_slash(cls, value: str | None) -> str | None:
         return value.rstrip("/") if value else value
