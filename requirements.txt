@@ -45,9 +45,9 @@ babel==2.19.0
     # via theold-town (pyproject.toml)
 billiard==4.3.2
     # via celery
-boto3==1.40.61
+boto3==1.44.23
     # via aiobotocore
-botocore==1.40.61
+botocore==1.44.23
     # via
     #   aiobotocore
     #   boto3
@@ -117,7 +117,7 @@ multidict==6.9.1
     #   yarl
 opentelemetry-api==1.46.1
     # via fastapi
-packaging==26.3
+packaging==26.4
     # via
     #   geoalchemy2
     #   kombu
@@ -157,7 +157,7 @@ redis==8.2.0
     # via kombu
 rich==15.0.0
     # via typer
-s3transfer==0.14.0
+s3transfer==0.19.3
     # via boto3
 shellingham==1.5.4
     # via typer
