@@ -82,7 +82,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.017](M1/closed/M1.017-authorization-layer.md) | Authorization layer *(groundwork)* | M1.014 |
 | [M1.018](M1/closed/M1.018-account-settings.md) | Account settings page | M1.015 M1.016 |
 | [M1.019](M1/closed/M1.019-recovery-cli.md) | Admin setup and recovery command-line tools | M1.015 M1.016 |
-| [M1.020](M1/M1.020-activity-log.md) | Activity log foundation | M1.013 M1.017 |
+| [M1.020](M1/closed/M1.020-activity-log.md) | Activity log foundation | M1.013 M1.017 |
 
 **Municipalities and map tiles**
 

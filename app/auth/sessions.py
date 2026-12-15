@@ -115,8 +115,7 @@ async def start_session(db: AsyncSession, request: Request, user: User) -> UserS
     db.add(session)
     # The anonymous CSRF cookie is no longer needed: tokens now follow the session.
     cookies.queue_cookie(request.scope, cookies.cookie_name(cookies.CSRF, settings), None)
-    request.state.user_session = session
-    request.state.user = user
+    _remember(request, session, user)
     return session
 
 
@@ -132,8 +131,7 @@ async def end_session(db: AsyncSession, request: Request) -> None:
     _require_admin_host(request)
     await _delete_requested(db, request)
     cookies.queue_cookie(request.scope, _session_cookie(request), None)
-    request.state.user_session = None
-    request.state.user = None
+    _remember(request, None, None)
 
 
 async def active_sessions(db: AsyncSession, user: User, settings: Settings) -> list[UserSession]:
@@ -195,6 +193,15 @@ async def _load(
     return session, user
 
 
+def _remember(request: Request, session: UserSession | None, user: User | None) -> None:
+    """Keep the request's session and user on `request.state`, for the dependencies
+    and the templates. `user_role` is a plain copy of the role, which templates can
+    read even after a rollback has expired the user (an error page, for example)."""
+    request.state.user_session = session
+    request.state.user = user
+    request.state.user_role = user.role if user is not None else None
+
+
 async def current_session(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],
@@ -207,9 +214,9 @@ async def current_session(
     if hasattr(request.state, "user_session"):
         found: UserSession | None = request.state.user_session
         return found
-    loaded = await _load(db, request, settings)
-    request.state.user_session, request.state.user = loaded or (None, None)
-    return request.state.user_session  # type: ignore[no-any-return]
+    session, user = await _load(db, request, settings) or (None, None)
+    _remember(request, session, user)
+    return session
 
 
 async def optional_user(

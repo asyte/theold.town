@@ -1,0 +1,110 @@
+{#- The activity log (app/admin/activity.py): filters in a GET form, then the
+entries, newest first, PAGE_SIZE a page. A filter that cannot be read comes back
+with its message under the field (`errors`, by field name) and is not applied. -#}
+{% extends "admin/base.html" %}
+{% macro field_error(name) %}
+{% if errors.get(name) %}<p class="field-error" id="filter-{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{% endmacro %}
+{% macro invalid(name) %}
+{% if errors.get(name) %} aria-invalid="true" aria-describedby="filter-{{ name }}-error"{% endif %}
+{% endmacro %}
+{% macro option(value, label, current) %}
+<option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ label }}</option>
+{% endmacro %}
+{% block title %}{{ _("Activity log") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Activity log") }}</h1>
+<p>{{ _("Every upload, edit, publication and flag decision, with who made it and when. Times are in UTC.") }}</p>
+
+{% if errors %}
+<div class="form-error" role="alert">
+  <p>{{ _("Some filters were not applied. Check the messages below.") }}</p>
+</div>
+{% endif %}
+
+<form class="filter-form" method="get" action="/activity" aria-label="{{ _('Filter the activity log') }}">
+  <div class="form__field">
+    <label for="filter-municipality">{{ _("Municipality") }}</label>
+    {{ field_error("municipality") }}
+    <select id="filter-municipality" name="municipality"{{ invalid("municipality") }}>
+      {{ option("", _("All"), values.municipality) }}
+      {% for found in municipalities %}{{ option(found|string, found, values.municipality) }}{% endfor %}
+    </select>
+  </div>
+  <div class="form__field">
+    <label for="filter-actor">{{ _("Who") }}</label>
+    {{ field_error("actor") }}
+    <select id="filter-actor" name="actor"{{ invalid("actor") }}>
+      {{ option("", _("Anyone"), values.actor) }}
+      {% for actor_id, name in actors %}{{ option(actor_id|string, name, values.actor) }}{% endfor %}
+      {{ option(system_actor, _("System or command line"), values.actor) }}
+    </select>
+  </div>
+  <div class="form__field">
+    <label for="filter-entity">{{ _("Kind of item") }}</label>
+    <select id="filter-entity" name="entity">
+      {{ option("", _("All"), values.entity) }}
+      {% for found in entity_types %}{{ option(found, found, values.entity) }}{% endfor %}
+    </select>
+  </div>
+  <div class="form__field">
+    <label for="filter-action">{{ _("Action") }}</label>
+    {{ field_error("action") }}
+    <select id="filter-action" name="action"{{ invalid("action") }}>
+      {{ option("", _("All"), values.action) }}
+      {% for value, label in actions %}{{ option(value, label, values.action) }}{% endfor %}
+    </select>
+  </div>
+  <div class="form__field">
+    <label for="filter-from">{{ _("From") }}</label>
+    {{ field_error("from") }}
+    <input id="filter-from" name="from" type="date" value="{{ values.get('from', '') }}"{{ invalid("from") }}>
+  </div>
+  <div class="form__field">
+    <label for="filter-to">{{ _("To") }}</label>
+    {{ field_error("to") }}
+    <input id="filter-to" name="to" type="date" value="{{ values.get('to', '') }}"{{ invalid("to") }}>
+  </div>
+  <div class="filter-form__actions">
+    <button class="button" type="submit">{{ _("Filter") }}</button>
+    <a href="/activity">{{ _("Clear filters") }}</a>
+  </div>
+</form>
+
+<p role="status">{{ ngettext("%(num)d entry", "%(num)d entries", total) }}</p>
+
+{% if entries %}
+<table class="activity-table">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("When") }}</th>
+      <th scope="col">{{ _("Who") }}</th>
+      <th scope="col">{{ _("Action") }}</th>
+      <th scope="col">{{ _("Item") }}</th>
+      <th scope="col">{{ _("Fields") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in entries %}
+    <tr>
+      <th scope="row"><a href="/activity/{{ row.id }}"><time datetime="{{ row.when_iso }}">{{ row.when }}</time></a></th>
+      <td>{{ row.actor }}</td>
+      <td>{{ row.action }}</td>
+      <td>{{ row.entity_type }} <code>{{ row.entity_id }}</code></td>
+      <td>{{ row.fields|join(", ") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>{{ _("No entries match these filters.") }}</p>
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="pagination" aria-label="{{ _('Pages') }}">
+  {% if previous_url %}<a href="{{ previous_url }}" rel="prev">{{ _("Newer") }}</a>{% endif %}
+  <span>{{ _("Page %(page)d of %(pages)d", page=page, pages=pages) }}</span>
+  {% if next_url %}<a href="{{ next_url }}" rel="next">{{ _("Older") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

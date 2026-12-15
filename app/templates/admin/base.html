@@ -1,6 +1,7 @@
 {#- Layout for the admin panel (admin.BASE_DOMAIN). M1.021 adds the navigation.
 The navigation shows only to a signed-in user (`request.state.user`, set by the
-`current_user` and `optional_user` dependencies). -#}
+`current_user` and `optional_user` dependencies); admin-only links check
+`request.state.user_role`, which stays readable after a rollback. -#}
 {% extends "base.html" %}
 {% block head %}
 <meta name="robots" content="noindex, nofollow">
@@ -14,6 +15,9 @@ The navigation shows only to a signed-in user (`request.state.user`, set by the
 {% if request.state.user %}
 <ul class="site-nav__list">
   <li><a href="/">{{ _("Dashboard") }}</a></li>
+  {% if request.state.user_role == "admin" %}
+  <li><a href="/activity">{{ _("Activity log") }}</a></li>
+  {% endif %}
   <li><a href="/account">{{ _("Account") }}</a></li>
   <li>
     <form class="sign-out-form" method="post" action="/sign-out">

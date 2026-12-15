@@ -101,7 +101,7 @@ def municipality_filter(user: User, column: Any) -> ColumnElement[bool]:
     return false()
 
 
-def scope_to_user[T: tuple[Any, ...]](statement: Select[T], user: User, column: Any) -> Select[T]:
+def scope_to_user[*Ts](statement: Select[*Ts], user: User, column: Any) -> Select[*Ts]:
     """`statement` limited to the municipalities `user` can see, by `column`:
 
     scope_to_user(select(Photo), user, Photo.municipality_id)

@@ -65,6 +65,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("length(email) > 0", name="email_not_empty"),
     )
 
+    # Never copied into the activity log (app/activity.py).
+    __activity_exclude__ = frozenset({"password_hash"})
+
     email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
     display_name: Mapped[str] = mapped_column(String(DISPLAY_NAME_MAX_LENGTH))
     role: Mapped[UserRole] = mapped_column(

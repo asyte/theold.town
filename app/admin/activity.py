@@ -1,0 +1,319 @@
+"""The activity log pages: a filterable list (`GET /activity`) and one entry with its
+changes (`GET /activity/{entry_id}`). Entries are written by `app/activity.py`.
+
+The admin's alone for now (`require_admin`: 404 for anyone else). Both queries go
+through `scope_to_user`, so opening the pages to representatives (M5.002) shows
+them only their municipality's entries.
+
+Filters are plain query parameters, so a filtered page can be bookmarked or shared:
+`municipality`, `actor` (a user ID, or `system` for entries with no user), `entity`
+(an entity type such as `photo`), `action`, `from` and `to` (dates, `YYYY-MM-DD`,
+both included, in UTC) and `page`. A value that cannot be read is reported next to
+its field and not applied; the rest still are.
+"""
+
+import json
+import math
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated, Any
+from urllib.parse import urlencode
+
+from babel import Locale, UnknownLocaleError
+from babel.dates import format_datetime
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException
+
+from app.auth.authorization import require_admin, scope_to_user
+from app.db import get_session
+from app.hosts import SiteKind, site_route
+from app.i18n import N_, current_language, gettext
+from app.models.activity import ActivityAction, ActivityEntry
+from app.models.user import User
+from app.templating import templates
+
+router = APIRouter(route_class=site_route(SiteKind.ADMIN))
+
+ACTIVITY_PATH = "/activity"
+PAGE_SIZE = 50
+SYSTEM_ACTOR = "system"
+"""The `actor` filter value for entries made by the system or the command line."""
+
+ACTION_LABELS = {
+    ActivityAction.CREATED: N_("Created"),
+    ActivityAction.UPDATED: N_("Edited"),
+    ActivityAction.UPLOADED: N_("Uploaded"),
+    ActivityAction.PUBLISHED: N_("Published"),
+    ActivityAction.UNPUBLISHED: N_("Unpublished"),
+    ActivityAction.ARCHIVED: N_("Archived"),
+    ActivityAction.DELETED: N_("Deleted"),
+    ActivityAction.FLAG_DECIDED: N_("Flag decided"),
+}
+
+
+@dataclass
+class Filters:
+    """The filters read from the query string. `values` holds what was typed, to
+    show in the form again; `errors` the fields that could not be read."""
+
+    municipality_id: uuid.UUID | None = None
+    actor_id: uuid.UUID | None = None
+    system_actor: bool = False
+    entity_type: str | None = None
+    action: ActivityAction | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    values: dict[str, str] = field(default_factory=dict)
+    errors: dict[str, str] = field(default_factory=dict)
+
+    def apply[*Ts](self, statement: Select[*Ts]) -> Select[*Ts]:
+        if self.municipality_id is not None:
+            statement = statement.where(ActivityEntry.municipality_id == self.municipality_id)
+        if self.system_actor:
+            statement = statement.where(ActivityEntry.actor_id.is_(None))
+        elif self.actor_id is not None:
+            statement = statement.where(ActivityEntry.actor_id == self.actor_id)
+        if self.entity_type is not None:
+            statement = statement.where(ActivityEntry.entity_type == self.entity_type)
+        if self.action is not None:
+            statement = statement.where(ActivityEntry.action == self.action)
+        if self.date_from is not None:
+            start = datetime.combine(self.date_from, time.min, UTC)
+            statement = statement.where(ActivityEntry.created_at >= start)
+        if self.date_to is not None:
+            end = datetime.combine(self.date_to + timedelta(days=1), time.min, UTC)
+            statement = statement.where(ActivityEntry.created_at < end)
+        return statement
+
+    def query(self, **extra: str | int) -> str:
+        """The query string of these filters (as typed, errors left out), plus `extra`."""
+        params: dict[str, str | int] = {
+            key: value for key, value in self.values.items() if value and key not in self.errors
+        }
+        params.update(extra)
+        return urlencode(params)
+
+
+def read_filters(request: Request, **raw: str) -> Filters:
+    """Filters from the query parameters in `raw`; values that cannot be read become
+    errors (in the page's language) and are not applied."""
+    _ = gettext(request)
+    filters = Filters(values={key: value.strip() for key, value in raw.items()})
+    values = filters.values
+
+    def as_uuid(key: str) -> uuid.UUID | None:
+        try:
+            return uuid.UUID(values[key]) if values[key] else None
+        except ValueError:
+            filters.errors[key] = _("Choose a value from the list.")
+            return None
+
+    def as_date(key: str) -> date | None:
+        try:
+            return date.fromisoformat(values[key]) if values[key] else None
+        except ValueError:
+            filters.errors[key] = _("Enter a date such as 2026-12-31.")
+            return None
+
+    filters.municipality_id = as_uuid("municipality")
+    if values["actor"] == SYSTEM_ACTOR:
+        filters.system_actor = True
+    else:
+        filters.actor_id = as_uuid("actor")
+    filters.entity_type = values["entity"] or None
+    if values["action"]:
+        try:
+            filters.action = ActivityAction(values["action"])
+        except ValueError:
+            filters.errors["action"] = _("Choose a value from the list.")
+    filters.date_from = as_date("from")
+    filters.date_to = as_date("to")
+    if filters.date_from and filters.date_to and filters.date_from > filters.date_to:
+        filters.errors["to"] = _("The end date is before the start date.")
+        filters.date_to = None
+    return filters
+
+
+def _locale(request: Request) -> Locale:
+    try:
+        return Locale.parse(current_language(request), sep="-")
+    except (ValueError, UnknownLocaleError):
+        return Locale("en")
+
+
+def _when(request: Request, moment: datetime) -> str:
+    """The time of an entry, in UTC, in the page's language."""
+    return format_datetime(moment, "medium", tzinfo=UTC, locale=_locale(request)) + " UTC"
+
+
+def _action_label(request: Request, action: ActivityAction) -> str:
+    return gettext(request)(ACTION_LABELS.get(action, action.value))
+
+
+def _actor_label(request: Request, name: str | None) -> str:
+    """The user's name; entries with no user (or whose account was deleted) were
+    made by the system or the command line."""
+    return name or gettext(request)("System or command line")
+
+
+def show_value(value: Any) -> str | None:
+    """A snapshot value as text: strings as they are, None as None (shown as empty),
+    anything else as JSON."""
+    if value is None or isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+async def _options(
+    db: AsyncSession, user: User
+) -> tuple[list[uuid.UUID], list[tuple[uuid.UUID, str]], list[str]]:
+    """What the filters can choose from: the municipalities, users and entity types
+    found in the entries `user` can see."""
+    visible = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id).subquery()
+    municipalities = await db.scalars(
+        select(visible.c.municipality_id)
+        .where(visible.c.municipality_id.is_not(None))
+        .distinct()
+        .order_by(visible.c.municipality_id)
+    )
+    actors = await db.execute(
+        select(User.id, User.display_name)
+        .where(User.id.in_(select(visible.c.actor_id).where(visible.c.actor_id.is_not(None))))
+        .order_by(User.display_name, User.id)
+    )
+    entity_types = await db.scalars(
+        select(visible.c.entity_type).distinct().order_by(visible.c.entity_type)
+    )
+    return (
+        [found for found in municipalities if found is not None],
+        [(row.id, row.display_name) for row in actors],
+        list(entity_types),
+    )
+
+
+@router.get(ACTIVITY_PATH, response_class=HTMLResponse)
+async def activity_list(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(require_admin)],
+    municipality: str = "",
+    actor: str = "",
+    entity: str = "",
+    action: str = "",
+    date_from: Annotated[str, Query(alias="from")] = "",
+    date_to: Annotated[str, Query(alias="to")] = "",
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> HTMLResponse:
+    filters = read_filters(
+        request,
+        municipality=municipality,
+        actor=actor,
+        entity=entity,
+        action=action,
+        **{"from": date_from, "to": date_to},
+    )
+    scoped = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id)
+    scoped = filters.apply(scoped)
+    total = await db.scalar(select(func.count()).select_from(scoped.subquery())) or 0
+    pages = max(1, math.ceil(total / PAGE_SIZE))
+    page = min(page, pages)
+
+    rows = await db.execute(
+        filters.apply(
+            scope_to_user(
+                select(ActivityEntry, User.display_name).outerjoin(
+                    User, User.id == ActivityEntry.actor_id
+                ),
+                user,
+                ActivityEntry.municipality_id,
+            )
+        )
+        .order_by(ActivityEntry.created_at.desc(), ActivityEntry.id.desc())
+        .limit(PAGE_SIZE)
+        .offset((page - 1) * PAGE_SIZE)
+    )
+    entries = [
+        {
+            "id": entry.id,
+            "when": _when(request, entry.created_at),
+            "when_iso": entry.created_at.isoformat(),
+            "actor": _actor_label(request, name),
+            "action": _action_label(request, entry.action),
+            "entity_type": entry.entity_type,
+            "entity_id": entry.entity_id,
+            "municipality_id": entry.municipality_id,
+            "fields": sorted((entry.before or {}).keys() | (entry.after or {}).keys()),
+        }
+        for entry, name in rows
+    ]
+    municipalities, actors, entity_types = await _options(db, user)
+    _ = gettext(request)
+    return templates.TemplateResponse(
+        request,
+        "admin/activity.html",
+        {
+            "entries": entries,
+            "filters": filters,
+            "values": filters.values,
+            "errors": filters.errors,
+            "municipalities": municipalities,
+            "actors": actors,
+            "entity_types": entity_types,
+            "actions": [(found.value, _action_label(request, found)) for found in ActivityAction],
+            "system_actor": SYSTEM_ACTOR,
+            "total": total,
+            "page": page,
+            "pages": pages,
+            "previous_url": f"?{filters.query(page=page - 1)}" if page > 1 else None,
+            "next_url": f"?{filters.query(page=page + 1)}" if page < pages else None,
+        },
+        status_code=400 if filters.errors else 200,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(ACTIVITY_PATH + "/{entry_id}", response_class=HTMLResponse)
+async def activity_detail(
+    request: Request,
+    entry_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(require_admin)],
+) -> HTMLResponse:
+    statement = scope_to_user(
+        select(ActivityEntry, User.display_name)
+        .outerjoin(User, User.id == ActivityEntry.actor_id)
+        .where(ActivityEntry.id == entry_id),
+        user,
+        ActivityEntry.municipality_id,
+    )
+    found = (await db.execute(statement)).first()
+    if found is None:
+        raise HTTPException(status_code=404)
+    entry, name = found
+    before, after = entry.before, entry.after
+    changes = [
+        {
+            "field": key,
+            "before": show_value((before or {}).get(key)),
+            "after": show_value((after or {}).get(key)),
+        }
+        for key in sorted((before or {}).keys() | (after or {}).keys())
+    ]
+    return templates.TemplateResponse(
+        request,
+        "admin/activity_entry.html",
+        {
+            "entry": entry,
+            "when": _when(request, entry.created_at),
+            "actor": _actor_label(request, name),
+            "action": _action_label(request, entry.action),
+            "changes": changes,
+            "has_before": before is not None,
+            "has_after": after is not None,
+        },
+        headers={"Cache-Control": "no-store"},
+    )

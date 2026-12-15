@@ -1,0 +1,44 @@
+{#- One activity log entry (app/admin/activity.py): who, when, what, and each
+changed field before and after. A new item has no "before", a deleted one no
+"after". -#}
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Activity log entry") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="/activity">{{ _("Back to the activity log") }}</a></p>
+<h1>{{ action }}: {{ entry.entity_type }}</h1>
+
+<dl class="activity-facts">
+  <dt>{{ _("When") }}</dt>
+  <dd><time datetime="{{ entry.created_at.isoformat() }}">{{ when }}</time></dd>
+  <dt>{{ _("Who") }}</dt>
+  <dd>{{ actor }}</dd>
+  <dt>{{ _("Item") }}</dt>
+  <dd>{{ entry.entity_type }} <code>{{ entry.entity_id }}</code></dd>
+  <dt>{{ _("Municipality") }}</dt>
+  <dd>{% if entry.municipality_id %}<code>{{ entry.municipality_id }}</code>{% else %}{{ _("None") }}{% endif %}</dd>
+</dl>
+
+<h2>{{ _("Changes") }}</h2>
+{% if changes %}
+<table class="activity-table activity-table--diff">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Field") }}</th>
+      {% if has_before %}<th scope="col">{{ _("Before") }}</th>{% endif %}
+      {% if has_after %}<th scope="col">{{ _("After") }}</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for change in changes %}
+    <tr>
+      <th scope="row"><code>{{ change.field }}</code></th>
+      {% if has_before %}<td>{% if change.before is none %}<span class="activity-empty">{{ _("(empty)") }}</span>{% else %}<del>{{ change.before }}</del>{% endif %}</td>{% endif %}
+      {% if has_after %}<td>{% if change.after is none %}<span class="activity-empty">{{ _("(empty)") }}</span>{% else %}<ins>{{ change.after }}</ins>{% endif %}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>{{ _("This entry records no field values.") }}</p>
+{% endif %}
+{% endblock %}

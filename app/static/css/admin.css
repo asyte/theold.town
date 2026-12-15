@@ -178,3 +178,109 @@
     border-block-end: 1px solid var(--color-border);
   }
 }
+
+/* Activity log (app/templates/admin/activity.html, activity_entry.html). */
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: flex-end;
+  margin-block-end: var(--space-3);
+}
+
+.filter-form select,
+.filter-form input[type="date"] {
+  min-height: 44px;
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+.filter-form [aria-invalid="true"] {
+  border-color: var(--color-error);
+  border-width: 2px;
+}
+
+.filter-form__actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-block-end: var(--space-3);
+}
+
+.activity-table {
+  width: 100%;
+  margin-block-end: var(--space-3);
+  border-collapse: collapse;
+}
+
+.activity-table th,
+.activity-table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.activity-table tbody th {
+  font-weight: inherit;
+}
+
+.activity-table--diff del,
+.activity-table--diff ins {
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+
+.activity-empty {
+  color: var(--color-text-muted);
+}
+
+.activity-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+
+.activity-facts dt {
+  font-weight: 600;
+}
+
+.activity-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.pagination a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 40rem) {
+  .activity-table thead {
+    display: none;
+  }
+
+  .activity-table tr,
+  .activity-table th,
+  .activity-table td {
+    display: block;
+    border: 0;
+  }
+
+  .activity-table tr {
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--color-border);
+  }
+}
