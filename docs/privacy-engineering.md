@@ -76,6 +76,10 @@ Logs are not sent to any outside service: no error tracking service, no log host
 - **Place names typed into the homepage search (M5.013) and the map search (M2.006).** They travel in query strings, which are not logged, and are not stored.
 - **IP addresses of public visitors** in full, in logs or in the database. Rate limits for public forms (search M2.006, flags M3.006, the contact form M5.022) count requests in memory only.
 
+## Requests to other services
+
+Apart from the server reading basemap builds ([ops/basemap.md](ops/basemap.md)), only one feature asks another service anything, and only for the admin: creating a municipality fetches its outline from the US Census (TIGERweb) or OpenStreetMap (Nominatim). The request carries the place's Census ID or the name the admin typed, and identifies the software (`TheOldTown (+https://theold.town)`), with no cookie or account. The suggestions shown while the admin types come from the site's own database. Details: [ops/places.md](ops/places.md).
+
 ## Other places that hold personal data
 
 These belong to later tasks, which must follow this page and update it.

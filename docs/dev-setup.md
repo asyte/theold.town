@@ -122,6 +122,8 @@ This starts the processes listed in `Procfile.dev`. First it runs the database m
 
 The dashboard shows a world map once one has been made: run `theoldtown basemap overview` once (about a minute; see [ops/basemap.md](ops/basemap.md)).
 
+A new municipality is found by name from the US Census list of places: run `theoldtown places import` once to load it (about 10 seconds; see [ops/places.md](ops/places.md)).
+
 The `Host` header picks the site (`app/hosts.py`): anything that is not `localhost` or a single name in front of it, such as `127.0.0.1` or `a.b.localhost`, gets 404 for every page except `/healthz`.
 
 Windows lets any program use port 80 without administrator rights. If another program already uses it (`Get-NetTCPConnection -LocalPort 80 -State Listen` shows it; IIS and some other Windows services take it), add `DEV_PORT=8000` to `.env`, and every URL then carries the port: `http://admin.localhost:8000`. Only the runner reads `DEV_PORT`, so `.env.example` (which lists the app's settings) does not include it.

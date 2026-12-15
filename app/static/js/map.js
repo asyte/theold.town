@@ -9,8 +9,12 @@
 //   data-style     the style (app/static/map/style.json)
 //   data-tiles     the PMTiles file
 //   data-locale    MapLibre's interface strings, translated (JSON)
-// When the map has loaded, the element gets data-map-ready="true"; if it fails,
-// data-map-error holds the reason (and the page's text explains the map).
+//   data-outline   optional: a GeoJSON Polygon or MultiPolygon to draw; the map
+//                  opens fitted to it
+// When the map has loaded, the element gets data-map-ready="true" and a "map:ready"
+// event whose detail holds the map and the MapLibre module, for the page's own
+// script (drawing tools). If it fails, data-map-error holds the reason (and the
+// page's text explains the map).
 
 // The style's source URL until the page sets it (scripts/mapvendor.py).
 const SOURCE_PLACEHOLDER = "pmtiles://set-by-the-page";
@@ -34,6 +38,38 @@ async function loadStyle(url, tilesUrl) {
   return style;
 }
 
+const OUTLINE_COLOUR = "#7a3a12"; // --color-link in base.css
+
+function outlineBounds(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  let west = 180, south = 90, east = -180, north = -90;
+  for (const polygon of polygons) {
+    for (const [lng, lat] of polygon[0]) {
+      west = Math.min(west, lng);
+      east = Math.max(east, lng);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+    }
+  }
+  return [[west, south], [east, north]];
+}
+
+function drawOutline(map, geometry) {
+  map.addSource("outline", { type: "geojson", data: geometry });
+  map.addLayer({
+    id: "outline-fill",
+    type: "fill",
+    source: "outline",
+    paint: { "fill-color": OUTLINE_COLOUR, "fill-opacity": 0.12 },
+  });
+  map.addLayer({
+    id: "outline-line",
+    type: "line",
+    source: "outline",
+    paint: { "line-color": OUTLINE_COLOUR, "line-width": 2.5 },
+  });
+}
+
 async function showMap(element) {
   const data = element.dataset;
   const module = await import(data.maplibre);
@@ -53,8 +89,12 @@ async function showMap(element) {
     locale: data.locale ? JSON.parse(data.locale) : {},
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  const outline = data.outline ? JSON.parse(data.outline) : null;
+  if (outline) map.fitBounds(outlineBounds(outline), { padding: 32, animate: false });
   map.on("load", () => {
+    if (outline) drawOutline(map, outline);
     element.dataset.mapReady = "true";
+    element.dispatchEvent(new CustomEvent("map:ready", { detail: { map, maplibregl } }));
   });
   map.on("error", (event) => {
     element.dataset.mapError = String(event.error?.message ?? event.error ?? "error");

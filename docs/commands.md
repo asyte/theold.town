@@ -49,6 +49,15 @@ The basemap and its tools: [ops/basemap.md](ops/basemap.md).
 | Cut an area from the online basemap into a file, to try it out | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (`--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
 | Move MapLibre, pmtiles.js, the fonts, sprites and style to new versions (needs Node.js) | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
 
+## Places
+
+The US Census list of places a new municipality is picked from, and where outlines come from: [ops/places.md](ops/places.md).
+
+| To | Run |
+| --- | --- |
+| Load the list of US places, or refresh it with the newest year's (safe to run again) | `theoldtown places import` (`--year 2025` for another year) |
+| Load it from files already downloaded | `theoldtown places import --from FOLDER` (the three `*_Gaz_*_national.zip` or `.txt` files) |
+
 ## Database
 
 First-time database setup, with checks: [setup.md](setup.md).

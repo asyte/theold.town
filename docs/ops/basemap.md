@@ -40,7 +40,7 @@ The overview map is shown on the admin dashboard now, and on the homepage later 
 .venv/bin/theoldtown basemap overview
 ```
 
-**After the first deploy**, run `theoldtown basemap overview` once; until then the dashboard says the world map has not been made yet.
+**After the first deploy**, run `theoldtown basemap overview` once; until then the dashboard says the world map has not been made yet. Run `theoldtown places import` too, for the list new municipalities are found in ([places.md](places.md)).
 
 ## If the builds disappear
 

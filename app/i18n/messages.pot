@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 10:53+0000\n"
+"POT-Creation-Date: 2026-12-15 11:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -252,6 +252,62 @@ msgstr ""
 
 #: app/admin/municipalities.py
 #, python-format
+msgid "%(km2)s km² (%(mi2)s sq mi)"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "OpenStreetMap's search did not answer. Try again in a minute."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "That place is not in the list. Search for it again."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "OpenStreetMap did not answer. Try again in a minute."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "OpenStreetMap no longer knows that place. Search for it again."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Pick the place from the search results."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid ""
+"The outline found for %(place)s is larger than %(max)s km², so it is "
+"probably not the municipality's. Create it anyway, then draw its tile "
+"area by hand on its map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid ""
+"The outline could not be fetched: the lookup service did not answer. Pick"
+" the place again in a minute, or create the municipality now and draw its"
+" tile area by hand on its map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid ""
+"No official outline was found for %(place)s. Create the municipality "
+"anyway, then draw its tile area by hand on its map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "The outline could not be used. Search for the place again."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is created, as a draft. Its map tiles are made from its outline."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
 msgid "%(name)s is created, as a draft."
 msgstr ""
 
@@ -337,6 +393,7 @@ msgstr ""
 #: app/templates/admin/activity_entry.html app/templates/admin/confirm.html
 #: app/templates/admin/error.html app/templates/admin/home.html
 #: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
@@ -346,6 +403,7 @@ msgid "Name and email"
 msgstr ""
 
 #: app/templates/admin/account.html app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html
 msgid "Name"
 msgstr ""
@@ -659,6 +717,7 @@ msgid "Next"
 msgstr ""
 
 #: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html
 msgid "New municipality"
 msgstr ""
@@ -694,13 +753,75 @@ msgstr ""
 msgid "There are no municipalities yet."
 msgstr ""
 
+#: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html
+msgid "All municipalities"
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid ""
+"Find the municipality by its name. Its official outline is fetched and "
+"becomes the first area of its map, so the map is ready without drawing "
+"anything."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+#: app/templates/admin/municipality_form.html
+msgid "Country"
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid ""
+"In the United States, places are suggested as you type. Elsewhere, press "
+"Search: the name is looked up on OpenStreetMap."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "Suggested places"
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid ""
+"Places are suggested below the field. Use the up and down arrow keys to "
+"choose one, and Enter to pick it."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "No place matches."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid ""
+"Such as Pontiac. Add the state after a comma to narrow it down: Pontiac, "
+"Michigan."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "Search"
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "Places found"
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
 #, python-format
-msgid "Edit %(name)s"
+msgid ""
+"No place matches “%(query)s”. Check the spelling, or try the name without"
+" its kind (Pontiac rather than Pontiac city)."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "Not in the list? Enter the details by hand."
+msgstr ""
+
+#: app/templates/admin/municipality_find.html
+msgid "Its map area is then drawn by hand."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
-msgid "All municipalities"
+#, python-format
+msgid "Edit %(name)s"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
@@ -721,15 +842,32 @@ msgid "View the site"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
+#, python-format
+msgid ""
+"Its official outline, %(area)s, becomes its first map area, with a margin"
+" of %(metres)s m so that streets along the edge are kept, and sets the "
+"map's opening view."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#, python-format
+msgid "Map of the outline of %(place)s"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Pick another place"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Find the municipality by name instead, to fetch its outline"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
 msgid "As the municipality writes it, such as Pontiac."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
 msgid "State or region (optional)"
-msgstr ""
-
-#: app/templates/admin/municipality_form.html
-msgid "Country"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html

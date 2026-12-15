@@ -10,6 +10,7 @@ import asyncio
 import secrets
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -28,6 +29,7 @@ from app.auth import passwords, throttle
 from app.auth.security_events import email_key
 from app.config import get_settings
 from app.db import utc_now
+from app.models.place import Place
 from app.models.security_event import SecurityEvent, SecurityEventKind, SecurityEventSource
 from app.models.session import UserSession
 from app.models.user import User, UserRole
@@ -358,3 +360,31 @@ def test_commands_refuse_an_unknown_email(db: Run, command: list[str]) -> None:
     result = invoke(*command, "--email", "nobody@example.org")
     assert result.exit_code == 1
     assert "No account has the email" in result.output
+
+
+# --- places import ------------------------------------------------------------------
+
+GAZETTEER = Path(__file__).resolve().parent.parent / "data" / "gazetteer"
+
+
+def count_places(db: Run) -> int:
+    async def count(session: AsyncSession) -> int:
+        return await session.scalar(select(func.count()).select_from(Place)) or 0
+
+    result: int = db(count)
+    return result
+
+
+def test_places_import_loads_a_folder_and_can_run_again(db: Run) -> None:
+    for _attempt in range(2):
+        result = invoke("places", "import", "--from", str(GAZETTEER))
+        assert result.exit_code == 0, result.output
+        assert "Imported 8 places and 4 townships and towns from 2025_Gaz_place" in result.output
+        assert count_places(db) == 12
+
+
+def test_places_import_reports_missing_files(db: Run, tmp_path: Path) -> None:
+    result = invoke("places", "import", "--from", str(tmp_path))
+    assert result.exit_code == 1
+    assert "Nothing imported: no *_Gaz_place_national.zip or .txt" in result.output
+    assert count_places(db) == 0

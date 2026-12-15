@@ -24,6 +24,10 @@ representatives point at them with foreign keys that refuse a delete.
   (none until the map settings page or the place lookup sets it, M1.026, M1.037).
 - `tile_areas`: where tiles are generated (M1.027); `tiles_status` and
   `tiles_generated_at` follow the generation job. None before the first job.
+- `boundary`: the official outline, when it was found as the municipality was
+  created (M1.037), from `boundary_source`; `census_geoid` is the US Census place it
+  was picked from (`app/models/place.py`). The outline seeds the first tile area and
+  the default view; it is not shown on public maps.
 """
 
 import enum
@@ -207,6 +211,13 @@ class MunicipalityStatus(enum.StrEnum):
     ARCHIVED = "archived"
 
 
+class BoundarySource(enum.StrEnum):
+    """Where a municipality's outline came from (`app/places/outlines.py`)."""
+
+    TIGERWEB = "tigerweb"  # the US Census
+    NOMINATIM = "nominatim"  # OpenStreetMap
+
+
 class TilesStatus(enum.StrEnum):
     """The tile generation job's progress (M1.027)."""
 
@@ -240,6 +251,11 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(_in("plan", MunicipalityPlan), name="plan"),
         CheckConstraint(_in("status", MunicipalityStatus), name="status"),
         CheckConstraint(_in("tiles_status", TilesStatus), name="tiles_status"),
+        CheckConstraint(_in("boundary_source", BoundarySource), name="boundary_source"),
+        CheckConstraint(
+            "(boundary IS NULL) = (boundary_source IS NULL)", name="boundary_source_set"
+        ),
+        CheckConstraint("census_geoid ~ '^[0-9]{7,10}$'", name="census_geoid_format"),
         CheckConstraint("length(name) > 0", name="name_not_empty"),
         CheckConstraint(
             f"subdomain ~ '{_SUBDOMAIN_SQL}' AND length(subdomain) BETWEEN"
@@ -289,6 +305,9 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     tile_areas: Mapped[WKBElement | None] = mapped_column(Geometry("MULTIPOLYGON", srid=SRID))
     tiles_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tiles_status: Mapped[TilesStatus | None] = mapped_column(_enum(TilesStatus))
+    boundary: Mapped[WKBElement | None] = mapped_column(Geometry("MULTIPOLYGON", srid=SRID))
+    boundary_source: Mapped[BoundarySource | None] = mapped_column(_enum(BoundarySource))
+    census_geoid: Mapped[str | None] = mapped_column(String(10))
     storage_key: Mapped[str] = mapped_column(String(SUBDOMAIN_MAX_LENGTH), unique=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
