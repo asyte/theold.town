@@ -1,5 +1,5 @@
 """The municipality pages against PostgreSQL (app/admin/municipalities.py): creating,
-editing, archiving, the storage folders, the activity log, the old subdomain's
+editing, publishing, archiving, the storage folders, the activity log, the old subdomain's
 redirect after a rename, and how the municipality's site answers for each state,
 preview included (app/hosts.py)."""
 
@@ -12,13 +12,14 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from dbsupport import add_municipality
+from geoalchemy2 import WKTElement
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import passwords
 from app.config import Settings, get_settings
-from app.db import get_session, utc_now
+from app.db import SRID, get_session, utc_now
 from app.main import create_app
 from app.models.activity import ActivityAction, ActivityEntry
 from app.models.municipality import (
@@ -26,6 +27,7 @@ from app.models.municipality import (
     MunicipalityPlan,
     MunicipalityStatus,
     SubdomainRedirect,
+    TilesStatus,
 )
 from app.models.user import User, UserRole
 from app.storage import FOLDERS
@@ -146,7 +148,7 @@ def field_errors(html: str, field_id: str) -> list[str]:
 
 
 async def publish(db: AsyncSession, municipality: Municipality) -> None:
-    """Publish directly: the publish action is M1.028."""
+    """Set up a published municipality for preview and rename tests."""
     municipality.status = MunicipalityStatus.PUBLISHED
     municipality.published_at = utc_now()
     await db.commit()
@@ -402,6 +404,7 @@ async def test_a_representative_edits_their_municipality_but_not_its_subdomain_o
     assert 'name="subdomain"' not in edit_page.text
     assert 'name="plan"' not in edit_page.text
     assert "/archive" not in edit_page.text
+    assert "/publish" not in edit_page.text
     form = {**PONTIAC_FORM, "name": "Pontiac, Illinois", "subdomain": "taken-over"}
     form |= {"plan": "paid", "plan_override": "1"}
     response = await post_form(client, page, page, form)
@@ -414,11 +417,146 @@ async def test_a_representative_edits_their_municipality_but_not_its_subdomain_o
     assert (await client.get(other)).status_code == 404
     assert (await client.get("/municipalities/new")).status_code == 404
     assert (await client.get(f"{page}/archive")).status_code == 404
+    assert (await client.get(f"{page}/unpublish")).status_code == 404
     token = csrf_token(edit_page.text)
     assert (await client.post(other, data={"csrf_token": token})).status_code == 404
-    for action in ("/municipalities/new", f"{page}/archive", f"{page}/unarchive"):
+    for action in (
+        "/municipalities/new",
+        f"{page}/archive",
+        f"{page}/unarchive",
+        f"{page}/publish",
+        f"{page}/unpublish",
+    ):
         response = await client.post(action, data={"csrf_token": token, **PONTIAC_FORM})
         assert response.status_code == 404, action
+
+
+# Publishing
+
+
+@pytest_asyncio.fixture
+async def ready_draft(db_session: AsyncSession) -> Municipality:
+    pontiac = Municipality(
+        name="Pontiac",
+        country="US",
+        subdomain="pontiac",
+        description="A town on Route 66.",
+        languages=["en"],
+        default_language="en",
+        default_center=WKTElement("POINT(-88.63 40.88)", srid=SRID),
+        default_zoom=0,
+        tiles_status=TilesStatus.READY,
+    )
+    db_session.add(pontiac)
+    await db_session.commit()
+    return pontiac
+
+
+async def test_publish_lists_every_failed_check_and_ignores_posted_settings(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    pontiac.description = "  "
+    await db_session.commit()
+    await sign_in(client, admin)
+    page = f"/municipalities/{pontiac.id}"
+    draft = await client.get(page)
+    assert "At least one language is selected." in draft.text
+    assert "disabled>Publish the municipality</button>" in draft.text
+    response = await post_form(client, page, f"{page}/publish", PONTIAC_FORM)
+    assert response.status_code == 400
+    summary = response.text.split('class="error-summary__list">')[1].split("</ul>")[0]
+    assert summary.count("<li>") == 3
+    for problem in (
+        "Set the default map view.",
+        "Map tiles are not ready. Check tile generation.",
+        "Add a description.",
+    ):
+        assert problem in draft.text and problem in summary
+    await db_session.refresh(pontiac)
+    assert pontiac.status is MunicipalityStatus.DRAFT and pontiac.published_at is None
+    assert await entries(db_session, pontiac.id) == []
+
+
+@pytest.mark.parametrize("status", [TilesStatus.PENDING, TilesStatus.RUNNING, TilesStatus.FAILED])
+async def test_publish_rechecks_tiles_after_the_page_was_opened(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    ready_draft: Municipality,
+    status: TilesStatus,
+) -> None:
+    await sign_in(client, admin)
+    page = f"/municipalities/{ready_draft.id}"
+    token = csrf_token((await client.get(page)).text)
+    ready_draft.tiles_status = status
+    await db_session.commit()
+    response = await client.post(f"{page}/publish", data={"csrf_token": token})
+    assert response.status_code == 400
+    assert "Map tiles are not ready." in response.text
+    assert await entries(db_session, ready_draft.id) == []
+
+
+async def test_publish_and_unpublish_change_the_public_site_at_once(
+    client: AsyncClient,
+    public: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    ready_draft: Municipality,
+) -> None:
+    await sign_in(client, admin)
+    page = f"/municipalities/{ready_draft.id}"
+    site = "https://pontiac.theold.town/"
+    assert (await public.get(site)).status_code == 404
+    response = await post_form(client, page, f"{page}/publish", {})
+    assert (response.status_code, response.headers["location"]) == (303, page)
+    await db_session.refresh(ready_draft)
+    published_at = ready_draft.published_at
+    assert published_at is not None and ready_draft.status is MunicipalityStatus.PUBLISHED
+    published = await client.get(page)
+    assert "Pontiac is published." in published.text
+    assert f'<a href="{site}">{site}</a>' in published.text
+    assert f'href="{page}/unpublish"' in published.text
+    assert f'action="{page}/publish"' not in published.text
+
+    confirm = await client.get(f"{page}/unpublish")
+    assert confirm.status_code == 200
+    assert "<h1>Unpublish Pontiac?</h1>" in confirm.text
+    assert f'action="{page}/unpublish"' in confirm.text
+    live = await public.get(site)
+    assert live.status_code == 200 and "<h1>Pontiac</h1>" in live.text
+    assert "Preview: this site is a draft" not in live.text
+    response = await client.post(f"{page}/unpublish", data={"csrf_token": csrf_token(confirm.text)})
+    assert (response.status_code, response.headers["location"]) == (303, page)
+    assert (await public.get(site)).status_code == 404
+    await db_session.refresh(ready_draft)
+    assert ready_draft.status is MunicipalityStatus.DRAFT
+    assert ready_draft.published_at == published_at
+    assert "Changing the subdomain breaks links" in (await client.get(page)).text
+    first, second = await entries(db_session, ready_draft.id)
+    assert [first.action, second.action] == [ActivityAction.PUBLISHED, ActivityAction.UNPUBLISHED]
+    assert first.actor_id == second.actor_id == admin.id
+    assert first.after is not None and first.after["status"] == "published"
+    assert second.before == {"status": "published"} and second.after == {"status": "draft"}
+
+
+async def test_stale_publication_actions_leave_status_and_activity_alone(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    ready_draft: Municipality,
+) -> None:
+    await sign_in(client, admin)
+    page = f"/municipalities/{ready_draft.id}"
+    assert (await client.get(f"{page}/unpublish")).headers["location"] == page
+    for action in ("unpublish", "publish", "publish", "archive", "publish", "unpublish"):
+        response = await post_form(client, page, f"{page}/{action}", {})
+        assert (response.status_code, response.headers["location"]) == (303, page)
+    assert ready_draft.status is MunicipalityStatus.ARCHIVED
+    assert [entry.action for entry in await entries(db_session, ready_draft.id)] == [
+        ActivityAction.PUBLISHED,
+        ActivityAction.ARCHIVED,
+    ]
 
 
 # Archiving
@@ -689,7 +827,7 @@ async def test_preview_of_a_published_or_archived_municipality(
     await publish(db_session, pontiac)
     await sign_in(client, admin)
     page = f"/municipalities/{pontiac.id}"
-    assert f'<a href="{page}/preview">View the site</a>' in (await client.get(page)).text
+    assert 'href="https://pontiac.theold.town/"' in (await client.get(page)).text
     response = await client.get(f"{page}/preview")
     assert response.headers["location"] == "https://pontiac.theold.town/"
 

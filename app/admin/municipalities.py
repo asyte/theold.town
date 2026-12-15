@@ -1,9 +1,9 @@
 """The municipality pages: the list (`GET /municipalities`), a new municipality
 (`/municipalities/new`), editing one (`/municipalities/{municipality_id}`), and
-archiving and unarchiving it.
+changing its publication status.
 
 - **Who.** The list shows the municipalities the user may open (`scope_to_user`).
-  Creating, archiving and unarchiving are the admin's (`require_admin`). The edit
+  Creating and changing status are the admin's (`require_admin`). The edit
   page is open to the municipality's representative too
   (`require_municipality_access`), but only the admin changes the subdomain and the
   plan: a representative's form has no such fields, and any posted are ignored.
@@ -34,9 +34,12 @@ archiving and unarchiving it.
   old links, so the form warns and asks for a tick to confirm; the old subdomain
   then redirects (301) to the new one for `SUBDOMAIN_REDIRECT_DAYS`
   (`SubdomainRedirect`, followed by `app/hosts.py`).
+- **Publishing** checks the saved draft again at submission, including the current
+  tile job status. Unpublishing asks for confirmation and returns it to draft
+  without losing the date it was last published.
 - **Archiving** hides a municipality from the public (its site answers 410, "no
   longer available") and keeps everything. It asks for confirmation first.
-  Unarchiving makes it a draft again; publishing is M1.028.
+  Unarchiving makes it a draft again.
 - **Preview** (`/municipalities/{municipality_id}/preview`) sends the user to the
   municipality's site with a preview token (`app/hosts.py`), so a draft can be seen
   before it is published. Open to whoever may edit the municipality.
@@ -307,6 +310,21 @@ def was_published(municipality: Municipality) -> bool:
     return municipality.published_at is not None
 
 
+def publication_problems(request: Request, municipality: Municipality) -> dict[str, str]:
+    """The outstanding items on the saved draft's publication checklist."""
+    _ = gettext(request)
+    problems = {}
+    if municipality.default_center is None or municipality.default_zoom is None:
+        problems["view"] = _("Set the default map view.")
+    if municipality.tiles_status is not TilesStatus.READY:
+        problems["tiles"] = _("Map tiles are not ready. Check tile generation.")
+    if not municipality.languages:
+        problems["languages"] = _("Choose at least one language.")
+    if not municipality.description.strip():
+        problems["description"] = _("Add a description.")
+    return problems
+
+
 @dataclass(frozen=True)
 class OutlineView:
     """The outline shown on the creation form: the place, its area, the map."""
@@ -342,6 +360,12 @@ def _page(
             "is_admin": _is_admin(user),
             "status": _(STATUS_LABELS[municipality.status]) if municipality else None,
             "was_published": municipality is not None and was_published(municipality),
+            "public_url": site_url(request, settings, municipality.subdomain)
+            if municipality and municipality.status is MunicipalityStatus.PUBLISHED
+            else None,
+            "publish_problems": publication_problems(request, municipality)
+            if municipality and _is_admin(user) and municipality.status is MunicipalityStatus.DRAFT
+            else {},
             "base_domain": settings.base_domain,
             "redirect_days": settings.subdomain_redirect_days,
             "country_options": country_options(request),
@@ -361,8 +385,12 @@ def _page(
     )
 
 
-async def _find(db: AsyncSession, municipality_id: uuid.UUID) -> Municipality:
-    municipality = await db.get(Municipality, municipality_id)
+async def _find(
+    db: AsyncSession, municipality_id: uuid.UUID, *, lock: bool = False
+) -> Municipality:
+    municipality = await db.get(
+        Municipality, municipality_id, with_for_update=lock, populate_existing=lock
+    )
     if municipality is None:
         raise HTTPException(status_code=404)
     return municipality
@@ -746,7 +774,7 @@ async def save_municipality(
     plan_override: Annotated[str, Form()] = "",
     confirm_rename: Annotated[str, Form()] = "",
 ) -> Response:
-    municipality = await _find(db, municipality_id)
+    municipality = await _find(db, municipality_id, lock=True)
     admin = _is_admin(user)
     form = MunicipalityForm(
         name=name,
@@ -795,7 +823,104 @@ async def save_municipality(
     return RedirectResponse(edit_path(municipality.id), status_code=303)
 
 
-# Archiving
+# Publication and archiving
+
+
+async def _change_status(
+    request: Request,
+    db: AsyncSession,
+    user: User,
+    municipality: Municipality,
+    status: MunicipalityStatus,
+    action: ActivityAction,
+    message: str,
+) -> RedirectResponse:
+    """Change a locked municipality, keeping the last publication and archive dates."""
+    before = snapshot(municipality)
+    municipality.status = status
+    if status is MunicipalityStatus.PUBLISHED:
+        municipality.published_at = utc_now()
+    elif status is MunicipalityStatus.ARCHIVED:
+        municipality.archived_at = utc_now()
+    await record_activity(db, action, municipality, actor=user, before=before)
+    await db.commit()
+    forget_municipality_hosts(request)
+    flash(request, message % {"name": municipality.name})
+    return RedirectResponse(edit_path(municipality.id), status_code=303)
+
+
+@router.post(MUNICIPALITIES_PATH + "/{municipality_id}/publish")
+async def publish_municipality(
+    request: Request,
+    municipality_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    user: Annotated[User, Depends(require_admin)],
+) -> Response:
+    municipality = await _find(db, municipality_id, lock=True)
+    if municipality.status is not MunicipalityStatus.DRAFT:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    if problems := publication_problems(request, municipality):
+        form = MunicipalityForm.of(municipality)
+        for field_name, message in problems.items():
+            form.add(field_name, message)
+        return _page(request, settings, user, form, municipality, status_code=400)
+    _ = gettext(request)
+    return await _change_status(
+        request,
+        db,
+        user,
+        municipality,
+        MunicipalityStatus.PUBLISHED,
+        ActivityAction.PUBLISHED,
+        _("%(name)s is published."),
+    )
+
+
+@router.get(MUNICIPALITIES_PATH + "/{municipality_id}/unpublish", response_class=HTMLResponse)
+async def confirm_unpublish(
+    request: Request,
+    municipality_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(require_admin)],
+) -> Response:
+    municipality = await _find(db, municipality_id)
+    if municipality.status is not MunicipalityStatus.PUBLISHED:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    _ = gettext(request)
+    return confirmation_page(
+        request,
+        title=_("Unpublish %(name)s?") % {"name": municipality.name},
+        message=_(
+            "Visitors will see “Page not found” until you publish again. "
+            "You can still edit and preview the draft."
+        ),
+        action=f"{edit_path(municipality.id)}/unpublish",
+        confirm_label=_("Unpublish the municipality"),
+        cancel_url=edit_path(municipality.id),
+    )
+
+
+@router.post(MUNICIPALITIES_PATH + "/{municipality_id}/unpublish")
+async def unpublish_municipality(
+    request: Request,
+    municipality_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[User, Depends(require_admin)],
+) -> Response:
+    municipality = await _find(db, municipality_id, lock=True)
+    if municipality.status is not MunicipalityStatus.PUBLISHED:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    _ = gettext(request)
+    return await _change_status(
+        request,
+        db,
+        user,
+        municipality,
+        MunicipalityStatus.DRAFT,
+        ActivityAction.UNPUBLISHED,
+        _("%(name)s is now a draft."),
+    )
 
 
 @router.get(MUNICIPALITIES_PATH + "/{municipality_id}/archive", response_class=HTMLResponse)
@@ -831,17 +956,19 @@ async def archive_municipality(
     db: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[User, Depends(require_admin)],
 ) -> Response:
-    municipality = await _find(db, municipality_id)
-    if municipality.status is not MunicipalityStatus.ARCHIVED:
-        before = snapshot(municipality)
-        municipality.status = MunicipalityStatus.ARCHIVED
-        municipality.archived_at = utc_now()
-        await record_activity(db, ActivityAction.ARCHIVED, municipality, actor=user, before=before)
-        _ = gettext(request)
-        flash(request, _("%(name)s is archived.") % {"name": municipality.name})
-        await db.commit()
-    forget_municipality_hosts(request)
-    return RedirectResponse(edit_path(municipality.id), status_code=303)
+    municipality = await _find(db, municipality_id, lock=True)
+    if municipality.status is MunicipalityStatus.ARCHIVED:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    _ = gettext(request)
+    return await _change_status(
+        request,
+        db,
+        user,
+        municipality,
+        MunicipalityStatus.ARCHIVED,
+        ActivityAction.ARCHIVED,
+        _("%(name)s is archived."),
+    )
 
 
 @router.post(MUNICIPALITIES_PATH + "/{municipality_id}/unarchive")
@@ -853,20 +980,19 @@ async def unarchive_municipality(
 ) -> Response:
     """Make an archived municipality a draft again. Its `archived_at` stays, as when
     it was last archived."""
-    municipality = await _find(db, municipality_id)
-    if municipality.status is MunicipalityStatus.ARCHIVED:
-        before = snapshot(municipality)
-        municipality.status = MunicipalityStatus.DRAFT
-        await record_activity(db, ActivityAction.UPDATED, municipality, actor=user, before=before)
-        _ = gettext(request)
-        flash(
-            request,
-            _("%(name)s is unarchived. It is a draft until it is published again.")
-            % {"name": municipality.name},
-        )
-        await db.commit()
-    forget_municipality_hosts(request)
-    return RedirectResponse(edit_path(municipality.id), status_code=303)
+    municipality = await _find(db, municipality_id, lock=True)
+    if municipality.status is not MunicipalityStatus.ARCHIVED:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    _ = gettext(request)
+    return await _change_status(
+        request,
+        db,
+        user,
+        municipality,
+        MunicipalityStatus.DRAFT,
+        ActivityAction.UPDATED,
+        _("%(name)s is unarchived. It is a draft until it is published again."),
+    )
 
 
 # Preview

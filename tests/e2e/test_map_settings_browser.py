@@ -3,7 +3,8 @@ the drawing tools load once the map has, a polygon drawn with the mouse fills th
 form and its estimate, and saving stores it. axe checks the page with its tools.
 
 The fixture basemap of Pontiac, Illinois, provides both the overview and the
-source for generation. The browser reloads the page once the archive is ready.
+source for generation. Once the archive is ready, the admin adds a description,
+publishes Pontiac, opens its public site and takes it back to draft.
 """
 
 import asyncio
@@ -199,6 +200,29 @@ def test_drawing_a_tile_area_and_saving_it(
     )
     assert any("/media/pontiac/tiles/basemap-" in url for url in requested)
     assert problems == []
+
+    page.get_by_role("link", name="Back to Pontiac").click()
+    publish = page.get_by_role("button", name="Publish the municipality")
+    expect(publish).to_be_disabled()
+    results = axe.run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("link", name="Add a description.").click()
+    page.get_by_label("Description").fill("A town on Route 66.")
+    page.get_by_role("button", name="Save changes").click()
+    expect(publish).to_be_enabled()
+    page_url = page.url
+    publish.click()
+    site = live_server.replace("admin.localhost", "pontiac.localhost") + "/"
+    page.get_by_role("link", name=site).click()
+    expect(page).to_have_url(site)
+    expect(page.get_by_role("heading", name="Pontiac", exact=True)).to_be_visible()
+
+    page.goto(page_url)
+    page.get_by_role("link", name="Unpublish the municipality").click()
+    page.get_by_role("button", name="Unpublish the municipality").click()
+    expect(page.get_by_text("Status: Draft", exact=True)).to_be_visible()
+    response = page.goto(site)
+    assert response is not None and response.status == 404
 
 
 def test_the_map_view_button_fills_in_the_view(signed_in: Page, live_server: str) -> None:

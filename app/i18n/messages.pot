@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 14:12+0000\n"
+"POT-Creation-Date: 2026-12-15 15:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -311,6 +311,18 @@ msgid "Tick the box to confirm the new subdomain."
 msgstr ""
 
 #: app/admin/municipalities.py
+msgid "Set the default map view."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Map tiles are not ready. Check tile generation."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Add a description."
+msgstr ""
+
+#: app/admin/municipalities.py
 #, python-format
 msgid "%(km2)s km² (%(mi2)s sq mi)"
 msgstr ""
@@ -374,6 +386,31 @@ msgstr ""
 #: app/admin/municipalities.py
 #, python-format
 msgid "Your changes to %(name)s are saved."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is published."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "Unpublish %(name)s?"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid ""
+"Visitors will see “Page not found” until you publish again. You can still"
+" edit and preview the draft."
+msgstr ""
+
+#: app/admin/municipalities.py app/templates/admin/municipality_form.html
+msgid "Unpublish the municipality"
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is now a draft."
 msgstr ""
 
 #: app/admin/municipalities.py
@@ -895,7 +932,7 @@ msgid "(the public cannot see a draft)"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
-msgid "View the site"
+msgid "Public site"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
@@ -959,11 +996,13 @@ msgid "Change the subdomain anyway"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
-msgid "Description (optional)"
+msgid "Description"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
-msgid "A few sentences about the place, shown on its public site."
+msgid ""
+"Write a few sentences about the place for its public site. A description "
+"is required to publish."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
@@ -998,6 +1037,43 @@ msgstr ""
 
 #: app/templates/admin/municipality_form.html
 msgid "Create municipality"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Publish"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Publishing makes the saved draft public. Save any changes first."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "The default map view is set."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#: app/templates/admin/municipality_map.html
+msgid "Map tiles are ready."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "At least one language is selected."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "The description is saved."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Publish the municipality"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Unpublish"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Unpublishing hides the site from visitors and returns it to draft."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
@@ -1044,10 +1120,6 @@ msgstr ""
 
 #: app/templates/admin/municipality_map.html
 msgid "Map tiles are being generated."
-msgstr ""
-
-#: app/templates/admin/municipality_map.html
-msgid "Map tiles are ready."
 msgstr ""
 
 #: app/templates/admin/municipality_map.html
