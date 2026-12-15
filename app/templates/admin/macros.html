@@ -1,0 +1,127 @@
+{#- Shared building blocks for admin pages. Import what a page needs:
+
+    {% from "admin/macros.html" import input, select, error_summary, button with context %}
+
+`with context` is needed: the macros translate their own texts with _().
+
+Forms. `errors` is the form's problems by field name: a list of messages or one
+message per field (`{"email": ["Enter your email address."]}`). Pass the whole dict
+to each field and to `error_summary`; each field picks its own. A field's id is its
+name with `_` turned to `-` (`new_password` → `new-password`), after `prefix`. Its
+hint is `<id>-hint` and its errors `<id>-error`, both named by the control's
+`aria-describedby`; a field with errors has `aria-invalid="true"`. `attrs` adds
+attributes to the control: `True` writes a bare attribute, `None` or `False` none.
+
+    {{ error_summary(errors) }}
+    {{ input("email", _("Email"), value=email, type="email", errors=errors,
+             hint=_("You sign in with this address."),
+             attrs={"autocomplete": "email", "required": True}) }}
+    {{ button(_("Save")) }}
+
+Tables: `sort_header` for a column the page can sort, with `aria-sort` on the
+column currently sorted. Pagination: `pagination`. Both build their links from
+`query`, the page's other query parameters as a dict (filters), with `query_url`.
+
+Confirmation pages for destructive actions: `confirmation_page` in
+app/admin/shell.py renders admin/confirm.html. -#}
+
+{% macro _attributes(attrs) -%}
+{% for key, value in attrs.items() %}{% if value is sameas true %} {{ key }}{% elif value is not none and value is not sameas false %} {{ key }}="{{ value }}"{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% macro _messages(found) -%}
+{% if found %}{% if found is string %}{% set found = [found] %}{% endif %}{% for message in found %}<li>{{ message }}</li>{% endfor %}{% endif %}
+{%- endmacro %}
+
+{#- The attributes that tie a control to its label, hint and errors. -#}
+{% macro _tie(field_id, name, described, invalid) -%}
+id="{{ field_id }}" name="{{ name }}"{% if described %} aria-describedby="{{ described }}"{% endif %}{% if invalid %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+
+{#- The label, hint and errors around a control; the caller writes the control,
+given `_tie(...)`'s attributes. -#}
+{% macro _field(name, label, field_id, hint, errors) -%}
+{% set found = errors.get(name) if errors else none %}
+{% set described = ((field_id ~ "-hint") if hint else "") ~ (" " if hint and found else "") ~ ((field_id ~ "-error") if found else "") %}
+<div class="form__field{% if found %} form__field--error{% endif %}">
+  <label for="{{ field_id }}">{{ label }}</label>
+  {% if hint %}<p class="form__hint" id="{{ field_id }}-hint">{{ hint }}</p>{% endif %}
+  {% if found %}
+  <ul class="field-error" id="{{ field_id }}-error">{{ _messages(found) }}</ul>
+  {% endif %}
+  {{ caller(_tie(field_id, name, described, found)) }}
+</div>
+{%- endmacro %}
+
+{% macro input(name, label, value="", type="text", errors=none, hint=none, id=none, prefix="", attrs={}) -%}
+{% call(tie) _field(name, label, prefix ~ (id or name|replace("_", "-")), hint, errors) %}
+<input {{ tie }} type="{{ type }}"{% if type != "password" %} value="{{ value if value is not none else "" }}"{% endif %}{{ _attributes(attrs) }}>
+{% endcall %}
+{%- endmacro %}
+
+{% macro textarea(name, label, value="", errors=none, hint=none, id=none, prefix="", attrs={}) -%}
+{% call(tie) _field(name, label, prefix ~ (id or name|replace("_", "-")), hint, errors) %}
+<textarea {{ tie }}{{ _attributes(attrs) }}>{{ value if value is not none else "" }}</textarea>
+{% endcall %}
+{%- endmacro %}
+
+{#- `options`: (value, label) pairs; the one equal to `value` is selected. -#}
+{% macro select(name, label, options, value="", errors=none, hint=none, id=none, prefix="", attrs={}) -%}
+{% call(tie) _field(name, label, prefix ~ (id or name|replace("_", "-")), hint, errors) %}
+<select {{ tie }}{{ _attributes(attrs) }}>
+  {% for option_value, option_label in options %}
+  <option value="{{ option_value }}"{% if option_value|string == value|string %} selected{% endif %}>{{ option_label }}</option>
+  {% endfor %}
+</select>
+{% endcall %}
+{%- endmacro %}
+
+{#- The form's problems at its top, each a link to its field (`prefix` as given to
+the fields). Focused when the page loads (static/js/admin.js), so screen readers
+read it first. Only when there are errors. -#}
+{% macro error_summary(errors, prefix="", title=none, ids={}) -%}
+{% if errors %}
+<div class="error-summary" role="alert" aria-labelledby="error-summary-title" tabindex="-1" data-focus-on-load>
+  <h2 class="error-summary__title" id="error-summary-title">{{ title or _("There is a problem") }}</h2>
+  <ul class="error-summary__list">
+    {% for name, found in errors.items() %}
+    {% set field_id = ids.get(name) or prefix ~ name|replace("_", "-") %}
+    {% if found is string %}{% set found = [found] %}{% endif %}
+    {% for message in found %}
+    <li><a href="#{{ field_id }}">{{ message }}</a></li>
+    {% endfor %}
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- `kind`: primary, secondary or danger (for destructive actions). -#}
+{% macro button(label, kind="primary", type="submit", name=none, value=none, attrs={}) -%}
+<button class="button{% if kind != 'primary' %} button--{{ kind }}{% endif %}" type="{{ type }}"{% if name %} name="{{ name }}"{% endif %}{% if value is not none %} value="{{ value }}"{% endif %}{{ _attributes(attrs) }}>{{ label }}</button>
+{%- endmacro %}
+
+{#- A column header that sorts the table by `key`. `sort` and `direction` ("asc" or
+"desc") are the current order; following the link sorts by this column, ascending,
+or the other way if it is already the sorted column. -#}
+{% macro sort_header(label, key, sort, direction, query={}) -%}
+{% set active = key == sort %}
+{% set next_direction = "desc" if active and direction == "asc" else "asc" %}
+<th scope="col"{% if active %} aria-sort="{{ 'ascending' if direction == 'asc' else 'descending' }}"{% endif %}>
+  <a class="sort-link" href="{{ query_url(query, sort=key, dir=next_direction) }}">{{ label }}
+    {%- if active %}<span class="sort-link__arrow" aria-hidden="true">{{ " ▲" if direction == "asc" else " ▼" }}</span>{% endif -%}
+    <span class="visually-hidden">{{ _(", sort descending") if next_direction == "desc" else _(", sort ascending") }}</span></a>
+</th>
+{%- endmacro %}
+
+{#- Previous and next links and "Page 2 of 5", when there is more than one page.
+`previous_label` and `next_label` name the directions ("Newer", "Older"). -#}
+{% macro pagination(page, pages, query={}, previous_label=none, next_label=none) -%}
+{% if pages > 1 %}
+<nav class="pagination" aria-label="{{ _('Pages') }}">
+  {% if page > 1 %}<a href="{{ query_url(query, page=page - 1) }}" rel="prev">{{ previous_label or _("Previous") }}</a>{% endif %}
+  <span>{{ _("Page %(page)d of %(pages)d", page=page, pages=pages) }}</span>
+  {% if page < pages %}<a href="{{ query_url(query, page=page + 1) }}" rel="next">{{ next_label or _("Next") }}</a>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

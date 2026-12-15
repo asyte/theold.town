@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 02:12+0000\n"
+"POT-Creation-Date: 2026-12-15 03:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -52,6 +52,10 @@ msgstr ""
 msgid ""
 "The server could not complete your request. Please try again in a few "
 "minutes."
+msgstr ""
+
+#: app/admin/account.py
+msgid "Account"
 msgstr ""
 
 #: app/admin/account.py
@@ -121,6 +125,10 @@ msgstr ""
 msgid "The current password is incorrect."
 msgstr ""
 
+#: app/admin/activity.py app/templates/admin/activity.html
+msgid "Activity log"
+msgstr ""
+
 #: app/admin/activity.py
 msgid "Created"
 msgstr ""
@@ -165,6 +173,10 @@ msgstr ""
 msgid "The end date is before the start date."
 msgstr ""
 
+#: app/admin/routes.py app/templates/admin/home.html
+msgid "Dashboard"
+msgstr ""
+
 #: app/auth/password_policy.py
 #, python-format
 msgid "Use at least %(min)d characters."
@@ -196,13 +208,10 @@ msgid "Account settings"
 msgstr ""
 
 #: app/templates/admin/account.html app/templates/admin/activity.html
-#: app/templates/admin/activity_entry.html app/templates/admin/error.html
+#: app/templates/admin/activity_entry.html app/templates/admin/confirm.html
+#: app/templates/admin/error.html app/templates/admin/home.html
 #: app/templates/admin/sign_in.html
 msgid "The Old Town admin"
-msgstr ""
-
-#: app/templates/admin/account.html
-msgid "The change was not saved. Check the messages below."
 msgstr ""
 
 #: app/templates/admin/account.html
@@ -302,10 +311,6 @@ msgstr ""
 msgid "You are not signed in anywhere else."
 msgstr ""
 
-#: app/templates/admin/activity.html app/templates/admin/base.html
-msgid "Activity log"
-msgstr ""
-
 #: app/templates/admin/activity.html
 msgid ""
 "Every upload, edit, publication and flag decision, with who made it and "
@@ -313,7 +318,7 @@ msgid ""
 msgstr ""
 
 #: app/templates/admin/activity.html
-msgid "Some filters were not applied. Check the messages below."
+msgid "Some filters were not applied"
 msgstr ""
 
 #: app/templates/admin/activity.html
@@ -321,6 +326,7 @@ msgid "Filter the activity log"
 msgstr ""
 
 #: app/templates/admin/activity.html app/templates/admin/activity_entry.html
+#: app/templates/admin/base.html
 msgid "Municipality"
 msgstr ""
 
@@ -384,16 +390,7 @@ msgid "No entries match these filters."
 msgstr ""
 
 #: app/templates/admin/activity.html
-msgid "Pages"
-msgstr ""
-
-#: app/templates/admin/activity.html
 msgid "Newer"
-msgstr ""
-
-#: app/templates/admin/activity.html
-#, python-format
-msgid "Page %(page)d of %(pages)d"
 msgstr ""
 
 #: app/templates/admin/activity.html
@@ -436,16 +433,8 @@ msgstr ""
 msgid "This entry records no field values."
 msgstr ""
 
-#: app/templates/admin/base.html app/templates/admin/home.html
+#: app/templates/admin/base.html
 msgid "Admin"
-msgstr ""
-
-#: app/templates/admin/base.html
-msgid "Dashboard"
-msgstr ""
-
-#: app/templates/admin/base.html
-msgid "Account"
 msgstr ""
 
 #: app/templates/admin/base.html
@@ -453,7 +442,19 @@ msgid "Sign out"
 msgstr ""
 
 #: app/templates/admin/base.html
+msgid "Choose a municipality"
+msgstr ""
+
+#: app/templates/admin/base.html
+msgid "Switch"
+msgstr ""
+
+#: app/templates/admin/base.html
 msgid "The Old Town admin panel"
+msgstr ""
+
+#: app/templates/admin/confirm.html
+msgid "Cancel"
 msgstr ""
 
 #: app/templates/admin/error.html
@@ -471,11 +472,41 @@ msgid "Reference: %(id)s"
 msgstr ""
 
 #: app/templates/admin/home.html
-msgid "Admin panel"
+#, python-format
+msgid "Welcome, %(name)s."
 msgstr ""
 
 #: app/templates/admin/home.html
-msgid "The admin panel is being built."
+msgid "A summary of photos, flags and alerts will appear here."
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid "There is a problem"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid ", sort descending"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid ", sort ascending"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid "Pages"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid "Previous"
+msgstr ""
+
+#: app/templates/admin/macros.html
+#, python-format
+msgid "Page %(page)d of %(pages)d"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid "Next"
 msgstr ""
 
 #: app/templates/admin/sign_in.html

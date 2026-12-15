@@ -44,6 +44,8 @@ asyncpg==0.32.0
     # via theold-town (pyproject.toml)
 attrs==26.1.0
     # via aiohttp
+axe-playwright-python==0.1.10
+    # via theold-town (pyproject.toml)
 babel==2.19.0
     # via theold-town (pyproject.toml)
 billiard==4.3.2
@@ -140,7 +142,9 @@ frozenlist==1.8.0
 geoalchemy2==0.21.0
     # via theold-town (pyproject.toml)
 greenlet==3.5.6
-    # via sqlalchemy
+    # via
+    #   playwright
+    #   sqlalchemy
 h11==0.16.0
     # via
     #   httpcore
@@ -235,6 +239,10 @@ platformdirs==4.14.10
     # via
     #   pip-audit
     #   virtualenv
+playwright==1.66.0
+    # via
+    #   axe-playwright-python
+    #   theold-town (pyproject.toml)
 pluggy==1.7.0
     # via
     #   pytest

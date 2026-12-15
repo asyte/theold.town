@@ -1,7 +1,16 @@
-{#- Layout for the admin panel (admin.BASE_DOMAIN). M1.021 adds the navigation.
-The navigation shows only to a signed-in user (`request.state.user`, set by the
-`current_user` and `optional_user` dependencies); admin-only links check
-`request.state.user_role`, which stays readable after a rollback. -#}
+{#- Layout for the admin panel (admin.BASE_DOMAIN): the shell every admin page
+shares (app/admin/shell.py).
+
+- Navigation: `nav_items(request)`, the items registered in app/admin/nav.py that
+  the signed-in user may see; the current page's item has aria-current="page".
+  Nothing shows to a visitor who has not signed in (the sign-in page).
+- Municipality switcher: only for a user with several municipalities to choose
+  from (`request.state.municipalities`, set by `load_shell`).
+- Flash messages (`request.state.flashes`, taken off the session by the page's
+  GET): in a role="status" region above the content, which static/js/admin.js
+  fills again after loading so screen readers announce it.
+
+Pages import their form, table and pagination macros from admin/macros.html. -#}
 {% extends "base.html" %}
 {% block head %}
 <meta name="robots" content="noindex, nofollow">
@@ -14,11 +23,9 @@ The navigation shows only to a signed-in user (`request.state.user`, set by the
 {% block nav %}
 {% if request.state.user %}
 <ul class="site-nav__list">
-  <li><a href="/">{{ _("Dashboard") }}</a></li>
-  {% if request.state.user_role == "admin" %}
-  <li><a href="/activity">{{ _("Activity log") }}</a></li>
-  {% endif %}
-  <li><a href="/account">{{ _("Account") }}</a></li>
+  {% for item in nav_items(request) %}
+  <li><a href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+  {% endfor %}
   <li>
     <form class="sign-out-form" method="post" action="/sign-out">
       {{ csrf_field() }}
@@ -26,8 +33,35 @@ The navigation shows only to a signed-in user (`request.state.user`, set by the
     </form>
   </li>
 </ul>
+{% set choices = request.state.municipalities or [] %}
+{% if choices|length > 1 %}
+{% set chosen = request.state.municipality_id %}
+<form class="municipality-switcher" method="post" action="/municipality">
+  {{ csrf_field() }}
+  <label for="municipality-switcher">{{ _("Municipality") }}</label>
+  <select id="municipality-switcher" name="municipality">
+    {% if not chosen %}<option value="" selected>{{ _("Choose a municipality") }}</option>{% endif %}
+    {% for choice in choices %}
+    <option value="{{ choice.id }}"{% if choice.id == chosen %} selected{% endif %}>{{ choice.name }}</option>
+    {% endfor %}
+  </select>
+  <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+  <button class="button button--secondary" type="submit">{{ _("Switch") }}</button>
+</form>
 {% endif %}
+{% endif %}
+{% endblock %}
+{% block messages %}
+{% set flashes = request.state.flashes or [] %}
+<div class="flash-messages" role="status" data-announce>
+  {% for message in flashes %}
+  <p class="flash flash--{{ message.kind }}">{{ message.text }}</p>
+  {% endfor %}
+</div>
 {% endblock %}
 {% block footer %}
 <p>{{ _("The Old Town admin panel") }}</p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/admin.js') }}" defer></script>
 {% endblock %}

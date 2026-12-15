@@ -36,6 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
+from app.admin.nav import NavItem, navigation
 from app.auth import throttle
 from app.auth.authorization import require_user
 from app.auth.password_policy import MAX_LENGTH, describe, password_problems
@@ -61,6 +62,8 @@ router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
 ACCOUNT_PATH = "/account"
 
+navigation.register(NavItem("account", N_("Account"), ACCOUNT_PATH))
+
 DONE_MESSAGES = {
     "profile": N_("Your name and email are saved."),
     "password": N_("Your password is changed. You are signed out on every other device."),
@@ -69,6 +72,10 @@ DONE_MESSAGES = {
     "no-sessions": N_("There were no other sessions to end."),
 }
 """The confirmation shown for `?done=<key>`; any other value shows none."""
+
+
+FIELD_IDS = {"name": "profile-name", "email": "profile-email"}
+"""Fields whose id is not their name (with `-` for `_`), for the error summary's links."""
 
 
 @dataclass
@@ -142,6 +149,7 @@ async def _page(
             "name_max": DISPLAY_NAME_MAX_LENGTH,
             "email_max": EMAIL_MAX_LENGTH,
             "password_max": MAX_LENGTH,
+            "field_ids": FIELD_IDS,
         },
         status_code=forms.status_code,
         headers=headers,

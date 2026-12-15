@@ -266,7 +266,8 @@ async def test_a_wrong_current_password_is_refused(
     response = await post_form(laptop, "/account/password", **change_password(current="guess"))
     assert response.status_code == 400
     assert "The current password is incorrect." in response.text
-    assert 'aria-describedby="current_password-error"' in response.text
+    assert 'aria-describedby="current-password-error"' in response.text
+    assert '<a href="#current-password">The current password is incorrect.</a>' in response.text
     assert NEW_PASSWORD not in response.text
     assert user.password_hash == old_hash
     assert len(await sessions(db_session)) == 2

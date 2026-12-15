@@ -1,7 +1,7 @@
 {#- Root layout shared by every page. public/base.html and admin/base.html extend it.
 
-Blocks: title, head (extra <link>/<meta>), body_class, brand, nav, content, footer,
-scripts (load JavaScript only on pages that use it, from /static with defer).
+Blocks: title, head (extra <link>/<meta>), body_class, brand, nav, messages (above
+the content, in <main>), content, footer, scripts (load JavaScript only on pages that use it, from /static with defer).
 
 Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
 "The Old Town" is the site's name and stays as it is. -#}
@@ -27,6 +27,7 @@ Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
     </div>
   </header>
   <main id="main" class="container site-main" tabindex="-1">
+    {% block messages %}{% endblock %}
     {% block content %}{% endblock %}
   </main>
   <footer class="site-footer">

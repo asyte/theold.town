@@ -187,8 +187,17 @@ async def _load(
         await db.commit()
         cookies.queue_cookie(request.scope, _session_cookie(request), None)
         return None
+    changed = False
     if now - session.last_seen_at >= LAST_SEEN_RESOLUTION:
         session.last_seen_at = now
+        changed = True
+    if session.flashes and request.method == "GET":
+        # Shown on this page (admin/base.html), so taken off the session. Only on a
+        # GET: a form post that is refused and shown again keeps them for later.
+        request.state.flashes = session.flashes
+        session.flashes = None
+        changed = True
+    if changed:
         await db.commit()
     return session, user
 

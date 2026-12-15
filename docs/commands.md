@@ -59,6 +59,8 @@ First-time database setup, with checks: [setup.md](setup.md).
 | Types | `mypy` |
 | All tests | `python -m pytest` |
 | Tests without the database or Redis (as CI runs them on Windows) | `python -m pytest -m "not db and not redis"` |
+| Browser tests only (Playwright and axe-core in Chromium; they also need the database) | `python -m pytest tests/e2e` (`-m "not e2e"` skips them) |
+| Install or update the browser the browser tests drive (after Playwright's pin changes) | `python -m playwright install chromium` |
 | One file or test | `python -m pytest tests/unit/test_i18n.py -k selection` |
 | Every pre-commit hook on every file | `pre-commit run --all-files` |
 | Tests with coverage, as CI runs them (fails below the floor in `pyproject.toml`) | `python -m pytest --cov` (`--cov-report=html` for a browsable report in `htmlcov/`) |

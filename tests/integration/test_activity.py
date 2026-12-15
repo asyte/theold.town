@@ -261,7 +261,7 @@ async def test_the_admin_sees_every_entry(
     assert shown(response.text) == set(logged.values())
     assert "5 entries" in response.text
     assert "System or command line" in response.text
-    assert '<a href="/activity">Activity log</a>' in response.text  # in the navigation
+    assert '<a href="/activity" aria-current="page">Activity log</a>' in response.text  # nav
 
 
 @pytest.mark.parametrize(

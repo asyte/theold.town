@@ -18,7 +18,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
-from urllib.parse import urlencode
 
 from babel import Locale, UnknownLocaleError
 from babel.dates import format_datetime
@@ -28,6 +27,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
+from app.admin.nav import ADMIN_ONLY, NavItem, navigation
 from app.auth.authorization import require_admin, scope_to_user
 from app.db import get_session
 from app.hosts import SiteKind, site_route
@@ -39,6 +39,9 @@ from app.templating import templates
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
 ACTIVITY_PATH = "/activity"
+
+# The admin's alone for now; M5.002 opens it to representatives.
+navigation.register(NavItem("activity", N_("Activity log"), ACTIVITY_PATH, roles=ADMIN_ONLY))
 PAGE_SIZE = 50
 SYSTEM_ACTOR = "system"
 """The `actor` filter value for entries made by the system or the command line."""
@@ -89,13 +92,12 @@ class Filters:
             statement = statement.where(ActivityEntry.created_at < end)
         return statement
 
-    def query(self, **extra: str | int) -> str:
-        """The query string of these filters (as typed, errors left out), plus `extra`."""
-        params: dict[str, str | int] = {
+    def params(self) -> dict[str, str]:
+        """The query parameters of these filters, as typed, errors left out: the
+        links to other pages keep them (`query_url` in the templates)."""
+        return {
             key: value for key, value in self.values.items() if value and key not in self.errors
         }
-        params.update(extra)
-        return urlencode(params)
 
 
 def read_filters(request: Request, **raw: str) -> Filters:
@@ -260,16 +262,14 @@ async def activity_list(
             "filters": filters,
             "values": filters.values,
             "errors": filters.errors,
-            "municipalities": municipalities,
-            "actors": actors,
-            "entity_types": entity_types,
+            "municipality_options": [(str(found), str(found)) for found in municipalities],
+            "actor_options": [(str(actor_id), name) for actor_id, name in actors],
+            "entity_options": [(found, found) for found in entity_types],
             "actions": [(found.value, _action_label(request, found)) for found in ActivityAction],
             "system_actor": SYSTEM_ACTOR,
             "total": total,
             "page": page,
             "pages": pages,
-            "previous_url": f"?{filters.query(page=page - 1)}" if page > 1 else None,
-            "next_url": f"?{filters.query(page=page + 1)}" if page < pages else None,
         },
         status_code=400 if filters.errors else 200,
         headers={"Cache-Control": "no-store"},

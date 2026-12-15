@@ -1,0 +1,354 @@
+"""The admin panel shell against PostgreSQL (app/admin/shell.py, app/admin/nav.py,
+app/templates/admin/base.html): the dashboard, the navigation, flash messages, the
+municipality switcher and confirmation pages.
+
+Until the municipality table exists (M1.022) no one has municipalities to choose
+from, so the switcher tests replace `municipality_choices`. Test-only routes stand
+in for the features that will flash messages and ask for confirmation.
+"""
+
+import re
+import uuid
+from collections.abc import AsyncIterator
+from html.parser import HTMLParser
+from typing import Annotated
+
+import pytest
+import pytest_asyncio
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin import shell
+from app.admin.shell import (
+    MunicipalityChoice,
+    confirmation_page,
+    current_municipality_id,
+    flash,
+)
+from app.auth import passwords
+from app.config import get_settings
+from app.db import get_session
+from app.main import create_app
+from app.models.session import UserSession
+from app.models.user import User, UserRole
+
+pytestmark = pytest.mark.asyncio
+
+PASSWORD = "copper kettle on the station stove"
+PONTIAC = MunicipalityChoice(uuid.uuid4(), "Pontiac")
+DWIGHT = MunicipalityChoice(uuid.uuid4(), "Dwight")
+
+
+async def add_user(
+    db: AsyncSession, name: str, role: UserRole, municipality_id: uuid.UUID | None = None
+) -> User:
+    user = User(
+        email=f"{name}@example.org",
+        display_name=name.title(),
+        role=role,
+        municipality_id=municipality_id,
+        password_hash=passwords.hash_password_sync(PASSWORD),
+    )
+    db.add(user)
+    await db.commit()
+    return user
+
+
+@pytest_asyncio.fixture
+async def admin(db_session: AsyncSession) -> User:
+    return await add_user(db_session, "admin", UserRole.ADMIN)
+
+
+@pytest_asyncio.fixture
+async def representative(db_session: AsyncSession) -> User:
+    return await add_user(db_session, "here", UserRole.REPRESENTATIVE, PONTIAC.id)
+
+
+def app_with_test_routes(db_session: AsyncSession) -> FastAPI:
+    app = create_app(get_settings())
+    app.dependency_overrides[get_session] = lambda: db_session
+
+    @app.get("/test/flash")
+    async def flash_and_go(
+        request: Request, db: Annotated[AsyncSession, Depends(get_session)], text: str
+    ) -> RedirectResponse:
+        flash(request, text)
+        await db.commit()
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/test/flash-rolled-back")
+    async def flash_and_fail(
+        request: Request, db: Annotated[AsyncSession, Depends(get_session)]
+    ) -> RedirectResponse:
+        flash(request, "Never saved")
+        await db.rollback()
+        return RedirectResponse("/", status_code=303)
+
+    @app.get("/test/current")
+    async def current(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(str(current_municipality_id(request)))
+
+    @app.get("/test/confirm")
+    async def confirm(request: Request) -> HTMLResponse:
+        return confirmation_page(
+            request,
+            title="Delete this photo?",
+            message="The photo and its versions are deleted.",
+            details=["Its public page stops working."],
+            action="/test/delete",
+            confirm_label="Delete the photo",
+            cancel_url="/photos/1",
+            fields={"photo": "1"},
+        )
+
+    return app
+
+
+@pytest_asyncio.fixture
+async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app_with_test_routes(db_session))
+    async with AsyncClient(transport=transport, base_url="https://admin.theold.town") as client:
+        yield client
+
+
+def csrf_token(html: str) -> str:
+    found = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    assert found is not None
+    return found.group(1)
+
+
+async def sign_in(client: AsyncClient, user: User) -> None:
+    page = await client.get("/sign-in")
+    form = {"csrf_token": csrf_token(page.text), "email": user.email, "password": PASSWORD}
+    response = await client.post("/sign-in", data=form)
+    assert (response.status_code, response.headers["location"]) == (303, "/")
+
+
+class Nav(HTMLParser):
+    """The links of the main navigation, with whether each is marked current."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.inside = False
+        self.links: list[tuple[str, bool]] = []
+        self.feed(html)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        found = dict(attrs)
+        if tag == "nav" and found.get("class") == "site-nav":
+            self.inside = True
+        elif tag == "a" and self.inside:
+            self.links.append((found["href"] or "", found.get("aria-current") == "page"))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "nav":
+            self.inside = False
+
+
+async def flashes_on_session(db: AsyncSession) -> list[object]:
+    found = await db.scalars(select(UserSession.flashes))
+    return [value for value in found if value]
+
+
+# Dashboard and navigation
+
+
+async def test_a_signed_in_admin_lands_on_the_dashboard(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    response = await client.get("/")
+    assert response.status_code == 200
+    assert "<h1>Dashboard</h1>" in response.text
+    assert "Welcome, Admin." in response.text
+    assert Nav(response.text).links == [("/", True), ("/activity", False), ("/account", False)]
+    assert '<script src="/static/js/admin.js?v=' in response.text
+
+
+async def test_the_navigation_works(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    for path in ("/activity", "/account"):
+        response = await client.get(path)
+        assert response.status_code == 200
+        assert [href for href, current in Nav(response.text).links if current] == [path]
+
+
+async def test_representatives_see_only_their_items(
+    client: AsyncClient, representative: User
+) -> None:
+    await sign_in(client, representative)
+    response = await client.get("/")
+    assert [href for href, _ in Nav(response.text).links] == ["/", "/account"]
+
+
+async def test_no_navigation_before_signing_in(client: AsyncClient) -> None:
+    response = await client.get("/sign-in")
+    assert Nav(response.text).links == []
+    assert "municipality-switcher" not in response.text
+
+
+# Flash messages
+
+
+async def test_a_flash_is_shown_once_on_the_next_page(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    await sign_in(client, admin)
+    response = await client.get("/test/flash", params={"text": "Photo <b>saved</b>."})
+    assert response.status_code == 303
+    assert await flashes_on_session(db_session) == [
+        [{"kind": "success", "text": "Photo <b>saved</b>."}]
+    ]
+
+    page = (await client.get("/")).text
+    assert '<div class="flash-messages" role="status" data-announce>' in page
+    assert '<p class="flash flash--success">Photo &lt;b&gt;saved&lt;/b&gt;.</p>' in page
+    assert await flashes_on_session(db_session) == []
+    assert "flash--success" not in (await client.get("/")).text
+
+
+async def test_a_refused_form_post_keeps_the_flash_for_the_next_page(
+    client: AsyncClient, admin: User
+) -> None:
+    await sign_in(client, admin)
+    page = (await client.get("/account")).text
+    await client.get("/test/flash", params={"text": "Kept for later"})
+    refused = await client.post(
+        "/account/profile", data={"csrf_token": csrf_token(page), "name": "", "email": ""}
+    )
+    assert refused.status_code == 400
+    assert "Kept for later" not in refused.text
+    assert "Kept for later" in (await client.get("/")).text
+
+
+async def test_a_flash_rolled_back_with_its_change_is_never_shown(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    await sign_in(client, admin)
+    await client.get("/test/flash-rolled-back")
+    assert "Never saved" not in (await client.get("/")).text
+    assert await flashes_on_session(db_session) == []
+
+
+async def test_the_status_region_is_there_without_messages(
+    client: AsyncClient, admin: User
+) -> None:
+    await sign_in(client, admin)
+    page = (await client.get("/")).text
+    assert '<div class="flash-messages" role="status" data-announce>' in page
+    assert "flash--" not in page
+
+
+# Municipality switcher
+
+
+@pytest.fixture
+def two_municipalities(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def choices(db: AsyncSession, user: User) -> list[MunicipalityChoice]:
+        if user.role is UserRole.ADMIN:
+            return [DWIGHT, PONTIAC]
+        return [choice for choice in (DWIGHT, PONTIAC) if choice.id == user.municipality_id]
+
+    monkeypatch.setattr(shell, "municipality_choices", choices)
+
+
+async def test_no_switcher_without_municipalities(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    assert "municipality-switcher" not in (await client.get("/")).text
+    assert (await client.get("/test/current")).text == "None"
+
+
+@pytest.mark.usefixtures("two_municipalities")
+async def test_a_user_with_one_municipality_works_on_it_without_a_switcher(
+    client: AsyncClient, representative: User
+) -> None:
+    await sign_in(client, representative)
+    assert "municipality-switcher" not in (await client.get("/")).text
+    assert (await client.get("/test/current")).text == str(PONTIAC.id)
+
+
+@pytest.mark.usefixtures("two_municipalities")
+async def test_the_admin_switches_and_the_choice_is_remembered(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    await sign_in(client, admin)
+    page = (await client.get("/activity?action=published")).text
+    assert '<label for="municipality-switcher">Municipality</label>' in page
+    assert '<option value="" selected>Choose a municipality</option>' in page
+    assert f'<option value="{DWIGHT.id}">Dwight</option>' in page
+    assert (await client.get("/test/current")).text == "None"
+
+    response = await client.post(
+        "/municipality",
+        data={
+            "csrf_token": csrf_token(page),
+            "municipality": str(PONTIAC.id),
+            "next": "/activity?action=published",
+        },
+    )
+    assert (response.status_code, response.headers["location"]) == (
+        303,
+        "/activity?action=published",
+    )
+    assert await db_session.scalar(select(UserSession.municipality_id)) == PONTIAC.id
+    page = (await client.get("/")).text
+    assert f'<option value="{PONTIAC.id}" selected>Pontiac</option>' in page
+    assert "Choose a municipality" not in page
+    assert (await client.get("/test/current")).text == str(PONTIAC.id)
+
+
+@pytest.mark.usefixtures("two_municipalities")
+@pytest.mark.parametrize("value", [str(uuid.uuid4()), "not-an-id"])
+async def test_switching_to_a_municipality_not_offered_is_not_found(
+    client: AsyncClient, db_session: AsyncSession, admin: User, value: str
+) -> None:
+    await sign_in(client, admin)
+    token = csrf_token((await client.get("/")).text)
+    response = await client.post("/municipality", data={"csrf_token": token, "municipality": value})
+    assert response.status_code == 404
+    assert await db_session.scalar(select(UserSession.municipality_id)) is None
+
+
+@pytest.mark.usefixtures("two_municipalities")
+async def test_choosing_nothing_changes_nothing(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    token = csrf_token((await client.get("/")).text)
+    response = await client.post(
+        "/municipality",
+        data={"csrf_token": token, "municipality": "", "next": "https://example.com/"},
+    )
+    assert (response.status_code, response.headers["location"]) == (303, "/")
+
+
+@pytest.mark.usefixtures("two_municipalities")
+async def test_a_representative_cannot_switch_to_another_municipality(
+    client: AsyncClient, representative: User
+) -> None:
+    await sign_in(client, representative)
+    token = csrf_token((await client.get("/")).text)
+    response = await client.post(
+        "/municipality", data={"csrf_token": token, "municipality": str(DWIGHT.id)}
+    )
+    assert response.status_code == 404
+
+
+# Confirmation pages
+
+
+async def test_a_confirmation_page_posts_without_javascript(
+    client: AsyncClient, admin: User
+) -> None:
+    await sign_in(client, admin)
+    response = await client.get("/test/confirm")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    html = response.text
+    assert "<h1>Delete this photo?</h1>" in html
+    assert "<li>Its public page stops working.</li>" in html
+    assert '<form class="confirm-form" method="post" action="/test/delete">' in html
+    assert 'name="csrf_token"' in html
+    assert '<input type="hidden" name="photo" value="1">' in html
+    assert '<button class="button button--danger" type="submit">Delete the photo</button>' in html
+    assert '<a class="confirm-form__cancel" href="/photos/1">Cancel</a>' in html
+    assert "confirm(" not in html
