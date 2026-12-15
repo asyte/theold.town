@@ -95,7 +95,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.025](M1/closed/M1.025-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
 | [M1.026](M1/closed/M1.026-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.023 M1.025 M1.037 |
 | [M1.027](M1/closed/M1.027-tile-generation-job.md) | Per-municipality tile generation job | M1.026 M1.011 |
-| [M1.028](M1/M1.028-publish-municipality.md) | Publish and unpublish a municipality | M1.024 M1.027 |
+| [M1.028](M1/closed/M1.028-publish-municipality.md) | Publish and unpublish a municipality | M1.024 M1.027 |
 | [M1.037](M1/closed/M1.037-municipality-place-lookup.md) | Find a municipality by name and fetch its outline | M1.023 M1.011 |
 
 **Photos and images**

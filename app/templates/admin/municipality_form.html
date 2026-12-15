@@ -2,7 +2,7 @@
 form comes back with its problems in a summary at the top and under each field.
 
 A draft links to its preview, a published municipality to its site (app/hosts.py).
-Only the admin sees the subdomain and plan fields, and the archive actions. For a
+Only the admin sees the subdomain and plan fields and can change status. For a
 municipality that was ever published, a changed subdomain needs the
 `confirm_rename` box ticked: its old links then redirect for `redirect_days`.
 
@@ -12,6 +12,9 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import input, textarea, select, checkbox, checkboxes, error_summary, button with context %}
 {% from "components/map.html" import map_head, map, map_scripts with context %}
+{% macro publish_check(problem, href, passed) %}
+  <li>{% if problem %}<a href="{{ href }}">{{ problem }}</a>{% else %}{{ passed }}{% endif %}</li>
+{% endmacro %}
 {% if municipality %}
 {% set heading = _("Edit %(name)s", name=municipality.name) %}
 {% else %}
@@ -30,15 +33,15 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 <p>{{ _("Status: %(status)s", status=status) }}</p>
 {% if municipality.status.value == "draft" %}
 <p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("Preview the site") }}</a> {{ _("(the public cannot see a draft)") }}</p>
-{% elif municipality.status.value == "published" %}
-<p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("View the site") }}</a></p>
+{% elif public_url %}
+<p>{{ _("Public site") }} <a href="{{ public_url }}">{{ public_url }}</a></p>
 {% endif %}
 {% if is_admin %}
-<p><a href="/municipalities/{{ municipality.id }}/map">{{ _("Map settings") }}</a> {{ _("(tile areas and default view)") }}</p>
+<p><a id="map-settings" href="{{ action }}/map">{{ _("Map settings") }}</a> {{ _("(tile areas and default view)") }}</p>
 {% endif %}
 {% endif %}
 
-{{ error_summary(errors, ids={"place": "place-heading"}) }}
+{{ error_summary(errors, ids={"place": "place-heading", "view": "map-settings", "tiles": "map-settings"}) }}
 
 {% if not municipality %}
 {% if form.place %}
@@ -89,8 +92,8 @@ there is none (`outline_problem`). The place and outline go back in hidden field
   {% endif %}
   {% endif %}
 
-  {{ textarea("description", _("Description (optional)"), value=form.description, errors=errors,
-      hint=_("A few sentences about the place, shown on its public site."),
+  {{ textarea("description", _("Description"), value=form.description, errors=errors,
+      hint=_("Write a few sentences about the place for its public site. A description is required to publish."),
       attrs={"maxlength": description_max, "rows": 6}) }}
 
   {{ checkboxes("languages", _("Languages"), language_options, values=form.languages, errors=errors,
@@ -108,6 +111,28 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 </form>
 
 {% if municipality and is_admin %}
+{% if municipality.status.value == "draft" %}
+<section class="account-section" aria-labelledby="publish-heading">
+  <h2 id="publish-heading">{{ _("Publish") }}</h2>
+  <p>{{ _("Publishing makes the saved draft public. Save any changes first.") }}</p>
+  <ul>
+    {{ publish_check(publish_problems.view, action ~ "/map#view-heading", _("The default map view is set.")) }}
+    {{ publish_check(publish_problems.tiles, action ~ "/map", _("Map tiles are ready.")) }}
+    {{ publish_check(publish_problems.languages, "#languages", _("At least one language is selected.")) }}
+    {{ publish_check(publish_problems.description, "#description", _("The description is saved.")) }}
+  </ul>
+  <form method="post" action="{{ action }}/publish">
+    {{ csrf_field() }}
+    {{ button(_("Publish the municipality"), attrs={"disabled": publish_problems|length > 0}) }}
+  </form>
+</section>
+{% elif municipality.status.value == "published" %}
+<section class="account-section" aria-labelledby="unpublish-heading">
+  <h2 id="unpublish-heading">{{ _("Unpublish") }}</h2>
+  <p>{{ _("Unpublishing hides the site from visitors and returns it to draft.") }}</p>
+  <p><a class="button button--secondary" href="{{ action }}/unpublish">{{ _("Unpublish the municipality") }}</a></p>
+</section>
+{% endif %}
 <section class="account-section" aria-labelledby="archive-heading">
   {% if municipality.status.value == "archived" %}
   <h2 id="archive-heading">{{ _("Unarchive") }}</h2>
