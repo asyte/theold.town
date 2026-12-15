@@ -6,6 +6,8 @@
     theoldtown user list
     theoldtown user deactivate --email EMAIL
     theoldtown user activate --email EMAIL
+    theoldtown basemap overview                          a new world overview map
+    theoldtown basemap extract OUT --bbox W,S,E,N        cut an area from the basemap
 
 The admin is created and recovered only here, by someone with access to the server:
 there is no web-based bypass (docs/design.md, Security: Recovery). Run it on the
@@ -26,9 +28,13 @@ up in the shell's history or the process list.
 """
 
 import asyncio
+import json
+import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Annotated
 
+import httpx
 import typer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,10 +43,12 @@ from app.auth.password_policy import describe, password_problems
 from app.auth.passwords import hash_password_sync
 from app.auth.security_events import record_event
 from app.auth.sessions import active_sessions, end_other_sessions
-from app.config import ConfigError, get_settings
+from app.config import ConfigError, Settings, get_settings
 from app.db import dispose_engines, get_sessionmaker
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
+from app.storage import close_storages, get_storage
+from app.tiles.basemap import BasemapError, BBox, extract, latest_build, refresh_overview
 
 
 def _typer(help_text: str) -> typer.Typer:
@@ -53,15 +61,20 @@ def _typer(help_text: str) -> typer.Typer:
     )
 
 
-cli = _typer("Set up and recover The Old Town's accounts. Run on the server, in the app directory.")
+cli = _typer(
+    "Set up and recover The Old Town's accounts, and look after its maps. Run on the "
+    "server, in the app directory."
+)
 admin_cli = _typer("The admin account.")
 password_cli = _typer("Passwords.")
 sessions_cli = _typer("Signed-in sessions.")
 user_cli = _typer("All accounts.")
+basemap_cli = _typer("The basemap: OpenStreetMap tiles from the daily Protomaps build.")
 cli.add_typer(admin_cli, name="admin")
 cli.add_typer(password_cli, name="password")
 cli.add_typer(sessions_cli, name="sessions")
 cli.add_typer(user_cli, name="user")
+cli.add_typer(basemap_cli, name="basemap")
 
 Email = Annotated[str, typer.Option("--email", help="The account's email address.")]
 
@@ -291,6 +304,86 @@ def activate_user(email: Email) -> None:
             "It has no password yet: set one with "
             f"`theoldtown password reset --email {stored_email}`."
         )
+
+
+# The basemap (app/tiles/basemap.py)
+
+
+def _run_async[T](work: Awaitable[T]) -> T:
+    async def main() -> T:
+        try:
+            return await work
+        finally:
+            await close_storages()
+
+    return asyncio.run(main())
+
+
+@basemap_cli.command("overview")
+def make_overview(
+    source: Annotated[
+        str | None,
+        typer.Option(help="A PMTiles file or URL to cut from (default: the newest build)."),
+    ] = None,
+) -> None:
+    """Cut a new world overview map and make it current. Takes a minute or two."""
+    settings = get_settings()
+    try:
+        overview = _run_async(refresh_overview(get_storage(settings), settings, source=source))
+    except BasemapError as exc:
+        raise _fail(f"No new overview map: {exc}") from exc
+    typer.echo(
+        f"The overview map is now {overview.path} (zoom 0-{overview.max_zoom}, "
+        f"build of {overview.build_day})."
+    )
+
+
+def _bbox(value: str) -> BBox:
+    try:
+        west, south, east, north = (float(part) for part in value.split(","))
+        return BBox(west, south, east, north)
+    except ValueError as exc:
+        raise typer.BadParameter("give west,south,east,north in degrees") from exc
+
+
+@basemap_cli.command("extract")
+def extract_area(
+    output: Annotated[Path, typer.Argument(help="The PMTiles file to write.")],
+    bbox: Annotated[
+        str | None, typer.Option(help="The area: west,south,east,north in degrees.")
+    ] = None,
+    region: Annotated[
+        Path | None, typer.Option(help="The area: a GeoJSON Polygon or MultiPolygon file.")
+    ] = None,
+    max_zoom: Annotated[int, typer.Option(min=0, max=15)] = 15,
+    source: Annotated[
+        str | None,
+        typer.Option(help="A PMTiles file or URL to cut from (default: the newest build)."),
+    ] = None,
+) -> None:
+    """Cut an area out of the basemap into a local file, without downloading the
+    rest. For trying an area out; municipalities' tiles are made by a job."""
+    if (bbox is None) == (region is None):
+        raise _fail("Give the area with --bbox or --region (one of them).")
+    settings = get_settings()
+    area = _bbox(bbox) if bbox is not None else None
+    shape = json.loads(region.read_text(encoding="utf-8")) if region is not None else None
+    started = time.monotonic()
+    try:
+        if source is None:
+            source = _run_async(_newest_build_url(settings))
+        extract(source, output, settings, max_zoom=max_zoom, bbox=area, region=shape)
+    except BasemapError as exc:
+        raise _fail(str(exc)) from exc
+    size = output.stat().st_size / 1_000_000
+    typer.echo(
+        f"Wrote {output} ({size:.1f} MB) in {time.monotonic() - started:.0f}s from {source}."
+    )
+
+
+async def _newest_build_url(settings: Settings) -> str:
+    async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
+        return (await latest_build(client, settings.basemap_builds_url)).url
 
 
 def main() -> None:

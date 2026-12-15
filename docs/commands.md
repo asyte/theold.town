@@ -38,6 +38,17 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 
 Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) or <http://pontiac.localhost> (a municipality). With `DEV_PORT=8000` in `.env`, add `:8000` to each URL.
 
+## Maps
+
+The basemap and its tools: [ops/basemap.md](ops/basemap.md).
+
+| To | Run |
+| --- | --- |
+| Install the `pmtiles` program into `.venv` (safe to run again) | `python scripts/install-pmtiles.py` |
+| Make a new world overview map (the dashboard's map) | `theoldtown basemap overview` |
+| Cut an area from the online basemap into a file, to try it out | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (`--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
+| Move MapLibre, pmtiles.js, the fonts, sprites and style to new versions (needs Node.js) | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
+
 ## Database
 
 First-time database setup, with checks: [setup.md](setup.md).

@@ -82,6 +82,10 @@ jobs:
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install -r requirements-dev.txt -e .
 
+      - name: pmtiles (map tiles)
+        # The pinned release, checked against its checksum (scripts/pmtilesinstall.py).
+        run: python scripts/install-pmtiles.py
+
       - name: Chromium for the browser tests
         # The browser and the system libraries it needs (tests/e2e/).
         run: python -m playwright install --with-deps chromium
@@ -156,6 +160,9 @@ jobs:
           "$PWD\.venv\Scripts" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           .venv\Scripts\python -m pip install --upgrade pip
           .venv\Scripts\python -m pip install -r requirements-dev.txt -e .
+
+      - name: pmtiles (map tiles)
+        run: python scripts/install-pmtiles.py
 
       - name: ruff check
         run: ruff check --output-format=github

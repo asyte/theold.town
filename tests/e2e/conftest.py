@@ -88,10 +88,12 @@ def free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def e2e_settings(database_url: str) -> Settings:
+def e2e_settings(database_url: str, tmp_path_factory: pytest.TempPathFactory) -> Settings:
+    """Settings for the test server, with local storage in a folder of its own."""
     return Settings(
         _env_file=None,  # type: ignore[call-arg]
         database_url=database_url,
+        local_storage_dir=tmp_path_factory.mktemp("storage"),
         redis_url="redis://localhost:6379/15",
         secret_key="test-secret-key-that-is-long-enough-000000",
         altcha_hmac_key="test-altcha-key-that-is-long-enough-000000",

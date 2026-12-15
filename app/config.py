@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     s3_public_bucket: str | None = None
     cdn_base_url: str | None = None
 
+    # --- Map tiles -----------------------------------------------------------
+    # The `pmtiles` program (scripts/install-pmtiles.py puts it in .venv), and the
+    # folder of the daily Protomaps builds it cuts areas from (app/tiles/basemap.py).
+    pmtiles_bin: str = "pmtiles"
+    basemap_builds_url: str = "https://build.protomaps.com"
+
     # --- Email (optional) ----------------------------------------------------
     smtp_host: str | None = None
     smtp_port: int = 587
@@ -121,7 +127,7 @@ class Settings(BaseSettings):
             ) from None
         return value
 
-    @field_validator("cdn_base_url")
+    @field_validator("cdn_base_url", "basemap_builds_url")
     @classmethod
     def _strip_trailing_slash(cls, value: str | None) -> str | None:
         return value.rstrip("/") if value else value

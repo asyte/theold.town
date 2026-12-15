@@ -35,10 +35,11 @@ py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt -e .
 python -m playwright install chromium
+python scripts/install-pmtiles.py
 pre-commit install
 ```
 
-`playwright install chromium` downloads the browser the browser tests (`tests/e2e/`) drive; without it they are skipped.
+`playwright install chromium` downloads the browser the browser tests (`tests/e2e/`) drive; without it they are skipped. `install-pmtiles.py` puts the `pmtiles` program, which cuts map areas from the online basemap, into `.venv\Scripts` after checking its download against a pinned checksum; without it the tile tests are skipped.
 
 If PowerShell refuses to run `Activate.ps1`, allow local scripts once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
@@ -119,6 +120,8 @@ This starts the processes listed in `Procfile.dev`. First it runs the database m
 - <http://pontiac.localhost>: a municipality's site, once it is published. A draft answers 404; open it from its page in the admin panel with "Preview the site". An archived municipality's site answers 410, and a name no municipality has answers 404.
 - <http://localhost/healthz>: the app's version and whether it reaches the database (any host)
 
+The dashboard shows a world map once one has been made: run `theoldtown basemap overview` once (about a minute; see [ops/basemap.md](ops/basemap.md)).
+
 The `Host` header picks the site (`app/hosts.py`): anything that is not `localhost` or a single name in front of it, such as `127.0.0.1` or `a.b.localhost`, gets 404 for every page except `/healthz`.
 
 Windows lets any program use port 80 without administrator rights. If another program already uses it (`Get-NetTCPConnection -LocalPort 80 -State Listen` shows it; IIS and some other Windows services take it), add `DEV_PORT=8000` to `.env`, and every URL then carries the port: `http://admin.localhost:8000`. Only the runner reads `DEV_PORT`, so `.env.example` (which lists the app's settings) does not include it.
@@ -137,9 +140,8 @@ Tests that need the database (marked `db`) use `theoldtown_test`. At the start o
 
 ## Tools added by later tasks
 
-Later tasks add more tools to this page. Each prefers a Windows build or a Python wheel, and uses WSL only for software with no Windows version:
+The **pmtiles** program is installed in [step 2](#2-python-312). Later tasks add more tools to this page. Each prefers a Windows build or a Python wheel, and uses WSL only for software with no Windows version:
 
-- **pmtiles** command-line tool, Windows binary: basemap extracts (M1.025).
 - **pyosmium**, from its Windows wheels: OpenStreetMap imports (M2.005).
 - **GDAL**, through the `rasterio` wheels or OSGeo4W: historical map tiles (M4.008).
 - **Valhalla**, in WSL2: walking directions (M5.008).

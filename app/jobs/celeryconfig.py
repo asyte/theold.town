@@ -56,4 +56,9 @@ beat_schedule = {
         "task": "app.auth.purge_old_security_events",
         "schedule": crontab(hour=3, minute=50),
     },
+    # A few times a year: the world overview map (app/tiles/basemap.py).
+    "refresh-overview-map": {
+        "task": "app.tiles.refresh_overview_map",
+        "schedule": crontab(day_of_month=2, month_of_year="1,4,7,10", hour=4, minute=15),
+    },
 }

@@ -1,0 +1,40 @@
+{#- A map from the self-hosted basemap (app/static/js/map.js). Import with context:
+
+    {% from "components/map.html" import map_head, map, map_scripts with context %}
+
+Put `map_head()` in the head block and `map_scripts()` in the scripts block, and
+render the page with `map_page_headers(settings)` (app/security_headers.py), whose
+Content Security Policy lets the map read tiles from the CDN.
+
+The versioned folders below are written by scripts/mapvendor.py: change them here
+when it moves to a new version. -#}
+{% set maplibre_dir = "vendor/maplibre-gl-6.22.0" %}
+{% set pmtiles_dir = "vendor/pmtiles-4.5.0" %}
+
+{% macro map_head() %}
+<link rel="stylesheet" href="{{ static_url(maplibre_dir ~ '/maplibre-gl.css') }}">
+{% endmacro %}
+
+{% macro map_scripts() %}
+<script src="{{ static_url(pmtiles_dir ~ '/pmtiles.js') }}" defer></script>
+<script type="module" src="{{ static_url('js/map.js') }}"></script>
+{% endmacro %}
+
+{#- `label` names the map for screen readers (MapLibre puts it on the map's canvas,
+which it makes a landmark region). `tiles_url` is the PMTiles file. -#}
+{% macro map(tiles_url, label, zoom=1, lat=20, lng=0) %}
+{% set locale = {
+  "Map.Title": label,
+  "AttributionControl.ToggleAttribution": _("Show or hide the map credits"),
+  "NavigationControl.ZoomIn": _("Zoom in"),
+  "NavigationControl.ZoomOut": _("Zoom out"),
+  "NavigationControl.ResetBearing": _("Turn the map back to north"),
+} %}
+<div class="map"
+  data-map
+  data-maplibre="{{ static_url(maplibre_dir ~ '/maplibre-gl.mjs') }}"
+  data-style="{{ static_url('map/style.json') }}"
+  data-tiles="{{ tiles_url }}"
+  data-zoom="{{ zoom }}" data-lat="{{ lat }}" data-lng="{{ lng }}"
+  data-locale='{{ locale|tojson }}'></div>
+{% endmacro %}

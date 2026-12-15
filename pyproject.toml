@@ -108,7 +108,7 @@ select = [
 "tests/**" = ["S101", "S105", "S106"]  # assert is how pytest works; test passwords are fake
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "devdb", "devrun"]  # devdb, devrun: modules in scripts/
+known-first-party = ["app", "devdb", "devrun", "mapvendor", "pmtilesinstall"]  # modules in scripts/
 
 # --- mypy -----------------------------------------------------------------
 # Strict on app/ from the first commit (owner decision 2026-12-11).
@@ -120,7 +120,7 @@ known-first-party = ["app", "devdb", "devrun"]  # devdb, devrun: modules in scri
 python_version = "3.12"
 strict = true
 # scripts/: the development tools (dev-*.py are thin wrappers around these modules).
-files = ["app", "scripts/devdb.py", "scripts/devrun.py"]
+files = ["app", "scripts/devdb.py", "scripts/devrun.py", "scripts/mapvendor.py", "scripts/pmtilesinstall.py"]
 mypy_path = "scripts"
 plugins = ["pydantic.mypy"]
 warn_unreachable = true

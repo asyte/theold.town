@@ -1,0 +1,243 @@
+"""Fetch the map's browser files and build its style, from pinned, checked sources.
+
+    python scripts/vendor-map-assets.py
+
+Writes, replacing what was there:
+
+- `app/static/vendor/maplibre-gl-{version}/`: MapLibre GL JS (ES modules: the
+  library, its worker, its CSS) and its license.
+- `app/static/vendor/pmtiles-{version}/`: the pmtiles protocol for MapLibre
+  (`pmtiles.js`, which sets the global `pmtiles`) and its license.
+- `app/static/map/fonts/`: the glyphs (font PBFs) the style uses, and their license.
+- `app/static/map/sprites/`: the light sprite sheets, and their license.
+- `app/static/map/style.json`: the Protomaps "light" style in English, with our
+  changes (`adjust_style`), and the style's license as `app/static/map/LICENSE.md`.
+
+The output is committed; this script only runs to move to new versions. Change the
+version, URL and checksum below together, run it, and look at a map before
+committing. Building the style runs the Protomaps style package with Node.js, which
+is needed for this script only.
+
+Every download is checked against its pinned SHA-256 (or the npm registry's SHA-512
+integrity) before anything is written.
+"""
+
+import base64
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+STATIC = REPO_ROOT / "app" / "static"
+VENDOR = STATIC / "vendor"
+MAP = STATIC / "map"
+
+MAPLIBRE_VERSION = "6.22.0"
+PMTILES_JS_VERSION = "4.5.0"
+BASEMAPS_VERSION = "5.7.2"
+ASSETS_COMMIT = "028c18f713baecad011301ff7a69acc39bcc2ae7"  # protomaps/basemaps-assets
+
+FLAVOR = "light"
+LANGUAGE = "en"
+FONTS = ("Noto Sans Regular", "Noto Sans Medium", "Noto Sans Italic")
+SPRITE_FILES = ("light.json", "light.png", "light@2x.json", "light@2x.png")
+
+SOURCE = "protomaps"
+"""The style's one vector source. Its URL is set by the page (`app/static/js/map.js`)."""
+SOURCE_PLACEHOLDER = "pmtiles://set-by-the-page"
+GLYPHS_URL = "/static/map/fonts/{fontstack}/{range}.pbf"
+SPRITE_URL = "/static/map/sprites/light"
+ATTRIBUTION = (
+    '<a href="https://protomaps.com">Protomaps</a> '
+    '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+)
+
+REMOVED_LAYERS = frozenset({"pois", "address_label"})
+"""Points of interest and house numbers: they would crowd and compete with the photo
+markers drawn on top of the map."""
+
+
+@dataclass(frozen=True)
+class Download:
+    url: str
+    sha256: str | None = None
+    sha512_integrity: str | None = None  # npm's "sha512-<base64>"
+
+
+MAPLIBRE = Download(
+    f"https://registry.npmjs.org/maplibre-gl/-/maplibre-gl-{MAPLIBRE_VERSION}.tgz",
+    sha512_integrity="sha512-lJvy2ribYNUFdCkhbQd2O4vxIFXMidCwvmGb9t8YVoghX9OEjjr4aerE55heC0QbjkQ7Ajby2U7zjBj4jcxCNg==",
+)
+PMTILES_JS = Download(
+    f"https://registry.npmjs.org/pmtiles/-/pmtiles-{PMTILES_JS_VERSION}.tgz",
+    sha512_integrity="sha512-CBeD4SoUluFziGdy/8k7FOjQxQy486n+929W/tWophauvMICpkZ26vGBWhDt/6b1FZQWNaf4jFdT/5+q0Wii5w==",
+)
+BASEMAPS = Download(
+    f"https://registry.npmjs.org/@protomaps/basemaps/-/basemaps-{BASEMAPS_VERSION}.tgz",
+    sha512_integrity="sha512-K1Yk6bWdULulYg+R2QRVXx4NzJZan5YQhpejEG0c1/sXruJrfPIPZuakpf3jwAgVmjIRVQwAv+yRafDeN0aaUQ==",
+)
+ASSETS = Download(
+    f"https://codeload.github.com/protomaps/basemaps-assets/tar.gz/{ASSETS_COMMIT}",
+    sha256="57e40e8c512bd8042d0a3a251f19d0d1c8523ad963c666c3c6643bada4dc92d0",
+)
+# The npm packages of pmtiles and the basemap style carry no license file.
+PMTILES_LICENSE = Download(
+    "https://raw.githubusercontent.com/protomaps/PMTiles/"
+    "2a924423ca7db9a17157e5b17cb50437ac2c5f62/LICENSE",
+    sha256="0371c38f338835f7fc13ed71176f3d92144e22c8b736a31cced57adbbeb647b3",
+)
+BASEMAPS_LICENSE = Download(
+    "https://raw.githubusercontent.com/protomaps/basemaps/"
+    "42ffaaa4a85a41bfcb23e43cc0f5b492a5eca123/LICENSE.md",
+    sha256="74f975cfedd168098c43b5cfd6e587e40604684c4ffcec3e90d24b3b09c061b0",
+)
+SPRITES_LICENSE = Download(
+    "https://raw.githubusercontent.com/tangrams/icons/"
+    "92510779634f4a006c61ea70e50cb8c52c765a81/LICENSE.md",
+    sha256="46d0ca73c10d7366ef7bf3932d8508267096393ccc9ef3a41d1b1d1fe37023f1",
+)
+
+
+class VendorError(Exception):
+    """A download did not match its checksum, or a file was missing."""
+
+
+def fetch(download: Download) -> bytes:
+    # Only the pinned https URLs above.
+    request = urllib.request.Request(download.url, headers={"User-Agent": "theold.town-vendor"})  # noqa: S310
+    with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310
+        data: bytes = response.read()
+    check(data, download)
+    return data
+
+
+def check(data: bytes, download: Download) -> None:
+    if download.sha256 is not None:
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != download.sha256:
+            raise VendorError(f"{download.url}: SHA-256 is {actual}, expected {download.sha256}")
+    elif download.sha512_integrity is not None:
+        actual = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+        if actual != download.sha512_integrity:
+            raise VendorError(f"{download.url}: integrity is {actual}")
+    else:
+        raise VendorError(f"{download.url}: no checksum pinned")
+
+
+def tar_files(archive: bytes) -> dict[str, bytes]:
+    """Every regular file in a `.tar.gz`, by its path without the top folder."""
+    files: dict[str, bytes] = {}
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tarred:
+        for member in tarred.getmembers():
+            if not member.isfile():
+                continue
+            extracted = tarred.extractfile(member)
+            if extracted is not None:
+                files[member.name.split("/", 1)[1]] = extracted.read()
+    return files
+
+
+def write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def fresh_folder(path: Path) -> Path:
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+    return path
+
+
+def vendor_maplibre() -> None:
+    for old in VENDOR.glob("maplibre-gl-*"):
+        shutil.rmtree(old)
+    files = tar_files(fetch(MAPLIBRE))
+    target = fresh_folder(VENDOR / f"maplibre-gl-{MAPLIBRE_VERSION}")
+    for name in ("maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl.css"):
+        write(target / name, files[f"dist/{name}"])
+    write(target / "LICENSE.txt", files["LICENSE.txt"])
+
+
+def vendor_pmtiles() -> None:
+    for old in VENDOR.glob("pmtiles-*"):
+        shutil.rmtree(old)
+    files = tar_files(fetch(PMTILES_JS))
+    target = fresh_folder(VENDOR / f"pmtiles-{PMTILES_JS_VERSION}")
+    write(target / "pmtiles.js", files["dist/pmtiles.js"])
+    write(target / "LICENSE", fetch(PMTILES_LICENSE))
+
+
+def vendor_fonts_and_sprites() -> None:
+    files = tar_files(fetch(ASSETS))
+    fonts = fresh_folder(MAP / "fonts")
+    for font in FONTS:
+        found = {path: data for path, data in files.items() if path.startswith(f"fonts/{font}/")}
+        if not found:
+            raise VendorError(f"no glyphs for {font!r} in basemaps-assets")
+        for path, data in found.items():
+            write(fonts / path.removeprefix("fonts/"), data)
+    write(fonts / "OFL.txt", files["fonts/OFL.txt"])
+    sprites = fresh_folder(MAP / "sprites")
+    for name in SPRITE_FILES:
+        write(sprites / name, files[f"sprites/v4/{name}"])
+    write(sprites / "LICENSE.md", fetch(SPRITES_LICENSE))
+
+
+def protomaps_layers() -> list[dict[str, Any]]:
+    """The Protomaps style's layers for `FLAVOR` and `LANGUAGE`, made by its own
+    package (run with Node.js)."""
+    files = tar_files(fetch(BASEMAPS))
+    with tempfile.TemporaryDirectory() as folder:
+        package = Path(folder) / "basemaps.cjs"
+        package.write_bytes(files["dist/cjs/index.cjs"])
+        script = (
+            f"const b = require({json.dumps(str(package))});"
+            f"const layers = b.layers({json.dumps(SOURCE)}, b.namedFlavor({json.dumps(FLAVOR)}),"
+            f" {{lang: {json.dumps(LANGUAGE)}}});"
+            "process.stdout.write(JSON.stringify(layers));"
+        )
+        result = subprocess.run(  # noqa: S603 (a fixed script; the package path is ours)
+            ["node", "-e", script]  # noqa: S607 (Node.js on PATH), capture_output=True, text=True, check=True, encoding="utf-8"
+        )
+    layers: list[dict[str, Any]] = json.loads(result.stdout)
+    return layers
+
+
+def adjust_style(layers: list[dict[str, Any]]) -> dict[str, Any]:
+    """The style document: our glyphs, sprites and source, without `REMOVED_LAYERS`."""
+    return {
+        "version": 8,
+        "name": f"The Old Town ({FLAVOR}, from Protomaps basemaps {BASEMAPS_VERSION})",
+        "glyphs": GLYPHS_URL,
+        "sprite": SPRITE_URL,
+        "sources": {
+            SOURCE: {"type": "vector", "url": SOURCE_PLACEHOLDER, "attribution": ATTRIBUTION}
+        },
+        "layers": [layer for layer in layers if layer["id"] not in REMOVED_LAYERS],
+    }
+
+
+def build_style() -> None:
+    style = adjust_style(protomaps_layers())
+    (MAP / "style.json").write_text(
+        json.dumps(style, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
+    write(MAP / "LICENSE.md", fetch(BASEMAPS_LICENSE))
+
+
+def main() -> int:
+    vendor_maplibre()
+    vendor_pmtiles()
+    vendor_fonts_and_sprites()
+    build_style()
+    print(f"Wrote {VENDOR.relative_to(REPO_ROOT)} and {MAP.relative_to(REPO_ROOT)}.")
+    return 0
