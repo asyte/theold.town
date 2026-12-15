@@ -15,7 +15,7 @@ changed field before and after. A new item has no "before", a deleted one no
   <dt>{{ _("Item") }}</dt>
   <dd>{{ entry.entity_type }} <code>{{ entry.entity_id }}</code></dd>
   <dt>{{ _("Municipality") }}</dt>
-  <dd>{% if entry.municipality_id %}<code>{{ entry.municipality_id }}</code>{% else %}{{ _("None") }}{% endif %}</dd>
+  <dd>{% if municipality_name %}<a href="/municipalities/{{ entry.municipality_id }}">{{ municipality_name }}</a>{% else %}{{ _("None") }}{% endif %}</dd>
 </dl>
 
 <h2>{{ _("Changes") }}</h2>

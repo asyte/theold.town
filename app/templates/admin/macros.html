@@ -18,6 +18,8 @@ attributes to the control: `True` writes a bare attribute, `None` or `False` non
              attrs={"autocomplete": "email", "required": True}) }}
     {{ button(_("Save")) }}
 
+`checkbox` is one box; `checkboxes` a group sharing one name, in a fieldset.
+
 Tables: `sort_header` for a column the page can sort, with `aria-sort` on the
 column currently sorted. Pagination: `pagination`. Both build their links from
 `query`, the page's other query parameters as a dict (filters), with `query_url`.
@@ -74,6 +76,46 @@ given `_tie(...)`'s attributes. -#}
   {% endfor %}
 </select>
 {% endcall %}
+{%- endmacro %}
+
+{#- One checkbox, its label beside it. Posts `value` when ticked, nothing otherwise. -#}
+{% macro checkbox(name, label, checked=false, value="1", errors=none, hint=none, id=none, prefix="", attrs={}) -%}
+{% set field_id = prefix ~ (id or name|replace("_", "-")) %}
+{% set found = errors.get(name) if errors else none %}
+{% set described = ((field_id ~ "-hint") if hint else "") ~ (" " if hint and found else "") ~ ((field_id ~ "-error") if found else "") %}
+<div class="form__field form__field--checkbox{% if found %} form__field--error{% endif %}">
+  {% if found %}
+  <ul class="field-error" id="{{ field_id }}-error">{{ _messages(found) }}</ul>
+  {% endif %}
+  <div class="checkbox">
+    <input {{ _tie(field_id, name, described, found) }} type="checkbox" value="{{ value }}"{% if checked %} checked{% endif %}{{ _attributes(attrs) }}>
+    <label for="{{ field_id }}">{{ label }}</label>
+  </div>
+  {% if hint %}<p class="form__hint" id="{{ field_id }}-hint">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- A group of checkboxes sharing `name`, in a fieldset with `legend`. `options`:
+(value, label) pairs; those in `values` are ticked. The first box has the group's id,
+so the error summary's link lands on it; the others add `-2`, `-3`... -#}
+{% macro checkboxes(name, legend, options, values=[], errors=none, hint=none, id=none, prefix="", attrs={}) -%}
+{% set field_id = prefix ~ (id or name|replace("_", "-")) %}
+{% set found = errors.get(name) if errors else none %}
+{% set described = ((field_id ~ "-hint") if hint else "") ~ (" " if hint and found else "") ~ ((field_id ~ "-error") if found else "") %}
+<fieldset class="form__field form__fieldset{% if found %} form__field--error{% endif %}"{% if described %} aria-describedby="{{ described }}"{% endif %}>
+  <legend>{{ legend }}</legend>
+  {% if hint %}<p class="form__hint" id="{{ field_id }}-hint">{{ hint }}</p>{% endif %}
+  {% if found %}
+  <ul class="field-error" id="{{ field_id }}-error">{{ _messages(found) }}</ul>
+  {% endif %}
+  {% for option_value, option_label in options %}
+  {% set box_id = field_id if loop.first else field_id ~ "-" ~ loop.index %}
+  <div class="checkbox">
+    <input id="{{ box_id }}" name="{{ name }}" type="checkbox" value="{{ option_value }}"{% if option_value in values %} checked{% endif %}{% if found %} aria-invalid="true"{% endif %}{{ _attributes(attrs) }}>
+    <label for="{{ box_id }}">{{ option_label }}</label>
+  </div>
+  {% endfor %}
+</fieldset>
 {%- endmacro %}
 
 {#- The form's problems at its top, each a link to its field (`prefix` as given to

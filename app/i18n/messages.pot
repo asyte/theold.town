@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 03:21+0000\n"
+"POT-Creation-Date: 2026-12-15 07:33+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -86,7 +86,7 @@ msgstr ""
 msgid "Enter your name."
 msgstr ""
 
-#: app/admin/account.py app/auth/password_policy.py
+#: app/admin/account.py app/admin/municipalities.py app/auth/password_policy.py
 #, python-format
 msgid "Use at most %(max)d characters."
 msgstr ""
@@ -141,7 +141,7 @@ msgstr ""
 msgid "Uploaded"
 msgstr ""
 
-#: app/admin/activity.py
+#: app/admin/activity.py app/admin/municipalities.py
 msgid "Published"
 msgstr ""
 
@@ -149,7 +149,7 @@ msgstr ""
 msgid "Unpublished"
 msgstr ""
 
-#: app/admin/activity.py
+#: app/admin/activity.py app/admin/municipalities.py
 msgid "Archived"
 msgstr ""
 
@@ -171,6 +171,124 @@ msgstr ""
 
 #: app/admin/activity.py
 msgid "The end date is before the start date."
+msgstr ""
+
+#: app/admin/municipalities.py app/templates/admin/municipalities.html
+msgid "Municipalities"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Draft"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Free"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Paid"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Enter the municipality's name."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose a country from the list."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose at least one language."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose languages from the list."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose a language from the list."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose one of the languages ticked above."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose a plan from the list."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Enter a subdomain."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "Use %(min)d to %(max)d characters."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "This subdomain is reserved for the site. Choose another."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Use only letters, digits and hyphens, with no hyphen first or last."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Another municipality already uses this subdomain."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Tick the box to confirm the new subdomain."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is created, as a draft."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Nothing was changed."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "Your changes to %(name)s are saved."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "Archive %(name)s?"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "The municipality is taken off the public site. Nothing is deleted."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Its site says that it is no longer available."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Its photos, settings and history are kept."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "You can unarchive it later; it comes back as a draft."
+msgstr ""
+
+#: app/admin/municipalities.py app/templates/admin/municipality_form.html
+msgid "Archive the municipality"
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is archived."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid "%(name)s is unarchived. It is a draft until it is published again."
 msgstr ""
 
 #: app/admin/routes.py app/templates/admin/home.html
@@ -210,7 +328,8 @@ msgstr ""
 #: app/templates/admin/account.html app/templates/admin/activity.html
 #: app/templates/admin/activity_entry.html app/templates/admin/confirm.html
 #: app/templates/admin/error.html app/templates/admin/home.html
-#: app/templates/admin/sign_in.html
+#: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_form.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -218,7 +337,8 @@ msgstr ""
 msgid "Name and email"
 msgstr ""
 
-#: app/templates/admin/account.html
+#: app/templates/admin/account.html app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_form.html
 msgid "Name"
 msgstr ""
 
@@ -507,6 +627,155 @@ msgstr ""
 
 #: app/templates/admin/macros.html
 msgid "Next"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_form.html
+msgid "New municipality"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_form.html
+msgid "Subdomain"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+msgid "Status"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+msgid "Photos"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+#: app/templates/admin/municipality_form.html
+msgid "Plan"
+msgstr ""
+
+#. shown instead of a number not counted yet.
+#: app/templates/admin/municipalities.html
+msgid "Not counted yet"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+msgid "paid features granted"
+msgstr ""
+
+#: app/templates/admin/municipalities.html
+msgid "There are no municipalities yet."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#, python-format
+msgid "Edit %(name)s"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "All municipalities"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#, python-format
+msgid "Status: %(status)s"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "As the municipality writes it, such as Pontiac."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "State or region (optional)"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Country"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#, python-format
+msgid ""
+"The address of its public site: the subdomain followed by .%(domain)s. "
+"Letters, digits and hyphens."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+#, python-format
+msgid ""
+"Changing the subdomain breaks links to the old address. Visitors to it "
+"are sent to the new one for %(num)d day, then the old links stop working."
+msgid_plural ""
+"Changing the subdomain breaks links to the old address. Visitors to it "
+"are sent to the new one for %(num)d days, then the old links stop "
+"working."
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Change the subdomain anyway"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Description (optional)"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "A few sentences about the place, shown on its public site."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Languages"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid ""
+"The languages its public site is offered in. Only fully translated "
+"languages are listed."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Default language"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "For visitors whose browser asks for none of the languages above."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Grant every paid feature for free"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Turns the paid features on even on the free plan."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Save changes"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Create municipality"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Unarchive"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid ""
+"Unarchiving makes the municipality a draft again: still hidden from the "
+"public until it is published."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Unarchive the municipality"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Archive"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Archiving takes the municipality off the public site and keeps everything."
 msgstr ""
 
 #: app/templates/admin/sign_in.html

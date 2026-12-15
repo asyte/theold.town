@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI
 from app import errors, health
 from app.admin import account as admin_account
 from app.admin import activity as admin_activity
+from app.admin import municipalities as admin_municipalities
 from app.admin import routes as admin_routes
 from app.admin import shell as admin_shell
 from app.auth import routes as auth_routes
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(admin_routes.router)
     app.include_router(admin_account.router)
     app.include_router(admin_activity.router)
+    app.include_router(admin_municipalities.router)
     app.include_router(admin_shell.router)
     app.include_router(auth_routes.router)
     app.include_router(public_routes.homepage_router)

@@ -1,0 +1,39 @@
+{#- The municipalities the user may open (app/admin/municipalities.py), by name.
+The photo count waits for the photo table (M1.029). -#}
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Municipalities") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Municipalities") }}</h1>
+
+{% if is_admin %}
+<p class="page-actions"><a class="button" href="/municipalities/new">{{ _("New municipality") }}</a></p>
+{% endif %}
+
+{% if rows %}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Name") }}</th>
+      <th scope="col">{{ _("Subdomain") }}</th>
+      <th scope="col">{{ _("Status") }}</th>
+      <th scope="col">{{ _("Photos") }}</th>
+      <th scope="col">{{ _("Plan") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <th scope="row"><a href="/municipalities/{{ row.id }}">{{ row.name }}</a></th>
+      <td><code>{{ row.subdomain }}.{{ base_domain }}</code></td>
+      <td class="status status--{{ row.status_key }}">{{ row.status }}</td>
+      {# Translators: shown instead of a number not counted yet. #}
+      <td>{{ _("Not counted yet") }}</td>
+      <td>{{ row.plan }}{% if row.plan_override %} ({{ _("paid features granted") }}){% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>{{ _("There are no municipalities yet.") }}</p>
+{% endif %}
+{% endblock %}

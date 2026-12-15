@@ -167,13 +167,18 @@ async def test_a_signed_in_admin_lands_on_the_dashboard(client: AsyncClient, adm
     assert response.status_code == 200
     assert "<h1>Dashboard</h1>" in response.text
     assert "Welcome, Admin." in response.text
-    assert Nav(response.text).links == [("/", True), ("/activity", False), ("/account", False)]
+    assert Nav(response.text).links == [
+        ("/", True),
+        ("/municipalities", False),
+        ("/activity", False),
+        ("/account", False),
+    ]
     assert '<script src="/static/js/admin.js?v=' in response.text
 
 
 async def test_the_navigation_works(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
-    for path in ("/activity", "/account"):
+    for path in ("/municipalities", "/activity", "/account"):
         response = await client.get(path)
         assert response.status_code == 200
         assert [href for href, current in Nav(response.text).links if current] == [path]
@@ -184,7 +189,7 @@ async def test_representatives_see_only_their_items(
 ) -> None:
     await sign_in(client, representative)
     response = await client.get("/")
-    assert [href for href, _ in Nav(response.text).links] == ["/", "/account"]
+    assert [href for href, _ in Nav(response.text).links] == ["/", "/municipalities", "/account"]
 
 
 async def test_no_navigation_before_signing_in(client: AsyncClient) -> None:

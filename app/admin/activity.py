@@ -33,6 +33,7 @@ from app.db import get_session
 from app.hosts import SiteKind, site_route
 from app.i18n import N_, current_language, gettext
 from app.models.activity import ActivityAction, ActivityEntry
+from app.models.municipality import Municipality
 from app.models.user import User
 from app.templating import templates
 
@@ -172,15 +173,14 @@ def show_value(value: Any) -> str | None:
 
 async def _options(
     db: AsyncSession, user: User
-) -> tuple[list[uuid.UUID], list[tuple[uuid.UUID, str]], list[str]]:
+) -> tuple[list[tuple[uuid.UUID, str]], list[tuple[uuid.UUID, str]], list[str]]:
     """What the filters can choose from: the municipalities, users and entity types
     found in the entries `user` can see."""
     visible = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id).subquery()
-    municipalities = await db.scalars(
-        select(visible.c.municipality_id)
-        .where(visible.c.municipality_id.is_not(None))
-        .distinct()
-        .order_by(visible.c.municipality_id)
+    municipalities = await db.execute(
+        select(Municipality.id, Municipality.name)
+        .where(Municipality.id.in_(select(visible.c.municipality_id)))
+        .order_by(Municipality.name, Municipality.id)
     )
     actors = await db.execute(
         select(User.id, User.display_name)
@@ -191,7 +191,7 @@ async def _options(
         select(visible.c.entity_type).distinct().order_by(visible.c.entity_type)
     )
     return (
-        [found for found in municipalities if found is not None],
+        [(row.id, row.name) for row in municipalities],
         [(row.id, row.display_name) for row in actors],
         list(entity_types),
     )
@@ -262,7 +262,7 @@ async def activity_list(
             "filters": filters,
             "values": filters.values,
             "errors": filters.errors,
-            "municipality_options": [(str(found), str(found)) for found in municipalities],
+            "municipality_options": [(str(found), name) for found, name in municipalities],
             "actor_options": [(str(actor_id), name) for actor_id, name in actors],
             "entity_options": [(found, found) for found in entity_types],
             "actions": [(found.value, _action_label(request, found)) for found in ActivityAction],
@@ -294,6 +294,11 @@ async def activity_detail(
     if found is None:
         raise HTTPException(status_code=404)
     entry, name = found
+    municipality_name = None
+    if entry.municipality_id is not None:
+        municipality_name = await db.scalar(
+            select(Municipality.name).where(Municipality.id == entry.municipality_id)
+        )
     before, after = entry.before, entry.after
     changes = [
         {
@@ -311,6 +316,7 @@ async def activity_detail(
             "when": _when(request, entry.created_at),
             "actor": _actor_label(request, name),
             "action": _action_label(request, entry.action),
+            "municipality_name": municipality_name,
             "changes": changes,
             "has_before": before is not None,
             "has_after": after is not None,

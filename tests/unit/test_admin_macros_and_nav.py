@@ -50,7 +50,12 @@ def test_navigation_renders_only_registered_items() -> None:
 def test_the_app_registers_the_features_that_exist() -> None:
     import app.main  # noqa: F401  (imports every admin router)
 
-    assert [item.key for item in navigation.items()] == ["dashboard", "activity", "account"]
+    assert [item.key for item in navigation.items()] == [
+        "dashboard",
+        "municipalities",
+        "activity",
+        "account",
+    ]
 
 
 def test_admin_only_items_are_hidden_from_representatives() -> None:

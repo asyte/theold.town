@@ -6,7 +6,8 @@ Municipalities). Municipalities are archived, never deleted: the activity log an
 representatives point at them with foreign keys that refuse a delete.
 
 - `subdomain`: a DNS label, lowercase, 3 to 63 characters, not a reserved name
-  (`check_subdomain`). It can be renamed; M1.023 keeps the old one to redirect from.
+  (`check_subdomain`). It can be renamed: a published municipality's old subdomain
+  then redirects to the new one for a while (`SubdomainRedirect`).
 - `storage_key`: the municipality's storage namespace (`app/storage/keys.py`). Set
   from the subdomain when the municipality is created and never changed after, so
   renaming the subdomain moves no files. A trigger refuses any change in the
@@ -39,16 +40,18 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    ForeignKey,
     SmallInteger,
     String,
     Text,
+    delete,
     false,
     select,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
-from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 
 NAME_MAX_LENGTH = 100
 REGION_MAX_LENGTH = 100
@@ -354,3 +357,57 @@ async def free_storage_key(db: AsyncSession, subdomain: str) -> str:
         suffix = f"-{number}"
         candidate = base[: SUBDOMAIN_MAX_LENGTH - len(suffix)].rstrip("-") + suffix
     return candidate
+
+
+class SubdomainRedirect(UUIDPrimaryKeyMixin, Base):
+    """An old subdomain of a renamed municipality, redirected (301) to its current
+    one until `expires_at` (`SUBDOMAIN_REDIRECT_DAYS` after the rename), so links to
+    the old address keep working. Kept only for municipalities that were published:
+    a draft has no public links.
+
+    A municipality that takes the subdomain (the same one renamed back, or another)
+    ends the redirect (`release_subdomain`). Expired rows are ignored, and deleted
+    by the next rename.
+    """
+
+    __tablename__ = "subdomain_redirect"
+
+    subdomain: Mapped[str] = mapped_column(String(SUBDOMAIN_MAX_LENGTH), unique=True)
+    municipality_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("municipality.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    def __repr__(self) -> str:
+        return f"<SubdomainRedirect {self.subdomain} -> {self.municipality_id}>"
+
+
+async def release_subdomain(db: AsyncSession, subdomain: str) -> None:
+    """End any redirect from `subdomain`, because a municipality is taking it."""
+    await db.execute(delete(SubdomainRedirect).where(SubdomainRedirect.subdomain == subdomain))
+
+
+async def keep_old_subdomain(
+    db: AsyncSession, municipality: Municipality, old: str, until: datetime
+) -> None:
+    """Redirect `old`, the subdomain `municipality` is leaving, to it until `until`.
+    Deletes expired redirects on the way."""
+    await db.execute(
+        delete(SubdomainRedirect).where(
+            (SubdomainRedirect.subdomain == old) | (SubdomainRedirect.expires_at <= utc_now())
+        )
+    )
+    db.add(SubdomainRedirect(subdomain=old, municipality_id=municipality.id, expires_at=until))
+
+
+async def redirect_target(db: AsyncSession, subdomain: str) -> str | None:
+    """The subdomain to send a request for `subdomain` to, if it is an old one still
+    redirecting: the municipality's current subdomain, however often it was renamed
+    since. None if it is not (or no longer) redirected."""
+    found: str | None = await db.scalar(
+        select(Municipality.subdomain)
+        .join(SubdomainRedirect, SubdomainRedirect.municipality_id == Municipality.id)
+        .where(SubdomainRedirect.subdomain == subdomain, SubdomainRedirect.expires_at > utc_now())
+    )
+    return found
