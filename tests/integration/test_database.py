@@ -1,5 +1,6 @@
 """The database layer against PostgreSQL with PostGIS: migrations, geometry, isolation."""
 
+import asyncio
 from datetime import UTC
 from typing import Annotated
 
@@ -14,7 +15,8 @@ from sqlalchemy import NullPool, cast, func, inspect, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.db import SRID, dispose_engines, get_session
+from app.config import get_settings
+from app.db import SRID, dispose_engines, get_session, get_sessionmaker
 from app.main import create_app
 
 # Two points in Pontiac, Michigan, about 1.1 km apart.
@@ -29,6 +31,27 @@ def _current_revision(connection: Connection) -> str | None:
 
 def _app_tables(connection: Connection) -> set[str]:
     return set(inspect(connection).get_table_names()) - EXTENSION_TABLES - {"alembic_version"}
+
+
+def test_pooled_connections_stay_on_their_event_loop(database_url: str) -> None:
+    """B001: a second server can start before the first has disposed its pool."""
+    settings = get_settings()
+
+    async def backend_pid() -> int:
+        async with get_sessionmaker(settings)() as session:
+            return await session.scalar(select(func.pg_backend_pid()))
+
+    with asyncio.Runner() as first, asyncio.Runner() as second:
+        try:
+            pid = first.run(backend_pid())
+            try:
+                assert second.run(backend_pid()) != pid
+            finally:
+                second.run(dispose_engines())
+            # Shutting down the second server leaves the first connection usable.
+            assert first.run(backend_pid()) == pid
+        finally:
+            first.run(dispose_engines())
 
 
 @pytest.mark.asyncio

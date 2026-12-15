@@ -2,6 +2,7 @@
 
 from datetime import UTC
 
+import pytest
 from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -12,6 +13,7 @@ from app.db import (
     Base,
     TimestampMixin,
     UUIDPrimaryKeyMixin,
+    dispose_engines,
     get_engine,
     get_sessionmaker,
     utc_now,
@@ -77,15 +79,29 @@ def test_utc_now_is_aware_utc() -> None:
     assert utc_now().tzinfo is UTC
 
 
-def test_engine_and_sessionmaker_are_made_once_per_url() -> None:
+@pytest.mark.asyncio
+async def test_engine_and_sessionmaker_are_made_once_per_url_until_disposed() -> None:
     settings = get_settings()
-    engine = get_engine(settings)
-    assert isinstance(engine, AsyncEngine)
-    assert get_engine(settings) is engine
-    assert get_sessionmaker(settings) is get_sessionmaker(settings)
-    assert get_sessionmaker(settings).kw["expire_on_commit"] is False
+    try:
+        engine = get_engine(settings)
+        factory = get_sessionmaker(settings)
+        assert isinstance(engine, AsyncEngine)
+        assert get_engine(settings) is engine
+        assert get_sessionmaker(settings) is factory
+        assert factory.kw["bind"] is engine
+        assert factory.kw["expire_on_commit"] is False
+
+        await dispose_engines()
+        assert get_engine(settings) is not engine
+        assert get_sessionmaker(settings) is not factory
+    finally:
+        await dispose_engines()
 
 
-def test_database_errors_do_not_show_parameter_values() -> None:
+@pytest.mark.asyncio
+async def test_database_errors_do_not_show_parameter_values() -> None:
     # Values can be personal data; tracebacks with them would reach the error log.
-    assert get_engine(get_settings()).sync_engine.hide_parameters is True
+    try:
+        assert get_engine(get_settings()).sync_engine.hide_parameters is True
+    finally:
+        await dispose_engines()

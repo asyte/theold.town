@@ -38,9 +38,11 @@ from app.templating import STATIC_DIR, STATIC_PREFIX, StaticAssets
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    yield
-    await dispose_engines()
-    await close_storages()
+    try:
+        yield
+    finally:
+        await dispose_engines()
+        await close_storages()
 
 
 def create_app(settings: Settings | None = None, catalogs: Catalogs | None = None) -> FastAPI:

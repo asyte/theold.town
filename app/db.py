@@ -15,10 +15,12 @@ Adding a model needs no change here:
 Routes get a session with the `get_session` dependency and commit it themselves.
 """
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
+from weakref import WeakKeyDictionary
 
 from fastapi import Depends
 from sqlalchemy import DateTime, MetaData, func
@@ -107,37 +109,39 @@ class TimestampMixin:
     )
 
 
-# One engine per database URL, made on first use, so importing this module or
-# building the app never connects. Tests and scripts that pass other settings get
-# their own engine.
-_engines: dict[str, AsyncEngine] = {}
-_sessionmakers: dict[str, async_sessionmaker[AsyncSession]] = {}
+class _Database:
+    def __init__(self, url: str) -> None:
+        # hide_parameters: database errors name the statement but not its values,
+        # which can be personal data and would reach the error log in tracebacks.
+        self.engine = create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+
+
+# asyncpg connections belong to the loop that opened them. Two live servers can
+# use the same URL, but must never check out or dispose each other's connections.
+_databases: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Database]] = WeakKeyDictionary()
+
+
+def _database(settings: Settings) -> _Database:
+    databases = _databases.setdefault(asyncio.get_running_loop(), {})
+    url = settings.database_url
+    if url not in databases:
+        databases[url] = _Database(url)
+    return databases[url]
 
 
 def get_engine(settings: Settings) -> AsyncEngine:
-    """The engine for `settings.database_url`, created the first time it is asked for."""
-    url = settings.database_url
-    engine = _engines.get(url)
-    if engine is None:
-        # hide_parameters: database errors name the statement but not its values,
-        # which can be personal data and would reach the error log in tracebacks.
-        engine = create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
-        _engines[url] = engine
-    return engine
+    """The running loop's engine for `settings.database_url`, created on first use."""
+    return _database(settings).engine
 
 
 def get_sessionmaker(settings: Settings) -> async_sessionmaker[AsyncSession]:
-    """The session factory for `settings.database_url`.
+    """The running loop's session factory for `settings.database_url`.
 
     Objects keep their loaded values after a commit (`expire_on_commit=False`), since
     async code cannot load them again lazily.
     """
-    url = settings.database_url
-    factory = _sessionmakers.get(url)
-    if factory is None:
-        factory = async_sessionmaker(get_engine(settings), expire_on_commit=False)
-        _sessionmakers[url] = factory
-    return factory
+    return _database(settings).sessions
 
 
 async def get_session(
@@ -153,9 +157,7 @@ async def get_session(
 
 
 async def dispose_engines() -> None:
-    """Close every pooled connection. Called when the app shuts down."""
-    engines = list(_engines.values())
-    _engines.clear()
-    _sessionmakers.clear()
-    for engine in engines:
-        await engine.dispose()
+    """Close the running loop's pools before the loop shuts down."""
+    databases = _databases.pop(asyncio.get_running_loop(), {})
+    for database in databases.values():
+        await database.engine.dispose()
