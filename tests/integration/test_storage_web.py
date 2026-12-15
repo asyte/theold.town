@@ -35,6 +35,7 @@ async def _fill(storage: Storage) -> None:
     await storage.put("pontiac/web/a.webp", b"webp", content_type="image/webp")
     await storage.put("pontiac/web/page.html", b"<script>1</script>", content_type="text/html")
     await storage.put("pontiac/originals/a.webp", b"original", content_type="image/webp")
+    await storage.put("pontiac/permissions/letter.pdf", b"private", content_type="application/pdf")
 
 
 @pytest.fixture
@@ -128,6 +129,14 @@ def test_private_file_with_a_signed_url(client: TestClient, storage: LocalStorag
     assert response.content == b"original"
     assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["x-robots-tag"] == "noindex"
+
+
+def test_permission_document_has_no_public_route(client: TestClient, storage: LocalStorage) -> None:
+    key = "pontiac/permissions/letter.pdf"
+    for host in (PONTIAC, ADMIN, {"Host": "theold.town"}):
+        assert client.get(f"/media/{key}", headers=host).status_code == 404
+        assert client.get(f"/media-private/{key}", headers=host).status_code == 404
+    assert client.get(signed(storage, key), headers=PONTIAC).status_code == 404
 
 
 def test_signed_urls_work_only_on_the_admin_host(client: TestClient, storage: LocalStorage) -> None:
