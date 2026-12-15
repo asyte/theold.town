@@ -5,14 +5,17 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
-      # License files must stay byte-for-byte identical to the official texts.
+      # License files and vendored files (scripts/mapvendor.py) must stay
+      # byte-for-byte identical to what was published.
       - id: end-of-file-fixer
-        exclude: ^(LICENSE|docs/LICENSE)$
+        exclude: ^(LICENSE|docs/LICENSE|app/static/vendor/.*|app/static/map/.*)$
       - id: trailing-whitespace
-        exclude: \.md$|^(LICENSE|docs/LICENSE)$
+        exclude: \.md$|^(LICENSE|docs/LICENSE|app/static/vendor/.*|app/static/map/.*)$
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files
+        # MapLibre GL JS (app/static/vendor/) is about 1.1 MB.
+        args: [--maxkb=1500]
 
   - repo: local
     hooks:

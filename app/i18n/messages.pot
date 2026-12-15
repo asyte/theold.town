@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 08:21+0000\n"
+"POT-Creation-Date: 2026-12-15 10:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -608,6 +608,27 @@ msgstr ""
 msgid "A summary of photos, flags and alerts will appear here."
 msgstr ""
 
+#: app/templates/admin/home.html
+msgid "World map"
+msgstr ""
+
+#: app/templates/admin/home.html
+msgid "Map of the world"
+msgstr ""
+
+#: app/templates/admin/home.html
+#, python-format
+msgid "From the OpenStreetMap data of %(day)s."
+msgstr ""
+
+#: app/templates/admin/home.html
+msgid "The world map has not been made yet."
+msgstr ""
+
+#: app/templates/admin/home.html
+msgid "Make it on the server with:"
+msgstr ""
+
 #: app/templates/admin/macros.html
 msgid "There is a problem"
 msgstr ""
@@ -826,6 +847,22 @@ msgstr ""
 
 #: app/templates/components/language_switcher.html
 msgid "Change language"
+msgstr ""
+
+#: app/templates/components/map.html
+msgid "Show or hide the map credits"
+msgstr ""
+
+#: app/templates/components/map.html
+msgid "Zoom in"
+msgstr ""
+
+#: app/templates/components/map.html
+msgid "Zoom out"
+msgstr ""
+
+#: app/templates/components/map.html
+msgid "Turn the map back to north"
 msgstr ""
 
 #: app/templates/public/base.html

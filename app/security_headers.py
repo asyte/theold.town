@@ -4,6 +4,8 @@ Everything the pages use (CSS, scripts, fonts, images) is served by the app itse
 so the Content Security Policy allows only the page's own origin: no third-party
 origins, no inline scripts or styles, no plugins, and no framing. A page that needs
 an inline script later should get a per-request nonce rather than `'unsafe-inline'`.
+A page with a map sends its own policy (`map_page_headers`), which this middleware
+leaves alone: the map's tiles may come from the CDN.
 
 `Permissions-Policy` turns off powerful browser features. A route that needs one
 (geolocation for nearby photos, the camera for the AR overlay) sets its own
@@ -15,23 +17,46 @@ HSTS is sent only over HTTPS, which in production means behind nginx
 never gets it, so `*.localhost` is not pinned to HTTPS in the browser.
 """
 
+from urllib.parse import urlsplit
+
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-CONTENT_SECURITY_POLICY = "; ".join(
-    [
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self'",
-        "img-src 'self' data:",
-        "font-src 'self'",
-        "connect-src 'self'",
-        "object-src 'none'",
-        "base-uri 'none'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    ]
-)
+from app.config import Settings
+
+
+def content_security_policy(*, connect: tuple[str, ...] = (), images: tuple[str, ...] = ()) -> str:
+    """The policy, allowing also the `connect` origins for `fetch` and the `images`
+    sources for images."""
+    return "; ".join(
+        [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self'",
+            " ".join(["img-src 'self' data:", *images]),
+            " ".join(["connect-src 'self'", *connect]),
+            "font-src 'self'",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+
+
+CONTENT_SECURITY_POLICY = content_security_policy()
+
+
+def map_page_headers(settings: Settings) -> dict[str, str]:
+    """Headers for a page with a map (app/templates/components/map.html): tiles may
+    come from the CDN (`CDN_BASE_URL`), and MapLibre makes sprite images from blobs.
+    MapLibre's worker is a module from this site, so `script-src 'self'` covers it."""
+    connect: tuple[str, ...] = ()
+    if settings.cdn_base_url:
+        parts = urlsplit(settings.cdn_base_url)
+        connect = (f"{parts.scheme}://{parts.netloc}",)
+    return {"Content-Security-Policy": content_security_policy(connect=connect, images=("blob:",))}
+
 
 PERMISSIONS_POLICY = ", ".join(
     f"{feature}=()"

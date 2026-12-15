@@ -1,9 +1,32 @@
 {#- The dashboard (app/admin/routes.py): a placeholder until M3.011 adds the
-counts, flags waiting for review and alerts. -#}
+counts, flags waiting for review and alerts. Shows the world overview map
+(app/tiles/basemap.py) once one has been made. -#}
 {% extends "admin/base.html" %}
+{% from "components/map.html" import map_head, map, map_scripts with context %}
 {% block title %}{{ _("Dashboard") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block head %}
+{{ super() }}
+{% if overview %}{{ map_head() }}{% endif %}
+{% endblock %}
 {% block content %}
 <h1>{{ _("Dashboard") }}</h1>
 <p>{{ _("Welcome, %(name)s.", name=user.display_name) }}</p>
 <p>{{ _("A summary of photos, flags and alerts will appear here.") }}</p>
+
+<section class="account-section" aria-labelledby="overview-heading">
+  <h2 id="overview-heading">{{ _("World map") }}</h2>
+  {% if overview %}
+  {{ map(overview_url, _("Map of the world")) }}
+  <p>{{ _("From the OpenStreetMap data of %(day)s.", day=overview_day) }}</p>
+  {% else %}
+  <p>{{ _("The world map has not been made yet.") }}</p>
+  {% if is_admin %}
+  <p>{{ _("Make it on the server with:") }} <code>theoldtown basemap overview</code></p>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if overview %}{{ map_scripts() }}{% endif %}
 {% endblock %}
