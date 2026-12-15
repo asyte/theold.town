@@ -19,7 +19,10 @@
 // gave them, so saving without a change changes nothing.
 
 const DECIMALS = 6;
-const AVERAGE_TILE_BYTES = 10_000; // app/tiles/estimate.py
+const CONTEXT_MAX_ZOOM = 9; // app/tiles/estimate.py
+const CONTEXT_MARGIN_DEGREES = 0.5;
+const AVERAGE_CONTEXT_TILE_BYTES = 55_000;
+const AVERAGE_DETAIL_TILE_BYTES = 5_000;
 const MAX_LATITUDE = 85.0511;
 const MAX_VIEW_ZOOM = 15; // VIEW_MAX_ZOOM, app/places/boundary.py
 const AREA_COLOUR = "#1d5f8a"; // .map-legend__key--areas in base.css
@@ -59,18 +62,29 @@ function tileY(latitude, zoom) {
   return Math.min(count - 1, Math.max(0, Math.floor(y * count)));
 }
 
-function estimateBytes(rings, maxZoom) {
+function tileCount(west, south, east, north, minZoom, maxZoom) {
   let tiles = 0;
-  for (const ring of rings) {
-    const longitudes = ring.map((position) => position[0]);
-    const latitudes = ring.map((position) => position[1]);
-    const west = Math.min(...longitudes), east = Math.max(...longitudes);
-    const south = Math.min(...latitudes), north = Math.max(...latitudes);
-    for (let zoom = 0; zoom <= maxZoom; zoom++) {
-      tiles += (tileX(east, zoom) - tileX(west, zoom) + 1) * (tileY(south, zoom) - tileY(north, zoom) + 1);
-    }
+  for (let zoom = minZoom; zoom <= maxZoom; zoom++) {
+    tiles += (tileX(east, zoom) - tileX(west, zoom) + 1) * (tileY(south, zoom) - tileY(north, zoom) + 1);
   }
-  return tiles * AVERAGE_TILE_BYTES;
+  return tiles;
+}
+
+function estimateBytes(rings, maxZoom) {
+  const [[west, south], [east, north]] = bounds(rings);
+  const context = tileCount(
+    Math.max(-180, west - CONTEXT_MARGIN_DEGREES),
+    Math.max(-90, south - CONTEXT_MARGIN_DEGREES),
+    Math.min(180, east + CONTEXT_MARGIN_DEGREES),
+    Math.min(90, north + CONTEXT_MARGIN_DEGREES),
+    0, Math.min(CONTEXT_MAX_ZOOM, maxZoom),
+  );
+  let detail = 0;
+  for (const ring of rings) {
+    const [[left, bottom], [right, top]] = bounds([ring]);
+    detail += tileCount(left, bottom, right, top, CONTEXT_MAX_ZOOM + 1, maxZoom);
+  }
+  return context * AVERAGE_CONTEXT_TILE_BYTES + detail * AVERAGE_DETAIL_TILE_BYTES;
 }
 
 function bounds(rings) {

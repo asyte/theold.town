@@ -65,6 +65,7 @@ from app.templating import templates
 from app.tiles.basemap import current_overview, overview_url
 from app.tiles.estimate import estimate_bytes
 from app.tiles.jobs import generate_municipality_tiles
+from app.tiles.municipality import municipality_tiles_url
 
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
@@ -212,16 +213,21 @@ def _page(
     )
 
 
-async def _tiles_url(storage: Storage) -> str | None:
-    """The map to draw on: the overview map until the municipality's own tiles are
-    made (M1.027 adds them here). None if there is no map yet."""
+async def _tiles_url(storage: Storage, municipality: Municipality) -> str | None:
+    """Use the active tiles if present, even while a replacement is being made."""
+    if url := municipality_tiles_url(storage, municipality):
+        return url
     overview = await current_overview(storage)
     return overview_url(storage, overview) if overview else None
 
 
-async def _find(db: AsyncSession, municipality_id: uuid.UUID) -> Municipality:
+async def _find(
+    db: AsyncSession, municipality_id: uuid.UUID, *, lock: bool = False
+) -> Municipality:
     # Every column loaded fresh, so the activity snapshot sees the map fields.
-    municipality = await db.get(Municipality, municipality_id, populate_existing=True)
+    municipality = await db.get(
+        Municipality, municipality_id, populate_existing=True, with_for_update=lock
+    )
     if municipality is None:
         raise HTTPException(status_code=404)
     return municipality
@@ -239,7 +245,12 @@ async def map_settings(
     municipality = await _find(db, municipality_id)
     saved = await _saved(db, municipality.id)
     return _page(
-        request, settings, municipality, saved, MapForm.of(saved), await _tiles_url(storage)
+        request,
+        settings,
+        municipality,
+        saved,
+        MapForm.of(saved),
+        await _tiles_url(storage, municipality),
     )
 
 
@@ -355,14 +366,14 @@ async def save_map_settings(
     zoom: Annotated[str, Form()] = "",
     tile_areas: Annotated[str, Form()] = "",
 ) -> Response:
-    municipality = await _find(db, municipality_id)
+    municipality = await _find(db, municipality_id, lock=True)
     saved = await _saved(db, municipality.id)
     form = MapForm(latitude=latitude, longitude=longitude, zoom=zoom, tile_areas=tile_areas)
     checked = await check_map_form(request, db, settings, form, saved)
     if checked is None:
         if _parse(form.tile_areas) is None:
             form.tile_areas = saved.tile_areas  # the map cannot show what it cannot read
-        tiles_url = await _tiles_url(storage)
+        tiles_url = await _tiles_url(storage, municipality)
         return _page(request, settings, municipality, saved, form, tiles_url, status_code=400)
 
     before = snapshot(municipality)

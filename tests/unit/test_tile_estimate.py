@@ -8,7 +8,15 @@ import pytest
 
 from app.places.boundary import VIEW_HEIGHT, VIEW_WIDTH, fit_view, view_bounds
 from app.templating import STATIC_DIR
-from app.tiles.estimate import AVERAGE_TILE_BYTES, estimate_bytes, polygon_boxes, tile_count
+from app.tiles.estimate import (
+    AVERAGE_CONTEXT_TILE_BYTES,
+    AVERAGE_DETAIL_TILE_BYTES,
+    CONTEXT_MARGIN_DEGREES,
+    CONTEXT_MAX_ZOOM,
+    estimate_bytes,
+    polygon_boxes,
+    tile_count,
+)
 
 # The box M1.025 cut Pontiac, Illinois from (tests/data/README.md).
 PONTIAC = (-88.66, 40.85, -88.59, 40.91)
@@ -27,14 +35,17 @@ def test_each_area_is_counted_by_its_own_box() -> None:
     assert tile_count([near, far], 15) < tile_count([PONTIAC], 15)
 
 
-def test_the_estimate_is_the_tiles_times_the_average() -> None:
+def test_the_estimate_counts_the_region_once_and_adds_the_detailed_areas() -> None:
     west, south, east, north = PONTIAC
     ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
     polygon = {"type": "Polygon", "coordinates": [ring]}
-    assert estimate_bytes(polygon, 15) == (108, 108 * AVERAGE_TILE_BYTES)
+    context = 23 * AVERAGE_CONTEXT_TILE_BYTES
+    detail = 96 * AVERAGE_DETAIL_TILE_BYTES
+    assert estimate_bytes(polygon, 9) == (23, context)
+    assert estimate_bytes(polygon, 15) == (119, context + detail)
     both = {"type": "MultiPolygon", "coordinates": [[ring], [ring]]}
     assert polygon_boxes(both) == [PONTIAC, PONTIAC]
-    assert estimate_bytes(both, 15)[0] == 216
+    assert estimate_bytes(both, 15) == (215, context + 2 * detail)
 
 
 def test_the_poles_and_the_date_line_stay_on_the_map() -> None:
@@ -43,7 +54,10 @@ def test_the_poles_and_the_date_line_stay_on_the_map() -> None:
 
 def test_the_page_script_uses_the_same_numbers() -> None:
     script = (Path(STATIC_DIR) / "js" / "map-settings.js").read_text(encoding="utf-8")
-    assert f"const AVERAGE_TILE_BYTES = {AVERAGE_TILE_BYTES:_};" in script
+    assert f"const CONTEXT_MAX_ZOOM = {CONTEXT_MAX_ZOOM};" in script
+    assert f"const CONTEXT_MARGIN_DEGREES = {CONTEXT_MARGIN_DEGREES};" in script
+    assert f"const AVERAGE_CONTEXT_TILE_BYTES = {AVERAGE_CONTEXT_TILE_BYTES:_};" in script
+    assert f"const AVERAGE_DETAIL_TILE_BYTES = {AVERAGE_DETAIL_TILE_BYTES:_};" in script
 
 
 @pytest.mark.parametrize("zoom", [3, 11, 15])

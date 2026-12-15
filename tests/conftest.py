@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import os
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -53,6 +54,18 @@ os.environ.update(TEST_ENV)
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     return TEST_DATABASE_URL
+
+
+@pytest.fixture
+def pmtiles() -> str:
+    command = get_settings().pmtiles_bin
+    found = shutil.which(command)
+    if found is None:
+        message = f"{command!r} is not installed. Run `python scripts/install-pmtiles.py`."
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(message)
+    return found
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

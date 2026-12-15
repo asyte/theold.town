@@ -61,4 +61,8 @@ beat_schedule = {
         "task": "app.tiles.refresh_overview_map",
         "schedule": crontab(day_of_month=2, month_of_year="1,4,7,10", hour=4, minute=15),
     },
+    "maintain-municipality-tiles": {
+        "task": "app.tiles.maintain_municipality_tiles",
+        "schedule": crontab(minute=5),
+    },
 }

@@ -43,7 +43,7 @@ import httpx
 
 from app.config import Settings
 from app.storage import NotFoundError, Storage
-from app.storage.base import IMMUTABLE
+from app.storage.base import IMMUTABLE, NamespaceStorage
 from app.storage.keys import SITE_NAMESPACE
 
 logger = logging.getLogger("app.tiles")
@@ -200,6 +200,17 @@ def verify(path: Path, settings: Settings) -> None:
         raise BasemapError(f"pmtiles verify failed for {path.name}: {_failure(result)}")
 
 
+def merge(inputs: tuple[Path, Path], output: Path, settings: Settings) -> None:
+    """Combine two extracts with disjoint zoom levels and verify the archive."""
+    result = _run(
+        [settings.pmtiles_bin, "merge", *(str(path) for path in inputs), str(output), "--quiet"],
+        VERIFY_TIMEOUT,
+    )
+    if result.returncode != 0:
+        raise BasemapError(f"pmtiles merge failed: {_failure(result)}")
+    verify(output, settings)
+
+
 # The overview map
 
 
@@ -265,6 +276,15 @@ async def _chunks(path: Path) -> AsyncIterator[bytes]:
             yield chunk
 
 
+async def archive_path(file: Path, prefix: str) -> str:
+    digest = await asyncio.to_thread(_sha256, file)
+    return f"{prefix}{digest[:16]}.pmtiles"
+
+
+async def upload_archive(namespace: NamespaceStorage, path: str, file: Path) -> None:
+    await namespace.put(path, _chunks(file), content_type=PMTILES_TYPE, cache_control=IMMUTABLE)
+
+
 async def refresh_overview(
     storage: Storage,
     settings: Settings,
@@ -284,9 +304,8 @@ async def refresh_overview(
         file = Path(folder) / "overview.pmtiles"
         logger.info("Cutting the overview map (zoom 0-%d) from %s", max_zoom, source)
         await asyncio.to_thread(extract, source, file, settings, max_zoom=max_zoom)
-        digest = await asyncio.to_thread(_sha256, file)
-        path = f"{OVERVIEW_PREFIX}{digest[:16]}.pmtiles"
-        await site.put(path, _chunks(file), content_type=PMTILES_TYPE, cache_control=IMMUTABLE)
+        path = await archive_path(file, OVERVIEW_PREFIX)
+        await upload_archive(site, path, file)
 
     old = await current_overview(storage)
     previous = old.path if old is not None and old.path != path else None
