@@ -108,6 +108,8 @@ class Settings(BaseSettings):
     # estimates the tiles' size from both (app/admin/map_settings.py).
     tiles_max_zoom: int = Field(default=15, ge=0, le=15)
     tile_areas_max_km2: int = Field(default=10_000, gt=0)
+    # How old the latest generation attempt can be before checking for a newer build.
+    tiles_refresh_days: int = Field(default=30, ge=0, le=3650)
 
     # --- Email (optional) ----------------------------------------------------
     smtp_host: str | None = None

@@ -47,6 +47,7 @@ The basemap and its tools: [ops/basemap.md](ops/basemap.md).
 | Install the `pmtiles` program into `.venv` (safe to run again) | `python scripts/install-pmtiles.py` |
 | Make a new world overview map (the dashboard's map) | `theoldtown basemap overview` |
 | Cut an area from the online basemap into a file, to try it out | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (`--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
+| Queue generation for pending municipalities after deploying the tile worker | `python -m app.jobs enqueue app.tiles.maintain_municipality_tiles` (also runs hourly, checks for refreshes and removes expired files) |
 | Move MapLibre, pmtiles.js, the fonts, sprites and style to new versions (needs Node.js) | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
 
 ## Places

@@ -17,7 +17,14 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
 {% block content %}
 <p><a href="{{ edit_path }}">{{ _("Back to %(name)s", name=municipality.name) }}</a></p>
 <h1>{{ heading }}</h1>
-<p>{{ _("Tiles for the public map are made only inside the tile areas. The default view is where that map opens.") }}</p>
+<p>{{ _("The public map shows detail in the tile areas and the surrounding region when zoomed out. The default view is where that map opens.") }}</p>
+<p data-tiles-status="{{ municipality.tiles_status.value if municipality.tiles_status else 'unset' }}">
+  {% if municipality.tiles_status == 'pending' %}{{ _("Map tiles are waiting to be generated.") }}
+  {% elif municipality.tiles_status == 'running' %}{{ _("Map tiles are being generated.") }}
+  {% elif municipality.tiles_status == 'ready' %}{{ _("Map tiles are ready.") }}
+  {% elif municipality.tiles_status == 'failed' %}{{ _("Map tile generation failed.") }}
+  {% else %}{{ _("Map tile generation starts once you save a tile area.") }}{% endif %}
+</p>
 
 {{ error_summary(errors, ids={"view": "view-heading"}) }}
 

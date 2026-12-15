@@ -2,14 +2,15 @@
 the drawing tools load once the map has, a polygon drawn with the mouse fills the
 form and its estimate, and saving stores it. axe checks the page with its tools.
 
-The map is the fixture basemap of Pontiac, Illinois, stored as the overview map; the
-tile job is recorded, not queued.
+The fixture basemap of Pontiac, Illinois, provides both the overview and the
+source for generation. The browser reloads the page once the archive is ready.
 """
 
 import asyncio
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,8 @@ from app.config import Settings
 from app.models.municipality import Municipality, TilesStatus
 from app.storage import get_storage
 from app.storage.keys import SITE_NAMESPACE
-from app.tiles.basemap import OVERVIEW_MANIFEST, PMTILES_TYPE, Overview
+from app.tiles import municipality as tile_generation
+from app.tiles.basemap import OVERVIEW_MANIFEST, PMTILES_TYPE, Build, Overview
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 CENTRE = (-88.625, 40.88)  # downtown Pontiac, Illinois
@@ -107,7 +109,13 @@ def pontiac(database_url: str) -> dict[str, Any]:
 
 
 def test_drawing_a_tile_area_and_saving_it(
-    signed_in: Page, live_server: str, database_url: str, queued: list[tuple[Any, ...]]
+    signed_in: Page,
+    live_server: str,
+    database_url: str,
+    queued: list[tuple[Any, ...]],
+    e2e_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    pmtiles: str,
 ) -> None:
     page = signed_in
     requested: list[str] = []
@@ -167,6 +175,29 @@ def test_drawing_a_tile_area_and_saving_it(
 
     origin = urlsplit(live_server).netloc
     assert [u for u in requested if u.startswith("http") and urlsplit(u).netloc != origin] == []
+    assert problems == []
+
+    async def generate(db: AsyncSession) -> None:
+        @asynccontextmanager
+        async def session() -> AsyncIterator[AsyncSession]:
+            yield db
+
+        async def latest(*args: Any) -> Build:
+            return Build(date(2026, 12, 15), str(DATA / "basemap-pontiac.pmtiles"))
+
+        monkeypatch.setattr(tile_generation, "job_session", session)
+        monkeypatch.setattr(tile_generation, "latest_build", latest)
+        await tile_generation.generate_tiles(found["id"], e2e_settings)
+
+    run_db(database_url, generate)
+    page.reload()
+    expect(page.get_by_text("Map tiles are ready.")).to_be_visible()
+    generated_map = page.locator("[data-map]")
+    expect(generated_map).to_have_attribute("data-map-ready", "true", timeout=30_000)
+    expect(generated_map).to_have_attribute(
+        "data-tiles", re.compile(r"/media/pontiac/tiles/basemap-")
+    )
+    assert any("/media/pontiac/tiles/basemap-" in url for url in requested)
     assert problems == []
 
 

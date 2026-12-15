@@ -22,8 +22,8 @@ representatives point at them with foreign keys that refuse a delete.
   `published_at` and `archived_at` say when it last became so.
 - `default_center`, `default_zoom`: the map's opening view, both set or neither
   (none until the map settings page or the place lookup sets it, M1.026, M1.037).
-- `tile_areas`: where tiles are generated (M1.027); `tiles_status` and
-  `tiles_generated_at` follow the generation job. None before the first job.
+- `tile_areas`: where tiles are generated (M1.027). `tiles_status` follows the job;
+  `tiles_path`, `tiles_build_day` and `tiles_generated_at` describe the active map.
 - `boundary`: the official outline, when it was found as the municipality was
   created (M1.037), from `boundary_source`; `census_geoid` is the US Census place it
   was picked from (`app/models/place.py`). The outline seeds the first tile area and
@@ -34,7 +34,7 @@ import enum
 import re
 import uuid
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, NamedTuple
 
 from geoalchemy2 import Geometry, WKBElement
@@ -42,6 +42,7 @@ from sqlalchemy import (
     ARRAY,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -247,6 +248,7 @@ def _enum(kind: type[enum.StrEnum]) -> Enum:
 
 class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "municipality"
+    __activity_exclude__ = ("tiles_started_at",)
     __table_args__ = (
         CheckConstraint(_in("plan", MunicipalityPlan), name="plan"),
         CheckConstraint(_in("status", MunicipalityStatus), name="status"),
@@ -305,6 +307,9 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     tile_areas: Mapped[WKBElement | None] = mapped_column(Geometry("MULTIPOLYGON", srid=SRID))
     tiles_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tiles_status: Mapped[TilesStatus | None] = mapped_column(_enum(TilesStatus))
+    tiles_path: Mapped[str | None] = mapped_column(String(96))
+    tiles_build_day: Mapped[date | None] = mapped_column(Date)
+    tiles_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     boundary: Mapped[WKBElement | None] = mapped_column(Geometry("MULTIPOLYGON", srid=SRID))
     boundary_source: Mapped[BoundarySource | None] = mapped_column(_enum(BoundarySource))
     census_geoid: Mapped[str | None] = mapped_column(String(10))
@@ -376,6 +381,18 @@ async def free_storage_key(db: AsyncSession, subdomain: str) -> str:
         suffix = f"-{number}"
         candidate = base[: SUBDOMAIN_MAX_LENGTH - len(suffix)].rstrip("-") + suffix
     return candidate
+
+
+class MunicipalityTileFile(Base):
+    """An inactive archive held for open maps or awaiting the first upload."""
+
+    __tablename__ = "municipality_tile_file"
+
+    municipality_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("municipality.id"), primary_key=True
+    )
+    path: Mapped[str] = mapped_column(String(96), primary_key=True)
+    delete_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class SubdomainRedirect(UUIDPrimaryKeyMixin, Base):

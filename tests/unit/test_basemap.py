@@ -7,8 +7,6 @@ Without it they are skipped, except in CI (when `CI` is set), where they fail.
 """
 
 import json
-import os
-import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -46,18 +44,6 @@ DOWNTOWN = BBox(-88.64, 40.87, -88.62, 40.89)
 @pytest.fixture
 def settings() -> Settings:
     return get_settings()
-
-
-@pytest.fixture
-def pmtiles(settings: Settings) -> str:
-    """The `pmtiles` program the settings name."""
-    found = shutil.which(settings.pmtiles_bin)
-    if found is None:
-        message = f"{settings.pmtiles_bin!r} is not installed"
-        if os.environ.get("CI"):
-            pytest.fail(message)
-        pytest.skip(f"{message}. Run `python scripts/install-pmtiles.py`.")
-    return found
 
 
 # Finding the newest build
