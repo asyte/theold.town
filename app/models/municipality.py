@@ -291,8 +291,10 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     country: Mapped[str] = mapped_column(String(2))
     subdomain: Mapped[str] = mapped_column(String(SUBDOMAIN_MAX_LENGTH), unique=True)
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
-    # The foreign key to the photo table comes with that table (M1.029).
-    cover_photo_id: Mapped[uuid.UUID | None] = mapped_column()
+    # Add this side of the municipality/photograph cycle after both tables exist.
+    cover_photo_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("photograph.id", ondelete="SET NULL", use_alter=True)
+    )
     languages: Mapped[list[str]] = mapped_column(ARRAY(String(LANGUAGE_MAX_LENGTH)))
     default_language: Mapped[str] = mapped_column(String(LANGUAGE_MAX_LENGTH))
     plan: Mapped[MunicipalityPlan] = mapped_column(

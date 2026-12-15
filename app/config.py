@@ -25,6 +25,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.proxy import Network, parse_networks
+from app.rights import CreativeCommons
 
 MIN_SECRET_LENGTH = 32
 
@@ -85,6 +86,9 @@ class Settings(BaseSettings):
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     outline_buffer_metres: int = Field(default=200, ge=0, le=5000)
     outline_max_km2: int = Field(default=10_000, gt=0)
+
+    # Only for new restorations and colorizations made by the project.
+    derivative_license: CreativeCommons = CreativeCommons.CC0
 
     # --- Storage -------------------------------------------------------------
     storage_backend: Literal["local", "s3"] = "local"
