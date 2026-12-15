@@ -23,7 +23,9 @@ alembic==1.20.1
 amqp==5.4.2
     # via kombu
 annotated-doc==0.0.7
-    # via fastapi
+    # via
+    #   fastapi
+    #   typer
 annotated-types==0.8.0
     # via pydantic
 anyio==4.16.0
@@ -107,6 +109,7 @@ colorama==0.4.6
     #   build
     #   pytest
     #   theold-town (pyproject.toml)
+    #   typer
 coverage==7.18.0
     # via pytest-cov
 cryptography==51.0.1
@@ -254,6 +257,7 @@ pydantic==2.14.4
     # via
     #   fastapi
     #   pydantic-settings
+    #   typer
 pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.4
@@ -307,11 +311,15 @@ requests==2.34.2
 responses==0.26.3
     # via moto
 rich==15.0.0
-    # via pip-audit
+    # via
+    #   pip-audit
+    #   typer
 ruff==0.17.7
     # via theold-town (pyproject.toml)
 s3transfer==0.14.0
     # via boto3
+shellingham==1.5.4
+    # via typer
 six==1.17.0
     # via python-dateutil
 sortedcontainers==2.4.0
@@ -327,6 +335,8 @@ tomli==2.5.0
     # via pip-audit
 tomli-w==1.2.0
     # via pip-audit
+typer==0.29.3
+    # via theold-town (pyproject.toml)
 types-aioboto3==15.5.0
     # via theold-town (pyproject.toml)
 types-aiobotocore==3.10.0

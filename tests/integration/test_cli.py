@@ -1,0 +1,360 @@
+"""The setup and recovery command line (app/cli.py) against PostgreSQL.
+
+Each command runs through Typer's test runner. The CLI's database session is
+replaced by one inside a transaction that is rolled back after the test, run on an
+event loop the test keeps (`asyncio.Runner`), so the test can look at the database
+between commands.
+"""
+
+import asyncio
+import secrets
+from collections.abc import Awaitable, Callable, Iterator
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from click.testing import Result
+from sqlalchemy import NullPool, func, select
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncSession,
+    AsyncTransaction,
+    create_async_engine,
+)
+from typer.testing import CliRunner
+
+from app import cli
+from app.auth import passwords, throttle
+from app.auth.security_events import email_key
+from app.config import get_settings
+from app.db import utc_now
+from app.models.security_event import SecurityEvent, SecurityEventKind, SecurityEventSource
+from app.models.session import UserSession
+from app.models.user import User, UserRole
+
+EMAIL = "admin@example.org"
+PASSWORD = "plum orchard by the mill race"
+NEW_PASSWORD = "lantern ferry under a cold moon"
+
+Run = Callable[[Callable[[AsyncSession], Awaitable[Any]]], Any]
+
+
+@pytest.fixture
+def db(database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Run]:
+    """Runs `work(session)` on the test's loop and session; the CLI uses the same."""
+    engine = create_async_engine(database_url, poolclass=NullPool)
+
+    async def begin() -> tuple[AsyncConnection, AsyncTransaction]:
+        conn = await engine.connect()
+        return conn, await conn.begin()
+
+    async def end() -> None:
+        await session.close()
+        await transaction.rollback()
+        await conn.close()
+        await engine.dispose()
+
+    with asyncio.Runner() as runner:
+        conn, transaction = runner.run(begin())
+        session = AsyncSession(
+            bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+
+        def run(work: Callable[[AsyncSession], Awaitable[Any]]) -> Any:
+            async def call() -> Any:
+                return await work(session)
+
+            return runner.run(call())
+
+        monkeypatch.setattr(cli, "run_with_session", run)
+        try:
+            yield run
+        finally:
+            runner.run(end())
+
+
+def invoke(*args: str, typed: list[str] | None = None) -> Result:
+    """Run `theoldtown ARGS`, typing each of `typed` at the prompts."""
+    text = "".join(f"{line}\n" for line in typed) if typed else None
+    return CliRunner().invoke(cli.cli, list(args), input=text)
+
+
+def add_user(db: Run, email: str = EMAIL, **values: Any) -> User:
+    async def add(session: AsyncSession) -> User:
+        user = User(
+            email=email,
+            display_name=values.pop("display_name", "Admin"),
+            role=values.pop("role", UserRole.ADMIN),
+            password_hash=values.pop("password_hash", passwords.hash_password_sync(PASSWORD)),
+            **values,
+        )
+        session.add(user)
+        await session.commit()
+        return user
+
+    result: User = db(add)
+    return result
+
+
+def add_sessions(db: Run, user: User, count: int) -> None:
+    async def add(session: AsyncSession) -> None:
+        now = utc_now()
+        for _ in range(count):
+            session.add(
+                UserSession(
+                    user_id=user.id,
+                    token_hash=secrets.token_bytes(32),
+                    expires_at=now + timedelta(hours=1),
+                )
+            )
+        await session.commit()
+
+    db(add)
+
+
+def users(db: Run) -> list[User]:
+    async def load(session: AsyncSession) -> list[User]:
+        return list((await session.scalars(select(User))).all())
+
+    result: list[User] = db(load)
+    return result
+
+
+def events(db: Run) -> list[SecurityEvent]:
+    async def load(session: AsyncSession) -> list[SecurityEvent]:
+        return list((await session.scalars(select(SecurityEvent))).all())
+
+    result: list[SecurityEvent] = db(load)
+    return result
+
+
+def session_count(db: Run) -> int:
+    async def count(session: AsyncSession) -> int:
+        return int(await session.scalar(select(func.count()).select_from(UserSession)) or 0)
+
+    result: int = db(count)
+    return result
+
+
+def assert_cli_event(event: SecurityEvent, kind: SecurityEventKind, user: User) -> None:
+    assert (event.kind, event.source, event.user_id, event.ip) == (
+        kind,
+        SecurityEventSource.CLI,
+        user.id,
+        None,
+    )
+
+
+# --- admin create -------------------------------------------------------------
+
+
+def test_admin_create_makes_an_admin_with_the_typed_password(db: Run) -> None:
+    result = invoke(
+        "admin", "create", "--email", EMAIL, "--name", " Ada ", typed=[PASSWORD, PASSWORD]
+    )
+    assert result.exit_code == 0, result.output
+    assert f"Created the admin account {EMAIL} (Ada)" in result.output
+    assert PASSWORD not in result.output
+
+    [user] = users(db)
+    assert (user.email, user.display_name, user.role, user.is_active) == (
+        EMAIL,
+        "Ada",
+        UserRole.ADMIN,
+        True,
+    )
+    assert passwords.verify_password_sync(user.password_hash, PASSWORD).ok
+    [event] = events(db)
+    assert_cli_event(event, SecurityEventKind.ACCOUNT_CREATED, user)
+
+
+def test_admin_create_asks_again_until_the_password_is_acceptable(db: Run) -> None:
+    typed = ["short", "short", PASSWORD, "something else", PASSWORD, PASSWORD]
+    result = invoke("admin", "create", "--email", EMAIL, "--name", "Ada", typed=typed)
+    assert result.exit_code == 0, result.output
+    assert "Use at least 12 characters." in result.output
+    assert "do not match" in result.output
+    [user] = users(db)
+    assert passwords.verify_password_sync(user.password_hash, PASSWORD).ok
+
+
+def test_admin_create_refuses_the_email_as_password(db: Run) -> None:
+    typed = [EMAIL, EMAIL, PASSWORD, PASSWORD]
+    result = invoke("admin", "create", "--email", EMAIL, "--name", "Ada", typed=typed)
+    assert result.exit_code == 0, result.output
+    assert "Do not use your email address as your password." in result.output
+
+
+@pytest.mark.parametrize(
+    ("email", "name", "message"),
+    [
+        ("ADMIN@example.org", "Ada", "already exists"),
+        ("not an email", "Ada", "is not an email address"),
+        ("new@example.org", "  ", "Give a name"),
+        ("new@example.org", "x" * 101, "Give a name"),
+    ],
+)
+def test_admin_create_refuses_bad_input_before_asking_for_a_password(
+    db: Run, email: str, name: str, message: str
+) -> None:
+    add_user(db)
+    result = invoke("admin", "create", "--email", email, "--name", name)
+    assert result.exit_code == 1
+    assert message in result.output
+    assert "password" not in result.output.lower()
+    assert len(users(db)) == 1
+    assert events(db) == []
+
+
+# --- password reset -----------------------------------------------------------
+
+
+def test_password_reset_sets_the_password_and_lets_a_throttled_admin_in(db: Run) -> None:
+    user = add_user(db, is_active=False)
+    add_sessions(db, user, 2)
+    key = email_key(EMAIL, get_settings())
+
+    async def fail_many_times(session: AsyncSession) -> None:
+        session.add_all(
+            SecurityEvent(
+                occurred_at=utc_now() - timedelta(seconds=1),
+                kind=SecurityEventKind.SIGN_IN_FAILED,
+                source=SecurityEventSource.WEB,
+                email_key=key,
+            )
+            for _ in range(12)
+        )
+        await session.commit()
+
+    async def wait(session: AsyncSession) -> int:
+        return await throttle.wait_seconds(session, email_key=key, ip=None)
+
+    db(fail_many_times)
+    assert db(wait) > 0
+
+    result = invoke("password", "reset", "--email", "Admin@Example.org", typed=[NEW_PASSWORD] * 2)
+    assert result.exit_code == 0, result.output
+    assert f"Reset the password of {EMAIL}" in result.output
+    assert "sessions end --email" in result.output
+    assert "deactivated" in result.output
+
+    [stored] = users(db)
+    assert passwords.verify_password_sync(stored.password_hash, NEW_PASSWORD).ok
+    assert not passwords.verify_password_sync(stored.password_hash, PASSWORD).ok
+    assert session_count(db) == 2  # ending them is its own command
+    reset = [event for event in events(db) if event.kind == SecurityEventKind.PASSWORD_RESET]
+    assert len(reset) == 1
+    assert_cli_event(reset[0], SecurityEventKind.PASSWORD_RESET, user)
+    assert reset[0].email_key == key
+    assert db(wait) == 0
+
+
+def test_password_reset_of_an_unknown_email_changes_nothing(db: Run) -> None:
+    add_user(db)
+    result = invoke("password", "reset", "--email", "nobody@example.org")
+    assert result.exit_code == 1
+    assert "No account has the email nobody@example.org" in result.output
+    assert events(db) == []
+
+
+# --- sessions end -------------------------------------------------------------
+
+
+def test_sessions_end_ends_every_session_of_the_account(db: Run) -> None:
+    user = add_user(db)
+    add_sessions(db, user, 3)
+    other = add_user(db, "second@example.org")
+    add_sessions(db, other, 1)
+    result = invoke("sessions", "end", "--email", EMAIL)
+    assert result.exit_code == 0, result.output
+    assert f"Ended 3 sessions of {EMAIL}." in result.output
+    assert session_count(db) == 1  # the other account's
+    [event] = events(db)
+    assert_cli_event(event, SecurityEventKind.SESSIONS_ENDED, user)
+
+
+def test_sessions_end_without_sessions_records_nothing(db: Run) -> None:
+    add_user(db)
+    result = invoke("sessions", "end", "--email", EMAIL)
+    assert result.exit_code == 0, result.output
+    assert "had no sessions. Nothing changed." in result.output
+    assert events(db) == []
+
+
+# --- user list, deactivate, activate ----------------------------------------
+
+
+def test_user_list_shows_every_account(db: Run) -> None:
+    result = invoke("user", "list")
+    assert result.exit_code == 0, result.output
+    assert "No accounts yet" in result.output
+
+    user = add_user(db, display_name="Ada")
+    add_sessions(db, user, 2)
+    add_user(db, "old@example.org", display_name="Old", is_active=False, password_hash=None)
+
+    lines = invoke("user", "list").output.splitlines()
+    assert lines[0].split() == [
+        "EMAIL", "NAME", "ROLE", "STATUS", "PASSWORD", "LAST", "SIGN-IN", "SESSIONS"
+    ]  # fmt: skip
+    assert lines[1].split() == [EMAIL, "Ada", "admin", "active", "set", "never", "2"]
+    old = ["old@example.org", "Old", "admin", "deactivated", "none", "never", "0"]
+    assert lines[2].split() == old
+    assert events(db) == []
+
+
+def test_deactivate_and_activate(db: Run) -> None:
+    user = add_user(db)
+    add_sessions(db, user, 2)
+
+    result = invoke("user", "deactivate", "--email", EMAIL)
+    assert result.exit_code == 0, result.output
+    assert f"Deactivated {EMAIL}: it cannot sign in, and 2 sessions ended." in result.output
+    assert "No active admin is left" in result.output
+    [stored] = users(db)
+    assert not stored.is_active
+    assert session_count(db) == 0
+
+    again = invoke("user", "deactivate", "--email", EMAIL)
+    assert (again.exit_code, again.output.strip()) == (
+        0,
+        f"{EMAIL} is already deactivated. Nothing changed.",
+    )
+
+    result = invoke("user", "activate", "--email", EMAIL)
+    assert result.exit_code == 0, result.output
+    assert f"Activated {EMAIL}: it can sign in again." in result.output
+    assert "no password" not in result.output
+    [stored] = users(db)
+    assert stored.is_active
+
+    again = invoke("user", "activate", "--email", EMAIL)
+    assert again.output.strip() == f"{EMAIL} is already active. Nothing changed."
+
+    deactivated, activated = sorted(events(db), key=lambda event: event.occurred_at)
+    assert_cli_event(deactivated, SecurityEventKind.ACCOUNT_DEACTIVATED, user)
+    assert_cli_event(activated, SecurityEventKind.ACCOUNT_ACTIVATED, user)
+
+
+def test_deactivating_one_of_two_admins_gives_no_warning(db: Run) -> None:
+    add_user(db)
+    add_user(db, "second@example.org")
+    result = invoke("user", "deactivate", "--email", EMAIL)
+    assert result.exit_code == 0, result.output
+    assert "No active admin is left" not in result.output
+
+
+def test_activating_an_account_without_a_password_says_how_to_set_one(db: Run) -> None:
+    add_user(db, is_active=False, password_hash=None)
+    result = invoke("user", "activate", "--email", EMAIL)
+    assert "It has no password yet" in result.output
+    assert f"theoldtown password reset --email {EMAIL}" in result.output
+
+
+@pytest.mark.parametrize(
+    "command", [["sessions", "end"], ["user", "deactivate"], ["user", "activate"]]
+)
+def test_commands_refuse_an_unknown_email(db: Run, command: list[str]) -> None:
+    result = invoke(*command, "--email", "nobody@example.org")
+    assert result.exit_code == 1
+    assert "No account has the email" in result.output
