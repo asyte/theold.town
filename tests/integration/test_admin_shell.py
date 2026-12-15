@@ -2,9 +2,8 @@
 app/templates/admin/base.html): the dashboard, the navigation, flash messages, the
 municipality switcher and confirmation pages.
 
-Until the municipality table exists (M1.022) no one has municipalities to choose
-from, so the switcher tests replace `municipality_choices`. Test-only routes stand
-in for the features that will flash messages and ask for confirmation.
+Test-only routes stand in for the features that will flash messages and ask for
+confirmation.
 """
 
 import re
@@ -15,13 +14,13 @@ from typing import Annotated
 
 import pytest
 import pytest_asyncio
+from dbsupport import add_municipality
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin import shell
 from app.admin.shell import (
     MunicipalityChoice,
     confirmation_page,
@@ -58,12 +57,18 @@ async def add_user(
 
 
 @pytest_asyncio.fixture
+async def municipalities(db_session: AsyncSession) -> None:
+    await add_municipality(db_session, "pontiac", PONTIAC.id)
+    await add_municipality(db_session, "dwight", DWIGHT.id)
+
+
+@pytest_asyncio.fixture
 async def admin(db_session: AsyncSession) -> User:
     return await add_user(db_session, "admin", UserRole.ADMIN)
 
 
 @pytest_asyncio.fixture
-async def representative(db_session: AsyncSession) -> User:
+async def representative(db_session: AsyncSession, municipalities: None) -> User:
     return await add_user(db_session, "here", UserRole.REPRESENTATIVE, PONTIAC.id)
 
 
@@ -243,23 +248,29 @@ async def test_the_status_region_is_there_without_messages(
 # Municipality switcher
 
 
-@pytest.fixture
-def two_municipalities(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def choices(db: AsyncSession, user: User) -> list[MunicipalityChoice]:
-        if user.role is UserRole.ADMIN:
-            return [DWIGHT, PONTIAC]
-        return [choice for choice in (DWIGHT, PONTIAC) if choice.id == user.municipality_id]
-
-    monkeypatch.setattr(shell, "municipality_choices", choices)
-
-
 async def test_no_switcher_without_municipalities(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
     assert "municipality-switcher" not in (await client.get("/")).text
     assert (await client.get("/test/current")).text == "None"
 
 
-@pytest.mark.usefixtures("two_municipalities")
+async def test_no_switcher_with_one_municipality(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    await add_municipality(db_session, "pontiac", PONTIAC.id)
+    await sign_in(client, admin)
+    assert "municipality-switcher" not in (await client.get("/")).text
+    assert (await client.get("/test/current")).text == str(PONTIAC.id)
+
+
+@pytest.mark.usefixtures("municipalities")
+async def test_the_switcher_lists_municipalities_by_name(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    page = (await client.get("/")).text
+    assert page.index(">Dwight</option>") < page.index(">Pontiac</option>")
+
+
+@pytest.mark.usefixtures("municipalities")
 async def test_a_user_with_one_municipality_works_on_it_without_a_switcher(
     client: AsyncClient, representative: User
 ) -> None:
@@ -268,7 +279,7 @@ async def test_a_user_with_one_municipality_works_on_it_without_a_switcher(
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
 
 
-@pytest.mark.usefixtures("two_municipalities")
+@pytest.mark.usefixtures("municipalities")
 async def test_the_admin_switches_and_the_choice_is_remembered(
     client: AsyncClient, db_session: AsyncSession, admin: User
 ) -> None:
@@ -298,7 +309,7 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
 
 
-@pytest.mark.usefixtures("two_municipalities")
+@pytest.mark.usefixtures("municipalities")
 @pytest.mark.parametrize("value", [str(uuid.uuid4()), "not-an-id"])
 async def test_switching_to_a_municipality_not_offered_is_not_found(
     client: AsyncClient, db_session: AsyncSession, admin: User, value: str
@@ -310,7 +321,7 @@ async def test_switching_to_a_municipality_not_offered_is_not_found(
     assert await db_session.scalar(select(UserSession.municipality_id)) is None
 
 
-@pytest.mark.usefixtures("two_municipalities")
+@pytest.mark.usefixtures("municipalities")
 async def test_choosing_nothing_changes_nothing(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
     token = csrf_token((await client.get("/")).text)
@@ -321,7 +332,7 @@ async def test_choosing_nothing_changes_nothing(client: AsyncClient, admin: User
     assert (response.status_code, response.headers["location"]) == (303, "/")
 
 
-@pytest.mark.usefixtures("two_municipalities")
+@pytest.mark.usefixtures("municipalities")
 async def test_a_representative_cannot_switch_to_another_municipality(
     client: AsyncClient, representative: User
 ) -> None:

@@ -3,6 +3,7 @@
 import uuid
 
 import pytest
+from dbsupport import add_municipality
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,7 +73,7 @@ async def test_representative_without_municipality_is_rejected(db_session: Async
 
 @pytest.mark.asyncio
 async def test_representative_with_municipality_is_stored(db_session: AsyncSession) -> None:
-    municipality_id = uuid.uuid4()
+    municipality_id = (await add_municipality(db_session, "pontiac")).id
     db_session.add(_representative(municipality_id))
     await db_session.flush()
     stored = (await db_session.scalars(select(User))).one()
@@ -103,3 +104,12 @@ async def test_unknown_role_is_rejected(db_session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_empty_email_is_rejected(db_session: AsyncSession) -> None:
     await _rejected(db_session, _admin(""), "ck_app_user_email_not_empty")
+
+
+@pytest.mark.asyncio
+async def test_representative_of_an_unknown_municipality_is_rejected(
+    db_session: AsyncSession,
+) -> None:
+    await _rejected(
+        db_session, _representative(uuid.uuid4()), "fk_app_user_municipality_id_municipality"
+    )

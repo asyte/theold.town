@@ -12,6 +12,7 @@ from typing import Annotated
 
 import pytest
 import pytest_asyncio
+from dbsupport import add_municipality
 from fastapi import APIRouter, Depends
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -35,6 +36,13 @@ pytestmark = pytest.mark.asyncio
 PASSWORD = "lantern by the covered bridge"
 HERE = uuid.uuid4()
 ELSEWHERE = uuid.uuid4()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def municipalities(db_session: AsyncSession) -> None:
+    """The municipalities `HERE` and `ELSEWHERE` point at."""
+    await add_municipality(db_session, "here", HERE)
+    await add_municipality(db_session, "elsewhere", ELSEWHERE)
 
 
 async def add_user(

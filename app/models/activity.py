@@ -15,8 +15,8 @@ entries are kept.
   deleted, so their entries keep their name.
 - `municipality_id`: the municipality the changed thing belongs to, so the log can
   be scoped like everything else (`scope_to_user`). NULL for changes that belong
-  to none. The foreign key to the municipality table is added with that table
-  (M1.022).
+  to none. Municipalities are archived, not deleted: the foreign key has no
+  `ON DELETE`, so deleting one that has entries is refused.
 - `entity_type`, `entity_id`: what changed: the model's table name (`photo`) and
   its ID. No foreign key: the entry outlives a deleted row.
 - `before`, `after`: the changed fields only, as JSON (`app.activity.snapshot`),
@@ -77,7 +77,7 @@ class ActivityEntry(UUIDPrimaryKeyMixin, Base):
     actor_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("app_user.id", ondelete="SET NULL"), index=True
     )
-    municipality_id: Mapped[uuid.UUID | None]
+    municipality_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("municipality.id"))
     action: Mapped[ActivityAction] = mapped_column(
         Enum(
             ActivityAction,

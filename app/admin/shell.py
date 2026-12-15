@@ -26,14 +26,16 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
 from app.auth import csrf
-from app.auth.authorization import can_access_municipality, require_user
+from app.auth.authorization import can_access_municipality, require_user, scope_to_user
 from app.auth.routes import safe_next
 from app.db import get_session
 from app.hosts import SiteKind, site_route
+from app.models.municipality import Municipality
 from app.models.session import UserSession
 from app.models.user import User
 from app.templating import templates
@@ -52,12 +54,11 @@ class MunicipalityChoice:
 
 
 async def municipality_choices(db: AsyncSession, user: User) -> list[MunicipalityChoice]:
-    """The municipalities `user` may work on, by name.
-
-    None until the municipality table exists: M1.022 lists
-    `scope_to_user(select(Municipality), user, Municipality.id)` here.
-    """
-    return []
+    """The municipalities `user` may work on, by name."""
+    statement = scope_to_user(
+        select(Municipality.id, Municipality.name), user, Municipality.id
+    ).order_by(Municipality.name, Municipality.id)
+    return [MunicipalityChoice(id, name) for id, name in await db.execute(statement)]
 
 
 def _current(choices: list[MunicipalityChoice], chosen: uuid.UUID | None) -> uuid.UUID | None:

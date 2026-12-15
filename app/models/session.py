@@ -44,10 +44,11 @@ class UserSession(UUIDPrimaryKeyMixin, Base):
     ip: Mapped[IPv4Address | IPv6Address | None] = mapped_column(INET)
     # A short description such as "Firefox on Windows", never the full header.
     user_agent: Mapped[str | None] = mapped_column(String(USER_AGENT_MAX_LENGTH))
-    # The municipality chosen in the admin panel's switcher. No foreign key until
-    # the municipality table exists (M1.022); a choice the user may no longer open
-    # is ignored when read.
-    municipality_id: Mapped[uuid.UUID | None] = mapped_column()
+    # The municipality chosen in the admin panel's switcher. A choice the user may
+    # no longer open is ignored when read.
+    municipality_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("municipality.id", ondelete="SET NULL")
+    )
     # Messages to show on the next page: a list of {"kind": ..., "text": ...}, or
     # None when there are none.
     flashes: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)

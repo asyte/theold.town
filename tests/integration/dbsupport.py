@@ -7,6 +7,7 @@ browser tests (`tests/e2e/`) use them too.
 
 import asyncio
 import os
+import uuid
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,11 @@ from geoalchemy2 import Geometry, WKBElement
 from sqlalchemy import MetaData, NullPool, String
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.db import NAMING_CONVENTION, SRID, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.municipality import Municipality
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SUPPORT_SCHEMA = "test_support"
@@ -35,6 +37,25 @@ class Landmark(UUIDPrimaryKeyMixin, TimestampMixin, SupportBase):
 
     name: Mapped[str] = mapped_column(String(100))
     location: Mapped[WKBElement] = mapped_column(Geometry("POINT", srid=SRID))
+
+
+async def add_municipality(
+    db: AsyncSession, subdomain: str, municipality_id: uuid.UUID | None = None
+) -> Municipality:
+    """A draft municipality named after `subdomain`, flushed, with `municipality_id`
+    as its ID if given (tests that keep municipality IDs in constants)."""
+    municipality = Municipality(
+        name=subdomain.replace("-", " ").title(),
+        country="US",
+        subdomain=subdomain,
+        languages=["en"],
+        default_language="en",
+    )
+    if municipality_id is not None:
+        municipality.id = municipality_id
+    db.add(municipality)
+    await db.flush()
+    return municipality
 
 
 def alembic_config(connection: Connection) -> Config:
