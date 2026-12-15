@@ -22,6 +22,7 @@ from sqlalchemy import (
     ColumnElement,
     DateTime,
     Enum,
+    ForeignKey,
     Index,
     String,
     Text,
@@ -57,13 +58,15 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("role IN ('admin', 'representative')", name="role"),
         # A representative belongs to exactly one municipality; the admin to none.
-        # The foreign key to the municipality table is added with that table (M1.022).
         CheckConstraint(
             "(role = 'representative') = (municipality_id IS NOT NULL)",
             name="municipality_matches_role",
         ),
         CheckConstraint("length(email) > 0", name="email_not_empty"),
     )
+
+    # Never copied into the activity log (app/activity.py).
+    __activity_exclude__ = frozenset({"password_hash"})
 
     email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
     display_name: Mapped[str] = mapped_column(String(DISPLAY_NAME_MAX_LENGTH))
@@ -76,7 +79,10 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             values_callable=lambda roles: [role.value for role in roles],
         )
     )
-    municipality_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    # No ON DELETE: municipalities are archived, not deleted.
+    municipality_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("municipality.id"), index=True
+    )
     # Argon2id (M1.015). NULL until an invited representative sets a password
     # (M5.001); a user without one cannot sign in.
     password_hash: Mapped[str | None] = mapped_column(Text)

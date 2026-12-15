@@ -1,4 +1,6 @@
-/* The Old Town admin panel: additions to base.css. M1.021 adds the shell styles. */
+/* The Old Town admin panel: additions to base.css. The shell (navigation, switcher,
+ * flash messages) first, then the shared macros (app/templates/admin/macros.html):
+ * forms, error summary, buttons, tables, pagination, then page-specific styles. */
 
 .site-brand__tag {
   display: inline-block;
@@ -15,6 +17,63 @@
 /* The admin panel uses the full width for tables and forms. */
 .layout-admin .site-main > * {
   max-width: none;
+}
+
+/* The current page's navigation item. */
+.site-nav__list a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration-thickness: 3px;
+}
+
+/* Municipality switcher (admin/base.html), beside the navigation. */
+.municipality-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-start: var(--space-2);
+}
+
+.municipality-switcher label {
+  font-weight: 600;
+}
+
+.municipality-switcher select {
+  min-height: 44px;
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+/* Flash messages (admin/base.html). Empty when there are none. */
+.flash-messages:empty {
+  display: none;
+}
+
+.flash {
+  max-width: var(--width-text);
+  margin-block: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 4px solid currentcolor;
+}
+
+.flash--success {
+  color: var(--color-ok);
+  background: var(--color-ok-bg);
+}
+
+.flash--info {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-color: var(--color-focus);
+}
+
+.flash--error {
+  color: var(--color-error);
+  background: var(--color-error-bg);
 }
 
 /* Forms (the sign-in form first; M1.021 builds on these). Targets are at least
@@ -39,9 +98,9 @@
   font-weight: 600;
 }
 
-.form input[type="email"],
-.form input[type="password"],
-.form input[type="text"] {
+.form__field input:not([type="checkbox"], [type="radio"]),
+.form__field select,
+.form__field textarea {
   min-height: 44px;
   padding: var(--space-2);
   font: inherit;
@@ -51,7 +110,7 @@
   border-radius: 4px;
 }
 
-.form input[aria-invalid="true"] {
+.form__field [aria-invalid="true"] {
   border-color: var(--color-error);
   border-width: 2px;
 }
@@ -115,6 +174,61 @@
   color: var(--color-text-muted);
 }
 
+/* Checkboxes (the `checkbox` and `checkboxes` macros): box and label on one line,
+ * the whole row at least 44 px high to tap. */
+.form__fieldset {
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form__fieldset legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.checkbox {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 44px;
+}
+
+.checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.form__field .checkbox label {
+  font-weight: inherit;
+}
+
+.form--wide {
+  max-width: 36rem;
+}
+
+/* A warning before a change with consequences, such as a renamed subdomain. */
+.form-warning {
+  max-width: 36rem;
+  margin-block-end: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-inline-start: 4px solid var(--color-error);
+}
+
+.form-warning p {
+  margin: 0;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-block: var(--space-3);
+}
+
 /* Problems with one field, between its label and the input. */
 .field-error {
   margin: 0;
@@ -132,6 +246,45 @@
 .button--secondary {
   color: var(--color-accent);
   background: var(--color-surface);
+}
+
+/* Destructive actions. 7.1:1 against the white text. */
+.button--danger {
+  color: var(--color-surface);
+  background: var(--color-error);
+  border-color: var(--color-error);
+}
+
+/* Error summary at the top of a form (error_summary in admin/macros.html). */
+.error-summary {
+  max-width: var(--width-text);
+  margin-block-end: var(--space-4);
+  padding: var(--space-3);
+  border: 4px solid var(--color-error);
+  background: var(--color-surface);
+}
+
+.error-summary__title {
+  margin-block: 0 var(--space-2);
+  font-size: 1.25rem;
+}
+
+.error-summary__list {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.error-summary__list a {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* Confirmation pages (admin/confirm.html). */
+.confirm-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
 }
 
 .session-table {
@@ -174,6 +327,108 @@
   }
 
   .session-table tr {
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--color-border);
+  }
+}
+
+/* Filter forms above a list (a GET form of fields in a row). */
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: flex-end;
+  margin-block-end: var(--space-3);
+}
+
+.filter-form__actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-block-end: var(--space-3);
+}
+
+/* Data tables (admin pages' lists). */
+.data-table {
+  width: 100%;
+  margin-block-end: var(--space-3);
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.data-table tbody th {
+  font-weight: inherit;
+}
+
+/* Sortable column headers (sort_header in admin/macros.html). */
+.sort-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 700;
+}
+
+/* Activity log (app/templates/admin/activity.html, activity_entry.html). */
+.activity-diff del,
+.activity-diff ins {
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+
+.activity-empty {
+  color: var(--color-text-muted);
+}
+
+.activity-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+
+.activity-facts dt {
+  font-weight: 600;
+}
+
+.activity-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.pagination a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 40rem) {
+  /* Headers that sort stay, so the table can still be sorted. */
+  .data-table thead:not(:has(.sort-link)) {
+    display: none;
+  }
+
+  .data-table tr,
+  .data-table th,
+  .data-table td {
+    display: block;
+    border: 0;
+  }
+
+  .data-table tr {
     padding-block: var(--space-2);
     border-block-end: 1px solid var(--color-border);
   }

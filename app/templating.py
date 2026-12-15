@@ -14,6 +14,11 @@ Templates mark text for translation with `{{ _("...") }}` or `{% trans %}`
 (`app/i18n/`); the Jinja i18n extension looks up each string in the request's
 language, with `{% trans %}` blocks trimmed of surrounding whitespace.
 
+Admin pages also get `nav_items(request)` (the navigation, `app/admin/nav.py`) and
+`query_url(query, **changes)` (a link to the same page with other query parameters,
+for sorting and pagination); their shared macros are in
+`app/templates/admin/macros.html`.
+
 Static files are served from `app/static/` at `/static/`. Link to them with
 `static_url("css/base.css")` in a template: the URL carries a hash of the file
 (`?v=...`), so a changed file gets a new URL and browsers may keep each version for
@@ -23,8 +28,10 @@ a year. A request with an old or missing hash still gets the file, but with
 
 import hashlib
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -36,6 +43,7 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
+from app.admin.nav import nav_items
 from app.auth.csrf import csrf_field
 from app.hosts import SiteKind
 from app.i18n.web import current_language, translations
@@ -105,6 +113,14 @@ class StaticAssets(StaticFiles):
         return response
 
 
+def query_url(query: Mapping[str, Any] | None = None, **changes: Any) -> str:
+    """A link to this page with the query parameters `query`, changed by `changes`:
+    `query_url(filters, page=2)` gives `?action=published&page=2`. Empty values are
+    left out; the result is `?` alone when nothing is left."""
+    params = {**(query or {}), **changes}
+    return "?" + urlencode({key: value for key, value in params.items() if value not in ("", None)})
+
+
 def _page_context(request: Request) -> dict[str, Any]:
     lang = current_language(request)
     return {
@@ -163,6 +179,8 @@ def _environment() -> Environment:
     )
     env.globals["static_url"] = static_url
     env.globals["csrf_field"] = _csrf_field
+    env.globals["nav_items"] = nav_items
+    env.globals["query_url"] = query_url
     return env
 
 

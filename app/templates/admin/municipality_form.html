@@ -1,0 +1,87 @@
+{#- A new municipality, or one being edited (app/admin/municipalities.py). A refused
+form comes back with its problems in a summary at the top and under each field.
+
+A draft links to its preview, a published municipality to its site (app/hosts.py).
+Only the admin sees the subdomain and plan fields, and the archive actions. For a
+municipality that was ever published, a changed subdomain needs the
+`confirm_rename` box ticked: its old links then redirect for `redirect_days`. -#}
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import input, textarea, select, checkbox, checkboxes, error_summary, button with context %}
+{% if municipality %}
+{% set heading = _("Edit %(name)s", name=municipality.name) %}
+{% else %}
+{% set heading = _("New municipality") %}
+{% endif %}
+{% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="/municipalities">{{ _("All municipalities") }}</a></p>
+<h1>{{ heading }}</h1>
+{% if municipality %}
+<p>{{ _("Status: %(status)s", status=status) }}</p>
+{% if municipality.status.value == "draft" %}
+<p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("Preview the site") }}</a> {{ _("(the public cannot see a draft)") }}</p>
+{% elif municipality.status.value == "published" %}
+<p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("View the site") }}</a></p>
+{% endif %}
+{% endif %}
+
+{{ error_summary(errors) }}
+
+<form class="form form--wide" method="post" action="{{ action }}" novalidate>
+  {{ csrf_field() }}
+  {{ input("name", _("Name"), value=form.name, errors=errors,
+      hint=_("As the municipality writes it, such as Pontiac."),
+      attrs={"maxlength": name_max, "required": true, "autocomplete": "off"}) }}
+  {{ input("state_or_region", _("State or region (optional)"), value=form.state_or_region, errors=errors,
+      attrs={"maxlength": region_max, "autocomplete": "off"}) }}
+  {{ select("country", _("Country"), country_options, value=form.country, errors=errors,
+      attrs={"required": true}) }}
+
+  {% if is_admin %}
+  {{ input("subdomain", _("Subdomain"), value=form.subdomain, errors=errors,
+      hint=_("The address of its public site: the subdomain followed by .%(domain)s. Letters, digits and hyphens.", domain=base_domain),
+      attrs={"maxlength": subdomain_max, "required": true, "autocomplete": "off",
+             "autocapitalize": "none", "spellcheck": "false"}) }}
+  {% if was_published %}
+  <div class="form-warning">
+    <p>{{ ngettext("Changing the subdomain breaks links to the old address. Visitors to it are sent to the new one for %(num)d day, then the old links stop working.", "Changing the subdomain breaks links to the old address. Visitors to it are sent to the new one for %(num)d days, then the old links stop working.", redirect_days) }}</p>
+    {{ checkbox("confirm_rename", _("Change the subdomain anyway"), checked=form.confirm_rename, errors=errors) }}
+  </div>
+  {% endif %}
+  {% endif %}
+
+  {{ textarea("description", _("Description (optional)"), value=form.description, errors=errors,
+      hint=_("A few sentences about the place, shown on its public site."),
+      attrs={"maxlength": description_max, "rows": 6}) }}
+
+  {{ checkboxes("languages", _("Languages"), language_options, values=form.languages, errors=errors,
+      hint=_("The languages its public site is offered in. Only fully translated languages are listed.")) }}
+  {{ select("default_language", _("Default language"), language_options, value=form.default_language, errors=errors,
+      hint=_("For visitors whose browser asks for none of the languages above.")) }}
+
+  {% if is_admin %}
+  {{ select("plan", _("Plan"), plan_options, value=form.plan, errors=errors) }}
+  {{ checkbox("plan_override", _("Grant every paid feature for free"), checked=form.plan_override, errors=errors,
+      hint=_("Turns the paid features on even on the free plan.")) }}
+  {% endif %}
+
+  {{ button(_("Save changes") if municipality else _("Create municipality")) }}
+</form>
+
+{% if municipality and is_admin %}
+<section class="account-section" aria-labelledby="archive-heading">
+  {% if municipality.status.value == "archived" %}
+  <h2 id="archive-heading">{{ _("Unarchive") }}</h2>
+  <p>{{ _("Unarchiving makes the municipality a draft again: still hidden from the public until it is published.") }}</p>
+  <form method="post" action="/municipalities/{{ municipality.id }}/unarchive">
+    {{ csrf_field() }}
+    {{ button(_("Unarchive the municipality"), kind="secondary") }}
+  </form>
+  {% else %}
+  <h2 id="archive-heading">{{ _("Archive") }}</h2>
+  <p>{{ _("Archiving takes the municipality off the public site and keeps everything.") }}</p>
+  <p><a class="button button--secondary" href="/municipalities/{{ municipality.id }}/archive">{{ _("Archive the municipality") }}</a></p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

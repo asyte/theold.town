@@ -13,13 +13,16 @@ from fastapi import Depends, FastAPI
 
 from app import errors, health
 from app.admin import account as admin_account
+from app.admin import activity as admin_activity
+from app.admin import municipalities as admin_municipalities
 from app.admin import routes as admin_routes
+from app.admin import shell as admin_shell
 from app.auth import routes as auth_routes
 from app.auth.authorization import admin_guard
 from app.auth.middleware import AuthMiddleware
 from app.config import Settings, get_settings
 from app.db import dispose_engines
-from app.hosts import HostMiddleware
+from app.hosts import HostMiddleware, MunicipalityHostCache
 from app.i18n import Catalogs
 from app.i18n import web as i18n_web
 from app.logs import RequestLogMiddleware, configure_logging
@@ -50,14 +53,15 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     # No /docs, /redoc or /openapi.json: they load scripts from a third-party CDN,
     # which the Content Security Policy forbids, and would answer on every host.
     # Every route of every router included below gets `admin_guard`: on the admin
-    # host, nothing but the routes marked PUBLIC answers without signing in.
+    # host, nothing but the routes marked PUBLIC answers without signing in. Then
+    # `load_shell` gives admin pages the municipality switcher (app/admin/shell.py).
     app = FastAPI(
         title="The Old Town",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(admin_guard)],
+        dependencies=[Depends(admin_guard), Depends(admin_shell.load_shell)],
     )
     if settings is None:
         settings = get_settings()
@@ -68,11 +72,15 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     if catalogs is None:
         catalogs = Catalogs()
     app.state.catalogs = catalogs
+    app.state.municipality_hosts = MunicipalityHostCache()
 
     app.include_router(health.router)
     app.include_router(i18n_web.router)
     app.include_router(admin_routes.router)
     app.include_router(admin_account.router)
+    app.include_router(admin_activity.router)
+    app.include_router(admin_municipalities.router)
+    app.include_router(admin_shell.router)
     app.include_router(auth_routes.router)
     app.include_router(public_routes.homepage_router)
     app.include_router(public_routes.municipality_router)

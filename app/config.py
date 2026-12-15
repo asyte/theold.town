@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=60, gt=0)
     session_lifetime_hours: int = Field(default=12, gt=0)
 
+    # --- Municipalities ------------------------------------------------------
+    # After a published municipality's subdomain is renamed, the old one redirects
+    # (301) to the new one for this many days (app/admin/municipalities.py).
+    subdomain_redirect_days: int = Field(default=365, gt=0)
+
     # --- Storage -------------------------------------------------------------
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_dir: Path = Path("storage")

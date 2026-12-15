@@ -34,8 +34,11 @@ Create the virtual environment and install the pinned dependencies:
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt -e .
+python -m playwright install chromium
 pre-commit install
 ```
+
+`playwright install chromium` downloads the browser the browser tests (`tests/e2e/`) drive; without it they are skipped.
 
 If PowerShell refuses to run `Activate.ps1`, allow local scripts once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
@@ -112,8 +115,8 @@ python scripts/dev-start.py
 This starts the processes listed in `Procfile.dev`. First it runs the database migrations (`alembic upgrade head`) to completion; if they fail, nothing else starts. Then it starts uvicorn, serving HTTP on port 80 and reloading when files in `app/` change. It also starts the Celery worker, which runs background jobs (with `--pool=solo`, since Celery's default pool does not work on Windows), and Celery beat, which queues the periodic ones. Both need Redis. Open:
 
 - <http://localhost>: the homepage
-- <http://admin.localhost>: the admin panel (a placeholder until M1.021)
-- <http://pontiac.localhost>: a municipality's site. Until M1.024 looks municipalities up in the database, any name works (`http://anything.localhost`).
+- <http://admin.localhost>: the admin panel
+- <http://pontiac.localhost>: a municipality's site, once it is published. A draft answers 404; open it from its page in the admin panel with "Preview the site". An archived municipality's site answers 410, and a name no municipality has answers 404.
 - <http://localhost/healthz>: the app's version and whether it reaches the database (any host)
 
 The `Host` header picks the site (`app/hosts.py`): anything that is not `localhost` or a single name in front of it, such as `127.0.0.1` or `a.b.localhost`, gets 404 for every page except `/healthz`.

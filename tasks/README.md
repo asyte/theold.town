@@ -82,16 +82,16 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.017](M1/closed/M1.017-authorization-layer.md) | Authorization layer *(groundwork)* | M1.014 |
 | [M1.018](M1/closed/M1.018-account-settings.md) | Account settings page | M1.015 M1.016 |
 | [M1.019](M1/closed/M1.019-recovery-cli.md) | Admin setup and recovery command-line tools | M1.015 M1.016 |
-| [M1.020](M1/M1.020-activity-log.md) | Activity log foundation | M1.013 M1.017 |
+| [M1.020](M1/closed/M1.020-activity-log.md) | Activity log foundation | M1.013 M1.017 |
 
 **Municipalities and map tiles**
 
 | Task | Title | Needs |
 | --- | --- | --- |
-| [M1.021](M1/M1.021-admin-panel-shell.md) | Admin panel shell *(groundwork)* | M1.007 M1.008 M1.017 |
-| [M1.022](M1/M1.022-municipality-model.md) | Municipality model | M1.005 M1.013 |
-| [M1.023](M1/M1.023-municipality-crud.md) | Municipality create and edit in the admin panel | M1.021 M1.022 M1.020 M1.012 |
-| [M1.024](M1/M1.024-municipality-host-resolution.md) | Municipality host resolution | M1.022 M1.006 |
+| [M1.021](M1/closed/M1.021-admin-panel-shell.md) | Admin panel shell *(groundwork)* | M1.007 M1.008 M1.017 |
+| [M1.022](M1/closed/M1.022-municipality-model.md) | Municipality model | M1.005 M1.013 |
+| [M1.023](M1/closed/M1.023-municipality-crud.md) | Municipality create and edit in the admin panel | M1.021 M1.022 M1.020 M1.012 |
+| [M1.024](M1/closed/M1.024-municipality-host-resolution.md) | Municipality host resolution | M1.022 M1.006 |
 | [M1.025](M1/M1.025-basemap-source-and-style.md) | Basemap source, style and fonts (self-hosted) *(groundwork)* | M1.004 M1.012 |
 | [M1.026](M1/M1.026-map-view-and-tile-areas.md) | Default map view picker and tile area drawing | M1.023 M1.025 M1.037 |
 | [M1.027](M1/M1.027-tile-generation-job.md) | Per-municipality tile generation job | M1.026 M1.011 |

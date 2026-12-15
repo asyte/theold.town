@@ -68,6 +68,11 @@ dev = [
     "moto[s3]",
     "flask",
     "flask-cors",
+    # Browser tests (tests/e2e/): Playwright drives Chromium (installed with
+    # `playwright install chromium`); axe-playwright-python bundles axe-core for the
+    # accessibility checks.
+    "playwright",
+    "axe-playwright-python",
 ]
 
 [tool.setuptools.packages.find]
@@ -142,6 +147,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
     "db: uses the PostgreSQL test database (added automatically; skip with -m \"not db\")",
     "redis: uses the test Redis (added automatically; skip with -m \"not redis\")",
+    "e2e: drives Chromium with Playwright (tests/e2e/; skip with -m \"not e2e\")",
 ]
 
 # --- coverage -------------------------------------------------------------

@@ -1,0 +1,25 @@
+{#- A confirmation page for a destructive action (`confirmation_page` in
+app/admin/shell.py): what will happen, a button that posts `fields` to `action`,
+and a link back. Never a JavaScript confirm(). -#}
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import button with context %}
+{% block title %}{{ title }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ message }}</p>
+{% if details %}
+<ul>
+  {% for detail in details %}
+  <li>{{ detail }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<form class="confirm-form" method="post" action="{{ action }}">
+  {{ csrf_field() }}
+  {% for name, value in fields.items() %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  {{ button(confirm_label, kind="danger") }}
+  <a class="confirm-form__cancel" href="{{ cancel_url }}">{{ _("Cancel") }}</a>
+</form>
+{% endblock %}

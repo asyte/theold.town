@@ -82,6 +82,10 @@ jobs:
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install -r requirements-dev.txt -e .
 
+      - name: Chromium for the browser tests
+        # The browser and the system libraries it needs (tests/e2e/).
+        run: python -m playwright install --with-deps chromium
+
       - name: Settings and databases
         run: |
           cp .env.example .env
@@ -115,7 +119,8 @@ jobs:
 
       - name: pytest
         if: ${{ !cancelled() }}
-        # Includes the database tests and renders every page in a pseudo-locale.
+        # Includes the database tests and the browser tests (axe-core), and renders
+        # every page in a pseudo-locale.
         # The coverage floor is fail_under in pyproject.toml.
         run: python -m pytest --cov --cov-report=term --cov-report=xml --cov-report=html
 

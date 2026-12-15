@@ -1,24 +1,14 @@
 {#- The account settings page (app/admin/account.py): the signed-in user's name and
 email, password and sessions. Each section is its own form. A refused form comes
-back with its problems listed under each field (`errors`, by field name), linked
-with aria-describedby and announced; a change that worked comes back with `done`.
+back with its problems in a summary at the top and under each field (`errors`, by
+field name, through the macros in admin/macros.html); a change that worked comes
+back with `done`.
 
 Password managers: the password form carries the account's email in a hidden
 `username` field, so the manager knows which login to update; the current password
 is `current-password`, the new ones `new-password`, so it offers to generate one. -#}
 {% extends "admin/base.html" %}
-{% macro field_errors(name) %}
-{% if errors.get(name) %}
-<ul class="field-error" id="{{ name }}-error">
-  {% for message in errors[name] %}
-  <li>{{ message }}</li>
-  {% endfor %}
-</ul>
-{% endif %}
-{% endmacro %}
-{% macro invalid(name) %}
-{% if errors.get(name) %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}
-{% endmacro %}
+{% from "admin/macros.html" import input, button, error_summary with context %}
 {% block title %}{{ _("Account settings") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <h1>{{ _("Account settings") }}</h1>
@@ -28,32 +18,19 @@ is `current-password`, the new ones `new-password`, so it offers to generate one
   <p>{{ done }}</p>
 </div>
 {% endif %}
-{% if errors %}
-<div class="form-error" role="alert">
-  <p>{{ _("The change was not saved. Check the messages below.") }}</p>
-</div>
-{% endif %}
+{{ error_summary(errors, ids=field_ids) }}
 
 <section class="account-section" aria-labelledby="profile-heading">
   <h2 id="profile-heading">{{ _("Name and email") }}</h2>
   <form class="form" method="post" action="/account/profile">
     {{ csrf_field() }}
-    <div class="form__field">
-      <label for="profile-name">{{ _("Name") }}</label>
-      {{ field_errors("name") }}
-      <input id="profile-name" name="name" type="text" value="{{ name }}"
-        autocomplete="name" maxlength="{{ name_max }}" required{{ invalid("name") }}>
-    </div>
-    <div class="form__field">
-      <label for="profile-email">{{ _("Email") }}</label>
-      <p class="form__hint" id="profile-email-hint">{{ _("You sign in with this address.") }}</p>
-      {{ field_errors("email") }}
-      <input id="profile-email" name="email" type="email" value="{{ email }}"
-        autocomplete="email" autocapitalize="none" spellcheck="false"
-        maxlength="{{ email_max }}" required
-        {% if errors.get("email") %}aria-invalid="true" aria-describedby="profile-email-hint email-error"{% else %}aria-describedby="profile-email-hint"{% endif %}>
-    </div>
-    <button class="button" type="submit">{{ _("Save name and email") }}</button>
+    {{ input("name", _("Name"), value=name, errors=errors, id="profile-name",
+        attrs={"autocomplete": "name", "maxlength": name_max, "required": true}) }}
+    {{ input("email", _("Email"), value=email, type="email", errors=errors, id="profile-email",
+        hint=_("You sign in with this address."),
+        attrs={"autocomplete": "email", "autocapitalize": "none", "spellcheck": "false",
+               "maxlength": email_max, "required": true}) }}
+    {{ button(_("Save name and email")) }}
   </form>
 </section>
 
@@ -64,27 +41,14 @@ is `current-password`, the new ones `new-password`, so it offers to generate one
     {{ csrf_field() }}
     <input class="visually-hidden" name="username" type="email" value="{{ user.email }}"
       autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
-    <div class="form__field">
-      <label for="current-password">{{ _("Current password") }}</label>
-      {{ field_errors("current_password") }}
-      <input id="current-password" name="current_password" type="password"
-        autocomplete="current-password" required{{ invalid("current_password") }}>
-    </div>
-    <div class="form__field">
-      <label for="new-password">{{ _("New password") }}</label>
-      <p class="form__hint" id="new-password-hint">{{ _("At least 12 characters. A few unrelated words make a good password.") }}</p>
-      {{ field_errors("new_password") }}
-      <input id="new-password" name="new_password" type="password"
-        autocomplete="new-password" minlength="12" maxlength="{{ password_max }}" required
-        {% if errors.get("new_password") %}aria-invalid="true" aria-describedby="new-password-hint new_password-error"{% else %}aria-describedby="new-password-hint"{% endif %}>
-    </div>
-    <div class="form__field">
-      <label for="new-password-again">{{ _("New password again") }}</label>
-      {{ field_errors("new_password_again") }}
-      <input id="new-password-again" name="new_password_again" type="password"
-        autocomplete="new-password" maxlength="{{ password_max }}" required{{ invalid("new_password_again") }}>
-    </div>
-    <button class="button" type="submit">{{ _("Change password") }}</button>
+    {{ input("current_password", _("Current password"), type="password", errors=errors,
+        attrs={"autocomplete": "current-password", "required": true}) }}
+    {{ input("new_password", _("New password"), type="password", errors=errors,
+        hint=_("At least 12 characters. A few unrelated words make a good password."),
+        attrs={"autocomplete": "new-password", "minlength": 12, "maxlength": password_max, "required": true}) }}
+    {{ input("new_password_again", _("New password again"), type="password", errors=errors,
+        attrs={"autocomplete": "new-password", "maxlength": password_max, "required": true}) }}
+    {{ button(_("Change password")) }}
   </form>
 </section>
 
@@ -128,7 +92,7 @@ is `current-password`, the new ones `new-password`, so it offers to generate one
   {% if others %}
   <form method="post" action="/account/sessions/end-others">
     {{ csrf_field() }}
-    <button class="button" type="submit">{{ _("End all other sessions") }}</button>
+    {{ button(_("End all other sessions")) }}
   </form>
   {% else %}
   <p>{{ _("You are not signed in anywhere else.") }}</p>

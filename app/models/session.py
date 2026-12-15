@@ -9,6 +9,10 @@ A session ends when it has been idle for `SESSION_IDLE_MINUTES` (measured from
 `last_seen_at`), when `expires_at` passes (`SESSION_LIFETIME_HOURS` after sign-in),
 on sign-out, or when its user is deleted. Ended and expired rows are deleted; a
 daily job removes any that were left (`app.auth.purge_expired_sessions`).
+
+The admin panel shell (`app/admin/shell.py`, M1.021) keeps two things on the
+session: the municipality chosen in the switcher (`municipality_id`) and the flash
+messages waiting to be shown on the next page (`flashes`).
 """
 
 import uuid
@@ -16,7 +20,7 @@ from datetime import datetime
 from ipaddress import IPv4Address, IPv6Address
 
 from sqlalchemy import DateTime, ForeignKey, LargeBinary, String
-from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base, UUIDPrimaryKeyMixin, utc_now
@@ -40,6 +44,14 @@ class UserSession(UUIDPrimaryKeyMixin, Base):
     ip: Mapped[IPv4Address | IPv6Address | None] = mapped_column(INET)
     # A short description such as "Firefox on Windows", never the full header.
     user_agent: Mapped[str | None] = mapped_column(String(USER_AGENT_MAX_LENGTH))
+    # The municipality chosen in the admin panel's switcher. A choice the user may
+    # no longer open is ignored when read.
+    municipality_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("municipality.id", ondelete="SET NULL")
+    )
+    # Messages to show on the next page: a list of {"kind": ..., "text": ...}, or
+    # None when there are none.
+    flashes: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
 
     def __repr__(self) -> str:
         return f"<UserSession {self.id} user={self.user_id}>"

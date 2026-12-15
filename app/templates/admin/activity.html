@@ -1,0 +1,65 @@
+{#- The activity log (app/admin/activity.py): filters in a GET form, then the
+entries, newest first, PAGE_SIZE a page. A filter that cannot be read comes back
+with its message under the field (`errors`, by field name) and in the summary
+above the form, and is not applied. -#}
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import select, input, button, error_summary, pagination with context %}
+{% block title %}{{ _("Activity log") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ _("Activity log") }}</h1>
+<p>{{ _("Every upload, edit, publication and flag decision, with who made it and when. Times are in UTC.") }}</p>
+
+{{ error_summary(errors, prefix="filter-", title=_("Some filters were not applied")) }}
+
+<form class="filter-form" method="get" action="/activity" aria-label="{{ _('Filter the activity log') }}">
+  {{ select("municipality", _("Municipality"),
+      [("", _("All"))] + municipality_options,
+      value=values.municipality, errors=errors, prefix="filter-") }}
+  {{ select("actor", _("Who"),
+      [("", _("Anyone"))] + actor_options + [(system_actor, _("System or command line"))],
+      value=values.actor, errors=errors, prefix="filter-") }}
+  {{ select("entity", _("Kind of item"),
+      [("", _("All"))] + entity_options,
+      value=values.entity, errors=errors, prefix="filter-") }}
+  {{ select("action", _("Action"),
+      [("", _("All"))] + actions,
+      value=values.action, errors=errors, prefix="filter-") }}
+  {{ input("from", _("From"), value=values.get("from", ""), type="date", errors=errors, prefix="filter-") }}
+  {{ input("to", _("To"), value=values.get("to", ""), type="date", errors=errors, prefix="filter-") }}
+  <div class="filter-form__actions">
+    {{ button(_("Filter")) }}
+    <a href="/activity">{{ _("Clear filters") }}</a>
+  </div>
+</form>
+
+<p role="status">{{ ngettext("%(num)d entry", "%(num)d entries", total) }}</p>
+
+{% if entries %}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("When") }}</th>
+      <th scope="col">{{ _("Who") }}</th>
+      <th scope="col">{{ _("Action") }}</th>
+      <th scope="col">{{ _("Item") }}</th>
+      <th scope="col">{{ _("Fields") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in entries %}
+    <tr>
+      <th scope="row"><a href="/activity/{{ row.id }}"><time datetime="{{ row.when_iso }}">{{ row.when }}</time></a></th>
+      <td>{{ row.actor }}</td>
+      <td>{{ row.action }}</td>
+      <td>{{ row.entity_type }} <code>{{ row.entity_id }}</code></td>
+      <td>{{ row.fields|join(", ") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>{{ _("No entries match these filters.") }}</p>
+{% endif %}
+
+{{ pagination(page, pages, query=filters.params(), previous_label=_("Newer"), next_label=_("Older")) }}
+{% endblock %}

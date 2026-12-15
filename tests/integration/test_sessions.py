@@ -15,6 +15,7 @@ from typing import Annotated
 
 import pytest
 import pytest_asyncio
+from dbsupport import add_municipality
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import PlainTextResponse
 from httpx import ASGITransport, AsyncClient, Response
@@ -34,6 +35,7 @@ from app.config import get_settings
 from app.db import get_session, utc_now
 from app.hosts import SiteKind, site_route
 from app.main import create_app
+from app.models.municipality import MunicipalityStatus
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 
@@ -268,6 +270,10 @@ async def test_sign_out_without_a_session(client: AsyncClient) -> None:
 async def test_public_hosts_ignore_the_session(
     db_session: AsyncSession, client: AsyncClient, user: User
 ) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    pontiac.status = MunicipalityStatus.PUBLISHED
+    pontiac.published_at = utc_now()
+    await db_session.commit()
     token = await sign_in(client, user)
     transport = ASGITransport(app=_app(db_session))
     for host in ("theold.town", "pontiac.theold.town"):

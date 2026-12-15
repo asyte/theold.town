@@ -1,7 +1,9 @@
-{#- Placeholder until the admin panel shell (M1.021). -#}
+{#- The dashboard (app/admin/routes.py): a placeholder until M3.011 adds the
+counts, flags waiting for review and alerts. -#}
 {% extends "admin/base.html" %}
-{% block title %}{{ _("Admin") }} – The Old Town{% endblock %}
+{% block title %}{{ _("Dashboard") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
-<h1>{{ _("Admin panel") }}</h1>
-<p>{{ _("The admin panel is being built.") }}</p>
+<h1>{{ _("Dashboard") }}</h1>
+<p>{{ _("Welcome, %(name)s.", name=user.display_name) }}</p>
+<p>{{ _("A summary of photos, flags and alerts will appear here.") }}</p>
 {% endblock %}
