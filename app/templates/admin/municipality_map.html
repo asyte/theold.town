@@ -1,0 +1,106 @@
+{#- A municipality's map settings (app/admin/map_settings.py): its tile areas, drawn on
+the map with the tools of app/static/js/map-settings.js, and its default view.
+
+Without JavaScript, or before any map is made, the same form works by hand: the
+tile areas are GeoJSON in the text box, the view three numbers. The drawing tools
+and the "Use the map's view" button are hidden until the script shows them. -#}
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import input, textarea, error_summary, button with context %}
+{% from "components/map.html" import map_head, map, map_scripts, terra_draw_dir with context %}
+{% set heading = _("Map settings of %(name)s", name=municipality.name) %}
+{% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
+{% set has_view = saved.zoom is not none %}
+{% block head %}
+{{ super() }}
+{% if tiles_url %}{{ map_head() }}{% endif %}
+{% endblock %}
+{% block content %}
+<p><a href="{{ edit_path }}">{{ _("Back to %(name)s", name=municipality.name) }}</a></p>
+<h1>{{ heading }}</h1>
+<p>{{ _("Tiles for the public map are made only inside the tile areas. The default view is where that map opens.") }}</p>
+
+{{ error_summary(errors, ids={"view": "view-heading"}) }}
+
+{% if tiles_url %}
+<div class="map-settings"
+  data-map-settings
+  data-terra-draw="{{ static_url(terra_draw_dir ~ '/index.js') }}"
+  data-saved-view="{{ saved_view }}"
+  data-max-zoom="{{ max_zoom }}">
+  {% if has_view %}
+  {{ map(tiles_url, _("Map of the tile areas of %(name)s", name=municipality.name),
+         zoom=saved.zoom, lat=saved.latitude, lng=saved.longitude,
+         outline=saved.boundary or none, fit=false) }}
+  {% else %}
+  {{ map(tiles_url, _("Map of the tile areas of %(name)s", name=municipality.name),
+         outline=saved.boundary or none) }}
+  {% endif %}
+  <ul class="map-legend">
+    <li><span class="map-legend__key map-legend__key--areas"></span>{{ _("Tile areas") }}</li>
+    {% if saved.boundary %}<li><span class="map-legend__key map-legend__key--outline"></span>{{ _("Official outline") }}</li>{% endif %}
+    {% if has_view %}<li><span class="map-legend__key map-legend__key--view"></span>{{ _("Saved default view") }}</li>{% endif %}
+  </ul>
+</div>
+{% else %}
+<div class="form-warning"><p>{{ _("There is no map to draw on yet: the world map has not been made. Enter the tile areas and the view by hand below, or make the map on the server with:") }} <code>theoldtown basemap overview</code></p></div>
+{% endif %}
+
+<form class="form form--wide" method="post" action="{{ action }}" novalidate>
+  {{ csrf_field() }}
+  <section class="account-section" aria-labelledby="areas-heading">
+    <h2 id="areas-heading">{{ _("Tile areas") }}</h2>
+    <p>{{ _("Draw one area or several: the town centre, an outlying village. Keep them as small as the photos need.") }}</p>
+    {% if tiles_url %}
+    <div class="map-tools" data-draw-tools hidden>
+      <button type="button" class="button button--secondary" data-mode="polygon" aria-pressed="false">{{ _("Draw an area") }}</button>
+      <button type="button" class="button button--secondary" data-mode="select" aria-pressed="false">{{ _("Change an area") }}</button>
+      <button type="button" class="button button--secondary" data-delete disabled>{{ _("Delete the selected area") }}</button>
+    </div>
+    <p class="form__hint" data-draw-help hidden>{{ _("To draw, click each corner on the map, then click the first corner or press Enter. To change an area, click it, then drag its corners or the points between them; drag inside it to move it. Escape stops drawing.") }}</p>
+    {% endif %}
+    <p class="map-estimate" data-estimate aria-live="polite"
+      data-template="{{ _('About %(size)s MB of map tiles, up to zoom %(zoom)s.', size='{size}', zoom=max_zoom) }}"
+      data-empty="{{ _('Draw a tile area to see how large its map tiles will be.') }}">
+      {%- if estimate -%}
+      {{ _("About %(size)s MB of map tiles, up to zoom %(zoom)s.", size=estimate, zoom=max_zoom) }}
+      {%- else -%}
+      {{ _("Draw a tile area to see how large its map tiles will be.") }}
+      {%- endif -%}
+    </p>
+    <p>{{ _("The areas may cover %(max)s km² in all.", max=max_km2) }}</p>
+    <details class="map-geojson"{% if errors.tile_areas %} open{% endif %}>
+      <summary>{{ _("The tile areas as GeoJSON") }}</summary>
+      {{ textarea("tile_areas", _("Tile areas (a GeoJSON Polygon or MultiPolygon)"), value=form.tile_areas, errors=errors,
+          hint=_("The drawing tools write this for you. You may paste or edit it instead."),
+          attrs={"rows": 6, "spellcheck": "false", "autocomplete": "off"}) }}
+    </details>
+  </section>
+
+  <section class="account-section" aria-labelledby="view-heading">
+    <h2 id="view-heading" tabindex="-1">{{ _("Default view") }}</h2>
+    <p>{{ _("Its centre and zoom. It must show some of a tile area.") }}</p>
+    {% if errors.view %}<ul class="field-error">{% for message in errors.view %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+    {% if tiles_url %}
+    <p data-use-view-wrap hidden><button type="button" class="button button--secondary" data-use-view>{{ _("Use the map's view") }}</button></p>
+    {% endif %}
+    <div class="map-view-fields">
+      {{ input("latitude", _("Latitude of the centre"), value=form.latitude, errors=errors,
+          attrs={"inputmode": "decimal", "autocomplete": "off", "required": true}) }}
+      {{ input("longitude", _("Longitude of the centre"), value=form.longitude, errors=errors,
+          attrs={"inputmode": "decimal", "autocomplete": "off", "required": true}) }}
+      {{ input("zoom", _("Zoom (0 to %(max)d)", max=view_max_zoom), value=form.zoom, errors=errors,
+          attrs={"inputmode": "numeric", "autocomplete": "off", "required": true}) }}
+    </div>
+  </section>
+
+  {{ button(_("Save map settings")) }}
+</form>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if tiles_url %}
+{#- Before map.js, so it hears the map's "map:ready". -#}
+<script type="module" src="{{ static_url('js/map-settings.js') }}"></script>
+{{ map_scripts() }}
+{% endif %}
+{% endblock %}

@@ -46,4 +46,4 @@ Outlines from Nominatim are OpenStreetMap data, under the [Open Database License
 | `default_center`, `default_zoom` | The view that fits the outline in an 800 x 500 pixel map |
 | `tiles_status` | `pending`; tile generation is queued (`app.tiles.generate_municipality_tiles`, M1.027) |
 
-An outline larger than `OUTLINE_MAX_KM2` (10,000 km²) is more likely a wrong match (a county, a region) than a town, so it is not used. When no outline is found or the services don't answer, the form says so: the municipality is created without one, and its tile area is drawn by hand on its map settings page (M1.026).
+An outline larger than `OUTLINE_MAX_KM2` (10,000 km²) is more likely a wrong match (a county, a region) than a town, so it is not used. When no outline is found or the services don't answer, the form says so: the municipality is created without one, and its tile area is drawn by hand on its map settings page (`/municipalities/{id}/map`, linked from its edit page as "Map settings"). That page also adjusts an outline's tile area and view later ([basemap.md](basemap.md#a-municipalitys-tile-areas)).

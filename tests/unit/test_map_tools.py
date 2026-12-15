@@ -122,3 +122,25 @@ def test_the_committed_style_matches_the_vendoring_script() -> None:
     # The page's copy of the placeholder must match the script's.
     script = (Path(STATIC_DIR) / "js" / "map.js").read_text(encoding="utf-8")
     assert f'"{mapvendor.SOURCE_PLACEHOLDER}"' in script
+
+
+def test_the_terra_draw_adapter_imports_the_file_beside_it() -> None:
+    adapter = b'import{TerraDrawExtend as e}from"terra-draw";var n=1;'
+    pointed = mapvendor.point_adapter_at_terra_draw(adapter)
+    assert pointed == b'import{TerraDrawExtend as e}from"./terra-draw.module.js";var n=1;'
+    for bad in (b"var n=1;", adapter + adapter):
+        with pytest.raises(mapvendor.VendorError):
+            mapvendor.point_adapter_at_terra_draw(bad)
+
+
+def test_the_committed_terra_draw_matches_the_vendoring_script() -> None:
+    folder = Path(STATIC_DIR) / "vendor" / mapvendor.TERRA_DRAW_FOLDER
+    assert (folder / "index.js").read_text(encoding="utf-8") == mapvendor.TERRA_DRAW_INDEX
+    adapter = (folder / mapvendor.TERRA_DRAW_ADAPTER_MODULE).read_text(encoding="utf-8")
+    assert 'from"terra-draw"' not in adapter
+    assert f'from"./{mapvendor.TERRA_DRAW_MODULE}"' in adapter
+    assert (folder / "LICENSE").is_file()
+    component = (Path(STATIC_DIR).parent / "templates" / "components" / "map.html").read_text(
+        encoding="utf-8"
+    )
+    assert f'"vendor/{mapvendor.TERRA_DRAW_FOLDER}"' in component

@@ -1,14 +1,18 @@
 """A municipality's official outline, cleaned, and what it seeds: the first tile area
-and the default map view (M1.037).
+and the default map view (M1.037); and the same checks for tile areas drawn by hand
+on the map settings page (M1.026).
 
-`clean_outline` checks a GeoJSON outline (from `app/places/outlines.py`, or posted
-back by the creation form) and lets PostGIS repair it: `ST_MakeValid`, polygons
-only, as one MultiPolygon. In the same query it measures the area and makes the
-first tile area: the outline grown by `OUTLINE_BUFFER_METRES` (on the geography, so
-in metres), so streets along the edge are not cut off.
+`clean_outline` checks a GeoJSON outline (from `app/places/outlines.py`, posted back
+by the creation form, or drawn) and lets PostGIS repair it: `ST_MakeValid` (a shape
+that crosses itself is split where it crosses), polygons only, as one MultiPolygon.
+In the same query it measures the area and makes the tile area: the outline grown
+by `OUTLINE_BUFFER_METRES` (on the geography, so in metres), so streets along the
+edge are not cut off; a drawn area is taken as drawn (a buffer of 0).
 
 `fit_view` picks the default view from the outline's bounds: their centre, and the
 largest zoom at which they fit a `VIEW_WIDTH` x `VIEW_HEIGHT` pixel map.
+`view_bounds` goes the other way, from a view to the area it shows, and
+`view_meets_areas` checks that a view shows some of the tile areas.
 """
 
 import json
@@ -35,20 +39,28 @@ TILE_SIZE = 512
 
 _CLEAN = text(
     """
-    WITH outline AS (
-        SELECT ST_Multi(ST_CollectionExtract(ST_MakeValid(
-            ST_SetSRID(ST_GeomFromGeoJSON(:geojson), :srid)), 3)) AS geom
+    WITH given AS (
+        SELECT ST_SetSRID(ST_GeomFromGeoJSON(:geojson), :srid) AS raw
+    ), outline AS (
+        SELECT ST_IsValid(raw) AS valid,
+               ST_Multi(ST_CollectionExtract(ST_MakeValid(raw), 3)) AS geom
+        FROM given
     ), area AS (
-        SELECT geom, ST_Multi(ST_CollectionExtract(ST_MakeValid(
-            ST_Buffer(geom::geography, :buffer)::geometry), 3)) AS tiles
+        SELECT valid, geom,
+               CASE WHEN CAST(:buffer AS double precision) > 0
+                    THEN ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Buffer(
+                        geom::geography, CAST(:buffer AS double precision))::geometry), 3))
+                    ELSE geom END AS tiles
         FROM outline
         WHERE NOT ST_IsEmpty(geom)
     )
     SELECT ST_AsEWKT(geom) AS outline, ST_AsGeoJSON(geom, 6) AS geojson,
            ST_Area(geom::geography) AS area, ST_AsEWKT(tiles) AS tiles,
-           ST_XMin(geom) AS west, ST_YMin(geom) AS south,
+           ST_AsGeoJSON(tiles, 6) AS tiles_geojson, ST_Area(tiles::geography) AS tiles_area,
+           valid, ST_XMin(geom) AS west, ST_YMin(geom) AS south,
            ST_XMax(geom) AS east, ST_YMax(geom) AS north
     FROM area
+    WHERE NOT ST_IsEmpty(tiles)
     """
 )
 
@@ -61,7 +73,10 @@ class CleanOutline:
     geojson: str  # the same, as GeoJSON with 6 decimals
     area_m2: float
     tile_areas: WKTElement  # the outline plus the buffer, MultiPolygon
-    bounds: tuple[float, float, float, float]  # west, south, east, north
+    tile_areas_geojson: str
+    tile_areas_m2: float
+    bounds: tuple[float, float, float, float]  # west, south, east, north (of the outline)
+    repaired: bool  # whether it was not valid as given (it crossed itself, say)
 
 
 def _is_outline(value: Any) -> bool:
@@ -94,9 +109,10 @@ def _is_outline(value: Any) -> bool:
 async def clean_outline(
     db: AsyncSession, outline: dict[str, Any] | str, buffer_metres: float
 ) -> CleanOutline | None:
-    """`outline` (GeoJSON, as a dict or text) repaired, measured and grown into the
-    first tile area. None if it is not a usable outline (malformed, or nothing left
-    once repaired)."""
+    """`outline` (GeoJSON, as a dict or text) repaired, measured and grown by
+    `buffer_metres` into a tile area (0: the tile area is the outline). None if it
+    is not a usable outline (malformed, or nothing left once repaired: a polygon
+    with no surface)."""
     value: Any = outline
     if isinstance(value, str):
         if len(value) > MAX_OUTLINE_LENGTH:
@@ -125,7 +141,10 @@ async def clean_outline(
         geojson=row.geojson,
         area_m2=float(row.area),
         tile_areas=WKTElement(row.tiles, extended=True),
+        tile_areas_geojson=row.tiles_geojson,
+        tile_areas_m2=float(row.tiles_area),
         bounds=(row.west, row.south, row.east, row.north),
+        repaired=not row.valid,
     )
 
 
@@ -134,6 +153,11 @@ def _mercator_y(latitude: float) -> float:
     latitude = max(min(latitude, 85.0511), -85.0511)
     sin = math.sin(math.radians(latitude))
     return 0.5 - math.log((1 + sin) / (1 - sin)) / (4 * math.pi)
+
+
+def _latitude(mercator_y: float) -> float:
+    """The latitude at Web Mercator's `mercator_y` (the inverse of `_mercator_y`)."""
+    return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * mercator_y))))
 
 
 def fit_view(bounds: tuple[float, float, float, float]) -> tuple[WKTElement, int]:
@@ -150,7 +174,49 @@ def fit_view(bounds: tuple[float, float, float, float]) -> tuple[WKTElement, int
         )
     )
     zoom = max(MIN_ZOOM, min(VIEW_MAX_ZOOM, zoom))
-    middle_y = (top + bottom) / 2
-    latitude = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * middle_y))))
+    latitude = _latitude((top + bottom) / 2)
     longitude = (west + east) / 2
     return WKTElement(f"POINT({longitude} {latitude})", srid=SRID), zoom
+
+
+def view_bounds(
+    longitude: float, latitude: float, zoom: float
+) -> tuple[float, float, float, float]:
+    """The area a `VIEW_WIDTH` x `VIEW_HEIGHT` pixel map shows at this centre and
+    zoom, as (west, south, east, north), cut to the world's edges."""
+    scale = TILE_SIZE * 2**zoom  # the world's width in pixels
+    half_width = VIEW_WIDTH / 2 / scale * 360
+    middle_y = _mercator_y(latitude)
+    half_height = VIEW_HEIGHT / 2 / scale
+    west = max(-180.0, longitude - half_width)
+    east = min(180.0, longitude + half_width)
+    north = _latitude(max(0.0, middle_y - half_height))
+    south = _latitude(min(1.0, middle_y + half_height))
+    return west, south, east, north
+
+
+_MEETS = text(
+    """
+    SELECT ST_Intersects(ST_GeomFromEWKT(:areas),
+                         ST_MakeEnvelope(:west, :south, :east, :north, :srid))
+    """
+)
+
+
+async def view_meets_areas(
+    db: AsyncSession, areas: WKTElement, bounds: tuple[float, float, float, float]
+) -> bool:
+    """Whether the view showing `bounds` (from `view_bounds`) shows some of `areas`."""
+    west, south, east, north = bounds
+    found = await db.scalar(
+        _MEETS,
+        {
+            "areas": areas.desc,
+            "west": west,
+            "south": south,
+            "east": east,
+            "north": north,
+            "srid": SRID,
+        },
+    )
+    return bool(found)

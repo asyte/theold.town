@@ -188,7 +188,7 @@ def _catalogs(request: Request) -> Catalogs:
     return catalogs
 
 
-def _locale(request: Request) -> Locale:
+def page_locale(request: Request) -> Locale:
     try:
         return Locale.parse(current_language(request), sep="-")
     except (ValueError, UnknownLocaleError):
@@ -197,7 +197,7 @@ def _locale(request: Request) -> Locale:
 
 def country_options(request: Request) -> list[tuple[str, str]]:
     """Every country as (code, name in the page's language), by name."""
-    names = _locale(request).territories
+    names = page_locale(request).territories
     found = [(code, str(names.get(code, code))) for code in COUNTRIES]
     return sorted(found, key=lambda option: option[1].casefold())
 
@@ -437,7 +437,7 @@ def suggest_subdomain(name: str) -> str:
 
 def _area(request: Request, square_metres: float) -> str:
     _ = gettext(request)
-    locale = _locale(request)
+    locale = page_locale(request)
     return _("%(km2)s km² (%(mi2)s sq mi)") % {
         "km2": format_decimal(square_metres / 1e6, "#,##0.0", locale=locale),
         "mi2": format_decimal(square_metres / 2_589_988.110336, "#,##0.0", locale=locale),
@@ -589,7 +589,7 @@ async def _picked_page(
                 "area by hand on its map settings page."
             ) % {
                 "place": form.place_label,
-                "max": format_decimal(settings.outline_max_km2, locale=_locale(request)),
+                "max": format_decimal(settings.outline_max_km2, locale=page_locale(request)),
             }
             cleaned = None
     if cleaned is not None and outline is not None:

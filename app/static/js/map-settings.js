@@ -1,0 +1,237 @@
+// The drawing tools of a municipality's map settings page
+// (app/templates/admin/municipality_map.html, app/admin/map_settings.py).
+//
+// The form works without this script: the tile areas are GeoJSON in a text box,
+// the default view three numbers. This script adds, once the map has loaded
+// (map.js's "map:ready"):
+//   - Terra Draw (app/static/vendor/terra-draw-*, scripts/mapvendor.py) with the
+//     tile areas in it: "Draw an area" adds one, "Change an area" selects one to
+//     reshape or move, and "Delete the selected area" (or the Delete key) removes
+//     it. Every change is written back to the text box as a MultiPolygon, and an
+//     edit of the text box redraws the map.
+//   - The estimated size of the tiles, as app/tiles/estimate.py works it out:
+//     keep the two in step.
+//   - "Use the map's view", which copies the map's centre and zoom into the fields;
+//     and the saved default view, drawn as a dashed frame.
+//
+// Terra Draw edits polygons without holes, so an area with holes is edited as its
+// outer ring. Until something changes, the text box keeps the areas as the page
+// gave them, so saving without a change changes nothing.
+
+const DECIMALS = 6;
+const AVERAGE_TILE_BYTES = 10_000; // app/tiles/estimate.py
+const MAX_LATITUDE = 85.0511;
+const MAX_VIEW_ZOOM = 15; // VIEW_MAX_ZOOM, app/places/boundary.py
+const AREA_COLOUR = "#1d5f8a"; // .map-legend__key--areas in base.css
+const VIEW_COLOUR = "#2b2b2b"; // .map-legend__key--view
+
+function round(value) {
+  const scale = 10 ** DECIMALS;
+  return Math.round(value * scale) / scale;
+}
+
+// The outer rings of a GeoJSON Polygon or MultiPolygon given as text; [] if it
+// cannot be read.
+function outerRings(text) {
+  let geometry;
+  try {
+    geometry = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!geometry || !Array.isArray(geometry.coordinates)) return [];
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  return polygons.filter((polygon) => Array.isArray(polygon) && Array.isArray(polygon[0])).map((polygon) => polygon[0]);
+}
+
+// The estimate, as in app/tiles/estimate.py.
+
+function tileX(longitude, zoom) {
+  const count = 2 ** zoom;
+  return Math.min(count - 1, Math.max(0, Math.floor(((longitude + 180) / 360) * count)));
+}
+
+function tileY(latitude, zoom) {
+  const count = 2 ** zoom;
+  const clamped = Math.max(Math.min(latitude, MAX_LATITUDE), -MAX_LATITUDE);
+  const sin = Math.sin((clamped * Math.PI) / 180);
+  const y = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+  return Math.min(count - 1, Math.max(0, Math.floor(y * count)));
+}
+
+function estimateBytes(rings, maxZoom) {
+  let tiles = 0;
+  for (const ring of rings) {
+    const longitudes = ring.map((position) => position[0]);
+    const latitudes = ring.map((position) => position[1]);
+    const west = Math.min(...longitudes), east = Math.max(...longitudes);
+    const south = Math.min(...latitudes), north = Math.max(...latitudes);
+    for (let zoom = 0; zoom <= maxZoom; zoom++) {
+      tiles += (tileX(east, zoom) - tileX(west, zoom) + 1) * (tileY(south, zoom) - tileY(north, zoom) + 1);
+    }
+  }
+  return tiles * AVERAGE_TILE_BYTES;
+}
+
+function bounds(rings) {
+  let west = 180, south = 90, east = -180, north = -90;
+  for (const ring of rings) {
+    for (const [lng, lat] of ring) {
+      west = Math.min(west, lng);
+      east = Math.max(east, lng);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+    }
+  }
+  return [[west, south], [east, north]];
+}
+
+function drawSavedView(map, text) {
+  if (!text) return;
+  map.addSource("saved-view", { type: "geojson", data: JSON.parse(text) });
+  map.addLayer({
+    id: "saved-view-line",
+    type: "line",
+    source: "saved-view",
+    paint: { "line-color": VIEW_COLOUR, "line-width": 2, "line-dasharray": [3, 2] },
+  });
+}
+
+async function setUp(container, map) {
+  const data = container.dataset;
+  const module = await import(data.terraDraw);
+  const { TerraDraw, TerraDrawMapLibreGLAdapter, TerraDrawPolygonMode, TerraDrawSelectMode } = module;
+  const field = document.getElementById("tile-areas");
+  const estimate = document.querySelector("[data-estimate]");
+  const tools = document.querySelector("[data-draw-tools]");
+  const modeButtons = tools.querySelectorAll("[data-mode]");
+  const deleteButton = tools.querySelector("[data-delete]");
+  const language = document.documentElement.lang || undefined;
+  const megabytes = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const maxZoom = Number(data.maxZoom);
+
+  drawSavedView(map, data.savedView);
+
+  const draw = new TerraDraw({
+    adapter: new TerraDrawMapLibreGLAdapter({ map }),
+    modes: [
+      new TerraDrawPolygonMode({
+        styles: { fillColor: AREA_COLOUR, fillOpacity: 0.15, outlineColor: AREA_COLOUR, outlineWidth: 2 },
+      }),
+      new TerraDrawSelectMode({
+        flags: {
+          polygon: {
+            feature: {
+              draggable: true,
+              coordinates: { midpoints: true, draggable: true, deletable: true },
+            },
+          },
+        },
+        styles: { selectedPolygonColor: AREA_COLOUR, selectedPolygonOutlineColor: AREA_COLOUR },
+      }),
+    ],
+  });
+  draw.start();
+
+  let loading = false;
+  // Rings Terra Draw refused to load (it checks shapes): kept as they are, so a
+  // change elsewhere does not drop them.
+  let kept = [];
+
+  function showEstimate(rings) {
+    if (rings.length === 0) {
+      estimate.textContent = estimate.dataset.empty;
+      return;
+    }
+    const size = megabytes.format(estimateBytes(rings, maxZoom) / 1e6);
+    estimate.textContent = estimate.dataset.template.replace("{size}", size);
+  }
+
+  function load(text) {
+    loading = true;
+    draw.clear();
+    const features = outerRings(text).map((ring) => ({
+      id: draw.getFeatureId(),
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [ring.map(([lng, lat]) => [round(lng), round(lat)])] },
+      properties: { mode: "polygon" },
+    }));
+    const results = draw.addFeatures(features);
+    kept = features.filter((_feature, index) => !results[index]?.valid).map((feature) => feature.geometry.coordinates[0]);
+    loading = false;
+    showEstimate(outerRings(text));
+  }
+
+  function drawnRings() {
+    const drawn = draw
+      .getSnapshot()
+      .filter((feature) => feature.geometry.type === "Polygon" && feature.properties.mode === "polygon" && !feature.properties.currentlyDrawing)
+      .map((feature) => feature.geometry.coordinates[0].map(([lng, lat]) => [round(lng), round(lat)]));
+    return [...kept, ...drawn];
+  }
+
+  function save() {
+    if (loading) return;
+    const rings = drawnRings();
+    field.value = rings.length ? JSON.stringify({ type: "MultiPolygon", coordinates: rings.map((ring) => [ring]) }) : "";
+    showEstimate(rings);
+    deleteButton.disabled = !draw.getSnapshot().some((feature) => feature.properties.selected);
+  }
+
+  function setMode(mode) {
+    draw.setMode(mode);
+    for (const button of modeButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    }
+    deleteButton.disabled = true;
+  }
+
+  draw.on("change", (_ids, type) => {
+    if (type !== "styling") save();
+  });
+  draw.on("finish", save);
+  draw.on("select", save);
+  draw.on("deselect", save);
+
+  for (const button of modeButtons) {
+    button.addEventListener("click", () => {
+      setMode(button.getAttribute("aria-pressed") === "true" ? "static" : button.dataset.mode);
+    });
+  }
+  deleteButton.addEventListener("click", () => {
+    const selected = draw.getSnapshot().filter((feature) => feature.properties.selected);
+    for (const feature of selected) draw.deselectFeature(feature.id);
+    draw.removeFeatures(selected.map((feature) => feature.id));
+    save();
+  });
+  field.addEventListener("change", () => load(field.value));
+  map.getContainer().addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && draw.getMode() === "polygon") setMode("static");
+  });
+
+  load(field.value);
+  const rings = outerRings(field.value);
+  if (!data.savedView && rings.length) map.fitBounds(bounds(rings), { padding: 32, animate: false });
+
+  const useView = document.querySelector("[data-use-view]");
+  useView.addEventListener("click", () => {
+    const centre = map.getCenter();
+    document.getElementById("latitude").value = round(centre.lat).toFixed(DECIMALS);
+    document.getElementById("longitude").value = round(centre.lng).toFixed(DECIMALS);
+    document.getElementById("zoom").value = String(Math.min(MAX_VIEW_ZOOM, Math.max(0, Math.round(map.getZoom()))));
+  });
+
+  tools.hidden = false;
+  document.querySelector("[data-draw-help]").hidden = false;
+  document.querySelector("[data-use-view-wrap]").hidden = false;
+  container.dataset.drawReady = "true";
+}
+
+for (const container of document.querySelectorAll("[data-map-settings]")) {
+  const element = container.querySelector("[data-map]");
+  element.addEventListener("map:ready", (event) => {
+    setUp(container, event.detail.map).catch((error) => {
+      container.dataset.drawError = String(error?.message ?? error);
+    });
+  });
+}

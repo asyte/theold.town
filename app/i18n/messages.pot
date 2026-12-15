@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 11:38+0000\n"
+"POT-Creation-Date: 2026-12-15 12:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -181,6 +181,66 @@ msgstr ""
 msgid "The end date is before the start date."
 msgstr ""
 
+#: app/admin/map_settings.py
+msgid "Enter a latitude from -85 to 85, such as 40.88."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid "Enter a longitude from -180 to 180, such as -88.63."
+msgstr ""
+
+#: app/admin/map_settings.py
+#, python-format
+msgid "Enter a whole number from %(min)d to %(max)d."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid "Draw at least one tile area on the map."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid "The tile areas could not be read. Draw them again."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid ""
+"The tile areas are not shapes that can be used: each needs at least three"
+" corners and some surface. Draw them again."
+msgstr ""
+
+#: app/admin/map_settings.py
+#, python-format
+msgid ""
+"The tile areas cover %(area)s km², more than the %(max)s km² allowed. "
+"Draw smaller areas."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid ""
+"The default view shows none of the tile areas. Move the view, or draw an "
+"area where it is."
+msgstr ""
+
+#: app/admin/map_settings.py app/admin/municipalities.py
+msgid "Nothing was changed."
+msgstr ""
+
+#: app/admin/map_settings.py
+#, python-format
+msgid "The map settings of %(name)s are saved. Its map tiles are made again."
+msgstr ""
+
+#: app/admin/map_settings.py
+#, python-format
+msgid "The map settings of %(name)s are saved."
+msgstr ""
+
+#: app/admin/map_settings.py
+msgid ""
+"A tile area crossed itself, so it was split where it crossed. Check it on"
+" the map."
+msgstr ""
+
 #: app/admin/municipalities.py app/templates/admin/municipalities.html
 msgid "Municipalities"
 msgstr ""
@@ -312,10 +372,6 @@ msgid "%(name)s is created, as a draft."
 msgstr ""
 
 #: app/admin/municipalities.py
-msgid "Nothing was changed."
-msgstr ""
-
-#: app/admin/municipalities.py
 #, python-format
 msgid "Your changes to %(name)s are saved."
 msgstr ""
@@ -394,7 +450,8 @@ msgstr ""
 #: app/templates/admin/error.html app/templates/admin/home.html
 #: app/templates/admin/municipalities.html
 #: app/templates/admin/municipality_find.html
-#: app/templates/admin/municipality_form.html app/templates/admin/sign_in.html
+#: app/templates/admin/municipality_form.html
+#: app/templates/admin/municipality_map.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -842,6 +899,14 @@ msgid "View the site"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
+msgid "Map settings"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "(tile areas and default view)"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
 #, python-format
 msgid ""
 "Its official outline, %(area)s, becomes its first map area, with a margin"
@@ -955,6 +1020,126 @@ msgstr ""
 
 #: app/templates/admin/municipality_form.html
 msgid "Archiving takes the municipality off the public site and keeps everything."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "Map settings of %(name)s"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "Back to %(name)s"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid ""
+"Tiles for the public map are made only inside the tile areas. The default"
+" view is where that map opens."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "Map of the tile areas of %(name)s"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Tile areas"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Official outline"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Saved default view"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid ""
+"There is no map to draw on yet: the world map has not been made. Enter "
+"the tile areas and the view by hand below, or make the map on the server "
+"with:"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid ""
+"Draw one area or several: the town centre, an outlying village. Keep them"
+" as small as the photos need."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Draw an area"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Change an area"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Delete the selected area"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid ""
+"To draw, click each corner on the map, then click the first corner or "
+"press Enter. To change an area, click it, then drag its corners or the "
+"points between them; drag inside it to move it. Escape stops drawing."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "About %(size)s MB of map tiles, up to zoom %(zoom)s."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Draw a tile area to see how large its map tiles will be."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "The areas may cover %(max)s km² in all."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "The tile areas as GeoJSON"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Tile areas (a GeoJSON Polygon or MultiPolygon)"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "The drawing tools write this for you. You may paste or edit it instead."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Default view"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Its centre and zoom. It must show some of a tile area."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Use the map's view"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Latitude of the centre"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Longitude of the centre"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+#, python-format
+msgid "Zoom (0 to %(max)d)"
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid "Save map settings"
 msgstr ""
 
 #: app/templates/admin/sign_in.html

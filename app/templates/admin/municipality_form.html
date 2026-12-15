@@ -33,6 +33,9 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 {% elif municipality.status.value == "published" %}
 <p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("View the site") }}</a></p>
 {% endif %}
+{% if is_admin %}
+<p><a href="/municipalities/{{ municipality.id }}/map">{{ _("Map settings") }}</a> {{ _("(tile areas and default view)") }}</p>
+{% endif %}
 {% endif %}
 
 {{ error_summary(errors, ids={"place": "place-heading"}) }}

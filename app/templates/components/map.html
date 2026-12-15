@@ -10,6 +10,8 @@ The versioned folders below are written by scripts/mapvendor.py: change them her
 when it moves to a new version. -#}
 {% set maplibre_dir = "vendor/maplibre-gl-6.22.0" %}
 {% set pmtiles_dir = "vendor/pmtiles-4.5.0" %}
+{#- Terra Draw, for pages that draw on the map (admin/municipality_map.html). -#}
+{% set terra_draw_dir = "vendor/terra-draw-1.40.0-maplibre-1.5.0" %}
 
 {% macro map_head() %}
 <link rel="stylesheet" href="{{ static_url(maplibre_dir ~ '/maplibre-gl.css') }}">
@@ -22,8 +24,9 @@ when it moves to a new version. -#}
 
 {#- `label` names the map for screen readers (MapLibre puts it on the map's canvas,
 which it makes a landmark region). `tiles_url` is the PMTiles file. `outline`, a
-GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it. -#}
-{% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none) %}
+GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it
+unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). -#}
+{% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none, fit=true) %}
 {% set locale = {
   "Map.Title": label,
   "AttributionControl.ToggleAttribution": _("Show or hide the map credits"),
@@ -37,6 +40,6 @@ GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it.
   data-style="{{ static_url('map/style.json') }}"
   data-tiles="{{ tiles_url }}"
   data-zoom="{{ zoom }}" data-lat="{{ lat }}" data-lng="{{ lng }}"
-  {%- if outline %} data-outline="{{ outline }}"{% endif %}
+  {%- if outline %} data-outline="{{ outline }}"{% if not fit %} data-fit="false"{% endif %}{% endif %}
   data-locale='{{ locale|tojson }}'></div>
 {% endmacro %}

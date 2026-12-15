@@ -1,0 +1,184 @@
+"""Drawing a tile area on a municipality's map settings page, in Chromium (M1.026):
+the drawing tools load once the map has, a polygon drawn with the mouse fills the
+form and its estimate, and saving stores it. axe checks the page with its tools.
+
+The map is the fixture basemap of Pontiac, Illinois, stored as the overview map; the
+tile job is recorded, not queued.
+"""
+
+import asyncio
+import json
+import re
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+import pytest
+from axe_playwright_python.sync_playwright import Axe
+from conftest import PASSWORD, in_thread, run_db
+from geoalchemy2 import WKTElement
+from playwright.sync_api import Page, expect
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin import map_settings
+from app.config import Settings
+from app.models.municipality import Municipality, TilesStatus
+from app.storage import get_storage
+from app.storage.keys import SITE_NAMESPACE
+from app.tiles.basemap import OVERVIEW_MANIFEST, PMTILES_TYPE, Overview
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+CENTRE = (-88.625, 40.88)  # downtown Pontiac, Illinois
+
+axe = Axe()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def setup(e2e_settings: Settings, database_url: str) -> None:
+    """The fixture basemap as the overview map, and Pontiac with a default view but
+    no tile areas yet."""
+
+    async def store() -> None:
+        site = get_storage(e2e_settings).namespace(SITE_NAMESPACE)
+        path = "tiles/overview-test.pmtiles"
+        fixture = (DATA / "basemap-pontiac.pmtiles").read_bytes()
+        await site.put(path, fixture, content_type=PMTILES_TYPE)
+        made = Overview(path, date(2026, 12, 15), 12, datetime.now(UTC))
+        await site.put(OVERVIEW_MANIFEST, made.to_json(), content_type="application/json")
+
+    in_thread(asyncio.run, store())
+
+    async def add(db: AsyncSession) -> None:
+        db.add(
+            Municipality(
+                name="Pontiac",
+                country="US",
+                subdomain="pontiac",
+                languages=["en"],
+                default_language="en",
+                default_center=WKTElement(f"POINT({CENTRE[0]} {CENTRE[1]})", srid=4326),
+                default_zoom=14,
+            )
+        )
+
+    run_db(database_url, add)
+
+
+@pytest.fixture
+def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    found: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(map_settings, "enqueue", lambda *args, **kwargs: found.append(args))
+    return found
+
+
+@pytest.fixture
+def signed_in(page: Page, live_server: str, admin_user: str) -> Iterator[Page]:
+    page.goto(live_server + "/sign-in")
+    page.get_by_label("Email").fill(admin_user)
+    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(live_server + "/")
+    yield page
+
+
+def pontiac(database_url: str) -> dict[str, Any]:
+    found: list[dict[str, Any]] = []
+
+    async def load(db: AsyncSession) -> None:
+        municipality = await db.scalar(select(Municipality).filter_by(subdomain="pontiac"))
+        assert municipality is not None
+        row = (
+            await db.execute(
+                text(
+                    "SELECT id, ST_NumGeometries(tile_areas) AS parts, tiles_status,"
+                    " ST_Contains(tile_areas, ST_SetSRID(ST_MakePoint(:x, :y), 4326)) AS"
+                    " covers_centre FROM municipality WHERE id = :id"
+                ),
+                {"id": municipality.id, "x": CENTRE[0], "y": CENTRE[1]},
+            )
+        ).one()
+        found.append(dict(row._mapping))
+
+    run_db(database_url, load)
+    return found[0]
+
+
+def test_drawing_a_tile_area_and_saving_it(
+    signed_in: Page, live_server: str, database_url: str, queued: list[tuple[Any, ...]]
+) -> None:
+    page = signed_in
+    requested: list[str] = []
+    problems: list[str] = []
+    page.on("request", lambda request: requested.append(request.url))
+    page.on("pageerror", lambda error: problems.append(str(error)))
+
+    page.goto(live_server + "/municipalities")
+    page.get_by_role("link", name="Pontiac").click()
+    page.get_by_role("link", name="Map settings").click()
+    expect(page.get_by_role("heading", name="Map settings of Pontiac")).to_be_visible()
+    tools = page.locator("[data-map-settings]")
+    expect(tools).to_have_attribute("data-draw-ready", "true", timeout=30_000)
+    assert page.locator("[data-map]").get_attribute("data-map-error") is None
+    assert tools.get_attribute("data-draw-error") is None
+    estimate = page.locator("[data-estimate]")
+    expect(estimate).to_have_text("Draw a tile area to see how large its map tiles will be.")
+    results = axe.run(page)
+    assert results.violations_count == 0, results.generate_report()
+
+    # A square around the centre of the map, corner by corner, closed on the first.
+    draw = page.get_by_role("button", name="Draw an area")
+    draw.click()
+    expect(draw).to_have_attribute("aria-pressed", "true")
+    # The whole map in the window, so focusing it on the first click scrolls nothing.
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    page.locator("[data-map]").scroll_into_view_if_needed()
+    box = page.locator("[data-map] canvas").bounding_box()
+    assert box is not None
+    middle_x, middle_y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    corners = [(-80, -60), (80, -60), (80, 60), (-80, 60), (-80, -60)]
+    for dx, dy in corners:
+        # Moved there first, as a hand would: Terra Draw follows the pointer.
+        page.mouse.move(middle_x + dx, middle_y + dy, steps=5)
+        page.mouse.click(middle_x + dx, middle_y + dy)
+        page.wait_for_timeout(300)
+
+    field = page.locator("#tile-areas")
+    expect(field).to_have_value(re.compile(r'^\{"type":"MultiPolygon"'))
+    drawn = json.loads(field.input_value())
+    assert len(drawn["coordinates"]) == 1 and len(drawn["coordinates"][0][0]) == 5
+    expect(estimate).to_have_text(re.compile(r"^About \d+\.\d MB of map tiles, up to zoom 15\.$"))
+    shown_estimate = estimate.inner_text()
+
+    page.get_by_role("button", name="Save map settings").click()
+    expect(page.get_by_text("Its map tiles are made again.")).to_be_visible()
+    # The page's estimate and the server's agree.
+    expect(page.locator("[data-estimate]")).to_have_text(shown_estimate)
+
+    found = pontiac(database_url)
+    assert (found["parts"], found["tiles_status"], found["covers_centre"]) == (
+        1,
+        TilesStatus.PENDING.value,
+        True,
+    )
+    assert len(queued) == 1
+
+    origin = urlsplit(live_server).netloc
+    assert [u for u in requested if u.startswith("http") and urlsplit(u).netloc != origin] == []
+    assert problems == []
+
+
+def test_the_map_view_button_fills_in_the_view(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities")
+    page.get_by_role("link", name="Pontiac").click()
+    page.get_by_role("link", name="Map settings").click()
+    expect(page.locator("[data-map-settings]")).to_have_attribute(
+        "data-draw-ready", "true", timeout=30_000
+    )
+    page.get_by_label("Zoom (0 to 15)").fill("3")
+    page.get_by_role("button", name="Use the map's view").click()
+    expect(page.get_by_label("Zoom (0 to 15)")).to_have_value("14")
+    expect(page.get_by_label("Latitude of the centre")).to_have_value("40.880000")
