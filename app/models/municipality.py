@@ -31,7 +31,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from geoalchemy2 import Geometry, WKBElement
 from sqlalchemy import (
@@ -401,13 +401,22 @@ async def keep_old_subdomain(
     db.add(SubdomainRedirect(subdomain=old, municipality_id=municipality.id, expires_at=until))
 
 
-async def redirect_target(db: AsyncSession, subdomain: str) -> str | None:
-    """The subdomain to send a request for `subdomain` to, if it is an old one still
-    redirecting: the municipality's current subdomain, however often it was renamed
-    since. None if it is not (or no longer) redirected."""
-    found: str | None = await db.scalar(
-        select(Municipality.subdomain)
-        .join(SubdomainRedirect, SubdomainRedirect.municipality_id == Municipality.id)
-        .where(SubdomainRedirect.subdomain == subdomain, SubdomainRedirect.expires_at > utc_now())
-    )
-    return found
+class Redirect(NamedTuple):
+    target: str  # the municipality's current subdomain
+    expires_at: datetime
+
+
+async def find_redirect(db: AsyncSession, subdomain: str) -> Redirect | None:
+    """Where a request for `subdomain` goes, if it is an old one still redirecting:
+    the municipality's current subdomain, however often it was renamed since, until
+    the redirect expires. None if it is not (or no longer) redirected."""
+    row = (
+        await db.execute(
+            select(Municipality.subdomain, SubdomainRedirect.expires_at)
+            .join(SubdomainRedirect, SubdomainRedirect.municipality_id == Municipality.id)
+            .where(
+                SubdomainRedirect.subdomain == subdomain, SubdomainRedirect.expires_at > utc_now()
+            )
+        )
+    ).one_or_none()
+    return None if row is None else Redirect(row.subdomain, row.expires_at)

@@ -1,6 +1,9 @@
 {#- Layout for the public sites: the homepage and each municipality's site.
 M2.001 fills in the header (municipality name, search, the language switcher moved
-up from the footer) and the footer (policy pages, source code, map attribution). -#}
+up from the footer) and the footer (policy pages, source code, map attribution).
+
+A draft municipality's site shown through a preview link (app/hosts.py) says so
+above the content. -#}
 {% extends "base.html" %}
 {% block body_class %}layout-public{% endblock %}
 {% block brand %}
@@ -10,6 +13,11 @@ up from the footer) and the footer (policy pages, source code, map attribution).
 <ul class="site-nav__list">
   <li><a href="/">{{ _("Home") }}</a></li>
 </ul>
+{% endblock %}
+{% block messages %}
+{% if request.state.preview %}
+<p class="preview-notice" role="status">{{ _("Preview: this site is a draft, and the public cannot see it yet.") }}</p>
+{% endif %}
 {% endblock %}
 {% block footer %}
 <p>{{ _("The Old Town: historical photographs, placed on the map.") }}</p>

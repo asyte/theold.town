@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 07:33+0000\n"
+"POT-Creation-Date: 2026-12-15 08:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -52,6 +52,14 @@ msgstr ""
 msgid ""
 "The server could not complete your request. Please try again in a few "
 "minutes."
+msgstr ""
+
+#: app/errors.py
+msgid "Site no longer available"
+msgstr ""
+
+#: app/errors.py
+msgid "This municipality's site has been taken down and is no longer available."
 msgstr ""
 
 #: app/admin/account.py
@@ -680,6 +688,18 @@ msgid "Status: %(status)s"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
+msgid "Preview the site"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "(the public cannot see a draft)"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "View the site"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
 msgid "As the municipality writes it, such as Pontiac."
 msgstr ""
 
@@ -810,6 +830,10 @@ msgstr ""
 
 #: app/templates/public/base.html
 msgid "Home"
+msgstr ""
+
+#: app/templates/public/base.html
+msgid "Preview: this site is a draft, and the public cannot see it yet."
 msgstr ""
 
 #: app/templates/public/base.html

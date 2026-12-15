@@ -1,0 +1,228 @@
+"""Municipality sites answer by the municipality's state (app/hosts.py), with the
+database lookup stubbed. The real lookup is tested in
+tests/integration/test_municipalities.py."""
+
+import time
+import uuid
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import hosts
+from app.config import Settings, get_settings
+from app.db import utc_now
+from app.hosts import (
+    HostedMunicipality,
+    HostLookup,
+    MunicipalityHostCache,
+    check_preview_token,
+    preview_token,
+)
+from app.main import create_app
+from app.models.municipality import MunicipalityStatus
+
+PONTIAC_ID = uuid.UUID("00000000-0000-4000-8000-0000000000aa")
+TOWN = "https://pontiac.theold.town"
+
+
+def pontiac(status: MunicipalityStatus) -> HostLookup:
+    return HostLookup(
+        HostedMunicipality(
+            id=PONTIAC_ID,
+            name="Pontiac",
+            subdomain="pontiac",
+            status=status,
+            languages=("en",),
+            default_language="en",
+            storage_key="pontiac",
+        )
+    )
+
+
+class Lookups:
+    """Stands in for the database: what each subdomain is, and how often it was asked."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.found: dict[str, HostLookup] = {}
+        self.asked: list[str] = []
+        monkeypatch.setattr(hosts, "look_up_host", self.look_up)
+
+    async def look_up(self, _db: AsyncSession, subdomain: str) -> HostLookup:
+        self.asked.append(subdomain)
+        return self.found.get(subdomain, HostLookup())
+
+
+@pytest.fixture
+def lookups(monkeypatch: pytest.MonkeyPatch) -> Lookups:
+    return Lookups(monkeypatch)
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return get_settings()
+
+
+@pytest.fixture
+def client(settings: Settings) -> TestClient:
+    return TestClient(create_app(settings), base_url=TOWN, follow_redirects=False)
+
+
+def heading(text: str) -> str:
+    return text.split("<h1>", 1)[1].split("</h1>", 1)[0]
+
+
+# Each state
+
+
+def test_a_published_municipality_is_shown(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.PUBLISHED)
+    response = client.get("/")
+    assert (response.status_code, heading(response.text)) == (200, "Pontiac")
+    assert "preview-notice" not in response.text
+    assert "X-Robots-Tag" not in response.headers
+
+
+def test_a_draft_is_not_found(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.DRAFT)
+    response = client.get("/")
+    assert response.status_code == 404
+    assert "Page not found" in response.text
+
+
+def test_a_draft_with_a_preview_token_is_shown_as_a_preview(
+    lookups: Lookups, client: TestClient, settings: Settings
+) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.DRAFT)
+    response = client.get("/", params={"preview": preview_token(PONTIAC_ID, settings)})
+    assert (response.status_code, heading(response.text)) == (200, "Pontiac")
+    assert "Preview: this site is a draft" in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Robots-Tag"] == "noindex"
+
+
+def test_a_draft_with_an_expired_preview_token_is_not_found(
+    lookups: Lookups, client: TestClient, settings: Settings
+) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.DRAFT)
+    two_hours_ago = time.time() - 2 * 3600
+    token = preview_token(PONTIAC_ID, settings, now=two_hours_ago)
+    assert client.get("/", params={"preview": token}).status_code == 404
+
+
+def test_another_municipalitys_preview_token_does_not_work(
+    lookups: Lookups, client: TestClient, settings: Settings
+) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.DRAFT)
+    token = preview_token(uuid.uuid4(), settings)
+    assert client.get("/", params={"preview": token}).status_code == 404
+
+
+def test_an_archived_municipality_is_gone(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.ARCHIVED)
+    response = client.get("/")
+    assert response.status_code == 410
+    assert "<h1>Site no longer available</h1>" in response.text
+    assert "layout-public" in response.text
+
+
+def test_an_archived_municipality_has_no_preview(
+    lookups: Lookups, client: TestClient, settings: Settings
+) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.ARCHIVED)
+    token = preview_token(PONTIAC_ID, settings)
+    assert client.get("/", params={"preview": token}).status_code == 410
+
+
+def test_an_unknown_subdomain_is_not_found(lookups: Lookups, client: TestClient) -> None:
+    assert client.get("/").status_code == 404
+    assert lookups.asked == ["pontiac"]
+
+
+def test_an_old_subdomain_redirects_to_the_new_one(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = HostLookup(
+        redirect_to="pontiac-il", redirect_until=utc_now() + timedelta(days=1)
+    )
+    response = client.get("/?lang=en")
+    assert (response.status_code, response.headers["location"]) == (
+        301,
+        "https://pontiac-il.theold.town/?lang=en",
+    )
+
+
+def test_a_cached_redirect_ends_when_it_expires(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = HostLookup(
+        redirect_to="pontiac-il", redirect_until=utc_now() - timedelta(seconds=1)
+    )
+    assert client.get("/").status_code == 404
+
+
+# The cache
+
+
+def test_lookups_are_cached(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.PUBLISHED)
+    for _ in range(3):
+        assert client.get("/").status_code == 200
+    client.get("https://nowhere.theold.town/")
+    client.get("https://nowhere.theold.town/")
+    assert lookups.asked == ["pontiac", "nowhere"]
+
+
+def test_forgetting_the_hosts_shows_a_status_change(lookups: Lookups, client: TestClient) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.PUBLISHED)
+    assert client.get("/").status_code == 200
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.ARCHIVED)
+    assert client.get("/").status_code == 200  # still cached
+    client.app.state.municipality_hosts.clear()  # type: ignore[attr-defined]
+    assert client.get("/").status_code == 410
+
+
+def test_cache_entries_expire() -> None:
+    now = [100.0]
+    cache = MunicipalityHostCache(ttl=30, clock=lambda: now[0])
+    cache.put("pontiac", HostLookup())
+    now[0] += 29.9
+    assert cache.get("pontiac") == HostLookup()
+    now[0] += 0.1
+    assert cache.get("pontiac") is None
+    assert len(cache) == 0
+
+
+def test_the_cache_keeps_the_most_recently_used() -> None:
+    cache = MunicipalityHostCache(size=2)
+    cache.put("a", HostLookup())
+    cache.put("b", HostLookup())
+    cache.get("a")
+    cache.put("c", HostLookup())
+    assert (cache.get("a"), cache.get("b"), cache.get("c")) == (HostLookup(), None, HostLookup())
+
+
+def test_each_app_has_its_own_cache(settings: Settings) -> None:
+    first, second = create_app(settings), create_app(settings)
+    assert first.state.municipality_hosts is not second.state.municipality_hosts
+
+
+# Preview tokens
+
+
+def test_a_preview_token_works_until_it_expires(settings: Settings) -> None:
+    now = 1_800_000_000.0
+    token = preview_token(PONTIAC_ID, settings, now=now)
+    assert check_preview_token(token, PONTIAC_ID, settings, now=now + 59 * 60)
+    assert not check_preview_token(token, PONTIAC_ID, settings, now=now + 60 * 60)
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["", "garbage", "1.", ".abc", "١٢٣.abc", "9999999999.abc"],
+)
+def test_malformed_preview_tokens_are_refused(token: str, settings: Settings) -> None:
+    assert not check_preview_token(token, PONTIAC_ID, settings)
+
+
+def test_a_changed_expiry_breaks_the_token(settings: Settings) -> None:
+    expires, signature = preview_token(PONTIAC_ID, settings).split(".")
+    later = f"{int(expires) + 3600}.{signature}"
+    assert not check_preview_token(later, PONTIAC_ID, settings)

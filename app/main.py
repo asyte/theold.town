@@ -22,7 +22,7 @@ from app.auth.authorization import admin_guard
 from app.auth.middleware import AuthMiddleware
 from app.config import Settings, get_settings
 from app.db import dispose_engines
-from app.hosts import HostMiddleware
+from app.hosts import HostMiddleware, MunicipalityHostCache
 from app.i18n import Catalogs
 from app.i18n import web as i18n_web
 from app.logs import RequestLogMiddleware, configure_logging
@@ -72,6 +72,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     if catalogs is None:
         catalogs = Catalogs()
     app.state.catalogs = catalogs
+    app.state.municipality_hosts = MunicipalityHostCache()
 
     app.include_router(health.router)
     app.include_router(i18n_web.router)

@@ -116,7 +116,7 @@ This starts the processes listed in `Procfile.dev`. First it runs the database m
 
 - <http://localhost>: the homepage
 - <http://admin.localhost>: the admin panel
-- <http://pontiac.localhost>: a municipality's site. Until M1.024 looks municipalities up in the database, any name works (`http://anything.localhost`).
+- <http://pontiac.localhost>: a municipality's site, once it is published. A draft answers 404; open it from its page in the admin panel with "Preview the site". An archived municipality's site answers 410, and a name no municipality has answers 404.
 - <http://localhost/healthz>: the app's version and whether it reaches the database (any host)
 
 The `Host` header picks the site (`app/hosts.py`): anything that is not `localhost` or a single name in front of it, such as `127.0.0.1` or `a.b.localhost`, gets 404 for every page except `/healthz`.

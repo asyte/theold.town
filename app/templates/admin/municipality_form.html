@@ -1,6 +1,7 @@
 {#- A new municipality, or one being edited (app/admin/municipalities.py). A refused
 form comes back with its problems in a summary at the top and under each field.
 
+A draft links to its preview, a published municipality to its site (app/hosts.py).
 Only the admin sees the subdomain and plan fields, and the archive actions. For a
 municipality that was ever published, a changed subdomain needs the
 `confirm_rename` box ticked: its old links then redirect for `redirect_days`. -#}
@@ -17,6 +18,11 @@ municipality that was ever published, a changed subdomain needs the
 <h1>{{ heading }}</h1>
 {% if municipality %}
 <p>{{ _("Status: %(status)s", status=status) }}</p>
+{% if municipality.status.value == "draft" %}
+<p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("Preview the site") }}</a> {{ _("(the public cannot see a draft)") }}</p>
+{% elif municipality.status.value == "published" %}
+<p><a href="/municipalities/{{ municipality.id }}/preview">{{ _("View the site") }}</a></p>
+{% endif %}
 {% endif %}
 
 {{ error_summary(errors) }}

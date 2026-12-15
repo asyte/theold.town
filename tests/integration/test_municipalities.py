@@ -1,6 +1,7 @@
 """The municipality pages against PostgreSQL (app/admin/municipalities.py): creating,
-editing, archiving, the storage folders, the activity log, and the old subdomain's
-redirect after a rename (app/public/routes.py)."""
+editing, archiving, the storage folders, the activity log, the old subdomain's
+redirect after a rename, and how the municipality's site answers for each state,
+preview included (app/hosts.py)."""
 
 import re
 import uuid
@@ -566,7 +567,8 @@ async def test_an_expired_redirect_is_not_followed(
     assert redirect is not None
     redirect.expires_at = utc_now() - timedelta(seconds=1)
     await db_session.commit()
-    assert (await public.get("https://pontiac.theold.town/")).status_code == 200
+    # Nothing is at the old subdomain now.
+    assert (await public.get("https://pontiac.theold.town/")).status_code == 404
 
 
 async def test_renaming_a_draft_keeps_no_redirect(
@@ -594,7 +596,124 @@ async def test_a_new_municipality_takes_over_a_redirected_subdomain(
     await rename(client, old, "pontiac-il")
     assert (await create(client)).status_code == 303
     assert await db_session.scalar(select(SubdomainRedirect)) is None
-    assert (await public.get("https://pontiac.theold.town/")).status_code == 200
+    # The new one is a draft, hidden from the public.
+    assert (await public.get("https://pontiac.theold.town/")).status_code == 404
+
+
+# The public site (app/hosts.py)
+
+
+def forget_hosts(client: AsyncClient) -> None:
+    """Clear the app's cache of municipality lookups, as the admin pages do."""
+    transport = client._transport
+    assert isinstance(transport, ASGITransport)
+    transport.app.state.municipality_hosts.clear()  # type: ignore[attr-defined]
+
+
+async def test_the_site_answers_by_the_municipalitys_state(
+    public: AsyncClient, db_session: AsyncSession
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    await db_session.commit()
+    site = "https://pontiac.theold.town/"
+    assert (await public.get(site)).status_code == 404
+    forget_hosts(public)
+
+    await publish(db_session, pontiac)
+    response = await public.get(site)
+    assert (response.status_code, "<h1>Pontiac</h1>" in response.text) == (200, True)
+    forget_hosts(public)
+
+    pontiac.status = MunicipalityStatus.ARCHIVED
+    pontiac.archived_at = utc_now()
+    await db_session.commit()
+    response = await public.get(site)
+    assert response.status_code == 410
+    assert "<h1>Site no longer available</h1>" in response.text
+
+    assert (await public.get("https://royal-oak.theold.town/")).status_code == 404
+
+
+async def test_the_cache_follows_changes_made_in_the_admin_panel(
+    client: AsyncClient, public: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    await publish(db_session, pontiac)
+    await sign_in(client, admin)
+    site = "https://pontiac.theold.town/"
+    page = f"/municipalities/{pontiac.id}"
+    assert (await public.get(site)).status_code == 200
+
+    # Changed behind the admin panel's back: the cached answer stands.
+    pontiac.name = "Pontiac, Illinois"
+    await db_session.commit()
+    assert "<h1>Pontiac</h1>" in (await public.get(site)).text
+
+    # Archived in the admin panel: gone at once, with no restart.
+    archive = await post_form(client, f"{page}/archive", f"{page}/archive", {})
+    assert archive.status_code == 303
+    assert (await public.get(site)).status_code == 410
+
+    # Unarchived, it is a draft again.
+    unarchive = await post_form(client, page, f"{page}/unarchive", {})
+    assert unarchive.status_code == 303
+    assert (await public.get(site)).status_code == 404
+
+
+async def test_the_admin_previews_a_draft(
+    client: AsyncClient, public: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    await db_session.commit()
+    await sign_in(client, admin)
+    page = f"/municipalities/{pontiac.id}"
+    assert f'<a href="{page}/preview">Preview the site</a>' in (await client.get(page)).text
+
+    response = await client.get(f"{page}/preview")
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith("https://pontiac.theold.town/?preview=")
+
+    preview = await public.get(location)
+    assert preview.status_code == 200
+    assert "Preview: this site is a draft" in preview.text
+    assert preview.headers["X-Robots-Tag"] == "noindex"
+    # Without the token, the public sees nothing.
+    assert (await public.get("https://pontiac.theold.town/")).status_code == 404
+
+
+async def test_preview_of_a_published_or_archived_municipality(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    await publish(db_session, pontiac)
+    await sign_in(client, admin)
+    page = f"/municipalities/{pontiac.id}"
+    assert f'<a href="{page}/preview">View the site</a>' in (await client.get(page)).text
+    response = await client.get(f"{page}/preview")
+    assert response.headers["location"] == "https://pontiac.theold.town/"
+
+    pontiac.status = MunicipalityStatus.ARCHIVED
+    pontiac.archived_at = utc_now()
+    await db_session.commit()
+    assert f"{page}/preview" not in (await client.get(page)).text
+    response = await client.get(f"{page}/preview")
+    assert response.headers["location"] == page
+
+
+async def test_only_those_who_may_edit_it_preview_a_draft(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    royal_oak = await add_municipality(db_session, "royal-oak")
+    await db_session.commit()
+    representative = await add_user(
+        db_session, "rep", UserRole.REPRESENTATIVE, municipality_id=royal_oak.id
+    )
+    await sign_in(client, representative)
+    assert (await client.get(f"/municipalities/{pontiac.id}/preview")).status_code == 404
+    response = await client.get(f"/municipalities/{royal_oak.id}/preview")
+    assert response.headers["location"].startswith("https://royal-oak.theold.town/?preview=")
 
 
 # The activity log

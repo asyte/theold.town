@@ -19,10 +19,16 @@ archiving and unarchiving it.
 - **Renaming the subdomain** of a municipality that was ever published breaks its
   old links, so the form warns and asks for a tick to confirm; the old subdomain
   then redirects (301) to the new one for `SUBDOMAIN_REDIRECT_DAYS`
-  (`SubdomainRedirect`, followed by `app/public/routes.py`).
-- **Archiving** hides a municipality from the public (M1.024 shows its site as
-  gone) and keeps everything. It asks for confirmation first. Unarchiving makes it a
-  draft again; publishing is M1.028.
+  (`SubdomainRedirect`, followed by `app/hosts.py`).
+- **Archiving** hides a municipality from the public (its site answers 410, "no
+  longer available") and keeps everything. It asks for confirmation first.
+  Unarchiving makes it a draft again; publishing is M1.028.
+- **Preview** (`/municipalities/{municipality_id}/preview`) sends the user to the
+  municipality's site with a preview token (`app/hosts.py`), so a draft can be seen
+  before it is published. Open to whoever may edit the municipality.
+
+After each commit the public sites' cache of municipalities is cleared
+(`forget_municipality_hosts`), so a change shows on the municipality's site at once.
 
 Every change is recorded in the activity log before its commit (`app/activity.py`).
 """
@@ -50,7 +56,13 @@ from app.auth.authorization import (
 )
 from app.config import Settings, get_settings
 from app.db import get_session, utc_now
-from app.hosts import SiteKind, site_route
+from app.hosts import (
+    PREVIEW_PARAM,
+    SiteKind,
+    forget_municipality_hosts,
+    preview_token,
+    site_route,
+)
 from app.i18n import N_, current_language, gettext
 from app.i18n.catalogs import Catalogs
 from app.models.activity import ActivityAction
@@ -403,6 +415,7 @@ async def create_municipality(
     _ = gettext(request)
     flash(request, _("%(name)s is created, as a draft.") % {"name": municipality.name})
     await db.commit()
+    forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)
 
 
@@ -484,6 +497,7 @@ async def save_municipality(
     else:
         flash(request, _("Your changes to %(name)s are saved.") % {"name": municipality.name})
     await db.commit()
+    forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)
 
 
@@ -532,6 +546,7 @@ async def archive_municipality(
         _ = gettext(request)
         flash(request, _("%(name)s is archived.") % {"name": municipality.name})
         await db.commit()
+    forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)
 
 
@@ -556,4 +571,36 @@ async def unarchive_municipality(
             % {"name": municipality.name},
         )
         await db.commit()
+    forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)
+
+
+# Preview
+
+
+@router.get(MUNICIPALITIES_PATH + "/{municipality_id}/preview")
+async def preview_municipality(
+    request: Request,
+    municipality_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    user: Annotated[User, Depends(require_municipality_access)],
+) -> Response:
+    """Go to the municipality's site: a draft with a fresh preview token, a
+    published one as the public sees it. An archived one has no site to show."""
+    municipality = await _find(db, municipality_id)
+    if municipality.status is MunicipalityStatus.ARCHIVED:
+        return RedirectResponse(edit_path(municipality.id), status_code=303)
+    url = site_url(request, settings, municipality.subdomain)
+    if municipality.status is MunicipalityStatus.DRAFT:
+        url += f"?{PREVIEW_PARAM}={preview_token(municipality.id, settings)}"
+    return RedirectResponse(url, status_code=303, headers={"Cache-Control": "no-store"})
+
+
+def site_url(request: Request, settings: Settings, subdomain: str) -> str:
+    """The home page of the municipality site at `subdomain`, with this request's
+    scheme and port (in development, `http://pontiac.localhost:8000/`)."""
+    netloc = f"{subdomain}.{settings.base_domain}"
+    if request.url.port is not None:
+        netloc += f":{request.url.port}"
+    return f"{request.url.scheme}://{netloc}/"
