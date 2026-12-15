@@ -116,16 +116,18 @@ def live_server(e2e_app: FastAPI) -> Iterator[str]:
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
-    deadline = time.monotonic() + 15
-    while not server.started:
-        if time.monotonic() > deadline or not thread.is_alive():
-            pytest.fail("the test server did not start")
-        time.sleep(0.05)
     try:
+        deadline = time.monotonic() + 15
+        while not server.started:
+            if time.monotonic() > deadline or not thread.is_alive():
+                pytest.fail("the test server did not start")
+            time.sleep(0.05)
         yield f"http://admin.localhost:{port}"
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+        if thread.is_alive():
+            pytest.fail("the test server did not shut down within 10 seconds")
 
 
 @pytest.fixture(scope="module")

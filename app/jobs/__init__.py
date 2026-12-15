@@ -1,8 +1,8 @@
 """Background jobs: Celery with Redis as the broker.
 
 Work that should not hold up a request (web copies of images, map tiles, email,
-imports) runs in a Celery worker. Jobs are async functions and use the same
-database engine and session as the web app.
+imports) runs in a Celery worker. Jobs are async functions and use the web
+app's database settings with a connection pool on the worker's event loop.
 
 Writing a job: put it in `app/<area>/jobs.py`, where the worker finds it.
 

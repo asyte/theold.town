@@ -104,8 +104,7 @@ def redis_url() -> Iterator[str]:
 
 
 def _dispose_job_engines() -> None:
-    # Engines belong to the loop that made them: drop any left by another test's
-    # loop, and close the ones the jobs opened on the worker loop.
+    # The worker loop persists between tests. Close only its own pools.
     with contextlib.suppress(Exception):
         get_worker_loop().run_until_complete(dispose_engines())
 

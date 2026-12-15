@@ -238,7 +238,7 @@ def job[**P, R](
 
 
 def job_session() -> AsyncSession:
-    """A database session for a job: the web app's engine and settings.
+    """A database session from the worker loop's engine.
 
     async with job_session() as session:
         ...
