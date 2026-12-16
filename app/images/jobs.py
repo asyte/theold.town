@@ -1,0 +1,172 @@
+"""Make storage agree with the committed visibility of each version."""
+
+import asyncio
+import hashlib
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import utc_now
+from app.images import web_images
+from app.jobs import enqueue, job, job_session
+from app.models.municipality import Municipality
+from app.models.photo import DerivativeStatus, ImageAsset, Photograph, PhotoStatus, WebFileSet
+from app.storage import IMMUTABLE, NamespaceStorage, get_storage
+
+STALE_AFTER = timedelta(minutes=15)
+
+
+async def _remove(files: NamespaceStorage, paths: set[str]) -> None:
+    if paths:
+        urls = [files.public_url(path) for path in sorted(paths)]
+        for path in paths:
+            await files.delete(path)
+        await files.storage.purge(urls)
+
+
+async def _published(db: AsyncSession, asset_id: uuid.UUID) -> tuple[ImageAsset, str] | None:
+    """Lock in the same order as a status change, then re-read the version."""
+    row = (
+        await db.execute(
+            select(Photograph.status, Municipality.storage_key)
+            .select_from(Photograph)
+            .join(Municipality, Municipality.id == Photograph.municipality_id)
+            .join(ImageAsset, ImageAsset.photograph_id == Photograph.id)
+            .where(ImageAsset.id == asset_id)
+            .with_for_update(of=Photograph)
+        )
+    ).one_or_none()
+    if row is None or row.status != PhotoStatus.PUBLISHED:
+        return None
+    asset = await db.get(ImageAsset, asset_id, with_for_update=True, populate_existing=True)
+    if asset is None:
+        return None
+    return asset, row.storage_key
+
+
+async def _running(
+    db: AsyncSession, key: uuid.UUID, namespace: str, source: str
+) -> ImageAsset | None:
+    """The image can be hidden, replaced or regenerated between transactions."""
+    current = await _published(db, key)
+    if current is None or current[1] != namespace:
+        return None
+    asset = current[0]
+    if asset.storage_key != source or asset.derivative_status != DerivativeStatus.RUNNING:
+        return None
+    return asset
+
+
+def _names(asset_id: uuid.UUID, images: dict[str, bytes]) -> dict[str, str]:
+    keys = {}
+    for label, data in images.items():
+        digest = hashlib.sha256(data).hexdigest()[:24]
+        suffix = "jpg" if label == "og" else "webp"
+        keys[label] = f"web/{asset_id}/{label}-{digest}.{suffix}"
+    return keys
+
+
+@job(name="app.images.update_web_images")
+async def update_web_images(asset_id: str) -> None:
+    """A delayed delete or retry always follows the latest publication decision."""
+    key = uuid.UUID(asset_id)
+    storage = get_storage()
+    async with job_session() as db:
+        current = await _published(db, key)
+        if current is None:
+            record = await db.get(WebFileSet, key, with_for_update=True, populate_existing=True)
+            if record:
+                await _remove(storage.namespace(record.namespace), set(record.paths))
+                await db.delete(record)
+            await db.commit()
+            return
+
+        asset, namespace = current
+        if asset.derivative_status == DerivativeStatus.READY or (
+            asset.derivative_status == DerivativeStatus.RUNNING
+            and asset.updated_at > utc_now() - STALE_AFTER
+        ):
+            return
+        files = storage.namespace(namespace)
+        source = asset.storage_key
+        asset.derivative_status = DerivativeStatus.RUNNING
+        asset.updated_at = utc_now()
+        await db.commit()
+        try:
+            # A replacement must lose the old files even if decoding its new
+            # source fails. A manual refresh keeps the last good set online.
+            if not asset.derivative_keys:
+                if await _running(db, key, namespace, source) is None:
+                    return
+                previous = await db.get(WebFileSet, key, populate_existing=True)
+                if previous:
+                    await _remove(storage.namespace(previous.namespace), set(previous.paths))
+                    await db.delete(previous)
+                await db.commit()
+
+            # Read and encode without holding a lock that would delay a takedown.
+            images = await asyncio.to_thread(web_images, await files.get(source))
+            keys = _names(key, images)
+            if await _running(db, key, namespace, source) is None:
+                return
+            record = await db.get(WebFileSet, key, populate_existing=True)
+            if record is None:
+                record = WebFileSet(asset_id=key, namespace=namespace, paths=[])
+                db.add(record)
+            # Register candidates before the first write. Even a killed worker
+            # leaves all the paths a later takedown needs, including old sizes.
+            record.paths = sorted(set(record.paths).union(keys.values()))
+            await db.commit()
+
+            active = await _running(db, key, namespace, source)
+            if active is None:
+                return
+            record = await db.get_one(WebFileSet, key, populate_existing=True)
+            for label, path in keys.items():
+                mime = "image/jpeg" if label == "og" else "image/webp"
+                await files.put(path, images[label], content_type=mime, cache_control=IMMUTABLE)
+            await _remove(files, set(record.paths).difference(keys.values()))
+            record.paths = sorted(keys.values())
+            active.derivative_keys = keys
+            active.derivative_status = DerivativeStatus.READY
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            active = await _running(db, key, namespace, source)
+            if active is not None:
+                active.derivative_status = DerivativeStatus.FAILED
+                await db.commit()
+            raise  # Celery backs off and retries.
+
+
+@job(name="app.images.reconcile_web_images")
+async def reconcile_web_images() -> None:
+    """Recover a lost enqueue, a dead worker, or a deletion that outlived its retries."""
+    published = Photograph.status == PhotoStatus.PUBLISHED
+    async with job_session() as db:
+        unfinished = await db.scalars(
+            select(ImageAsset.id)
+            .join(Photograph)
+            .where(
+                published,
+                or_(
+                    ImageAsset.derivative_status.in_(
+                        [DerivativeStatus.ABSENT, DerivativeStatus.PENDING]
+                    ),
+                    and_(
+                        ImageAsset.derivative_status == DerivativeStatus.RUNNING,
+                        ImageAsset.updated_at < utc_now() - STALE_AFTER,
+                    ),
+                ),
+            )
+        )
+        retired = await db.scalars(
+            select(WebFileSet.asset_id)
+            .outerjoin(ImageAsset, ImageAsset.id == WebFileSet.asset_id)
+            .outerjoin(Photograph, Photograph.id == ImageAsset.photograph_id)
+            .where(or_(Photograph.id.is_(None), ~published))
+        )
+        for key in [*retired, *unfinished]:
+            enqueue(update_web_images, str(key), dedupe_key=str(key))

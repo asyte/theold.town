@@ -125,10 +125,13 @@ def get_storage(settings: Settings | None = None) -> Storage:
     """The storage the settings choose, made once and shared."""
     if settings is None:
         settings = get_settings()
-    identity = _identity(settings)
+    identity = (*_identity(settings), settings.cloudflare_zone_id, settings.cloudflare_purge_token)
     storage = _storages.get(identity)
     if storage is None:
-        storage = _storages[identity] = _build(settings)
+        storage = _build(settings)
+        if settings.cloudflare_zone_id and settings.cloudflare_purge_token:
+            storage.cloudflare = settings.cloudflare_zone_id, settings.cloudflare_purge_token
+        _storages[identity] = storage
     return storage
 
 

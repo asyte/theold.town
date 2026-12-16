@@ -43,7 +43,7 @@ def enqueue(
     *args: Any,
     countdown: float | None = None,
     dedupe_key: str | None = None,
-    session: AsyncSession | None = None,
+    session: AsyncSession | Session | None = None,
 ) -> None:
     """Queue `task(*args)` to run in the background.
 
@@ -64,7 +64,7 @@ def enqueue(
     if session is None:
         _send(pending)
         return
-    sync_session = session.sync_session
+    sync_session = session.sync_session if isinstance(session, AsyncSession) else session
     if not sync_session.info.get(_LISTENING):
         event.listen(sync_session, "after_commit", _after_commit)
         event.listen(sync_session, "after_soft_rollback", _after_soft_rollback)

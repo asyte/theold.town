@@ -65,4 +65,8 @@ beat_schedule = {
         "task": "app.tiles.maintain_municipality_tiles",
         "schedule": crontab(minute=5),
     },
+    "reconcile-web-images": {
+        "task": "app.images.reconcile_web_images",
+        "schedule": crontab(minute="*/5"),
+    },
 }

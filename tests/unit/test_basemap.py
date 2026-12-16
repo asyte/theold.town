@@ -424,7 +424,7 @@ def test_a_map_page_may_read_tiles_from_the_cdn(monkeypatch: pytest.MonkeyPatch)
     get_settings.cache_clear()
     policy = directives(map_page_headers(get_settings())["Content-Security-Policy"])
     assert policy["connect-src"] == ["'self'", "https://media.theold.town"]
-    assert policy["img-src"] == ["'self'", "data:", "blob:"]
+    assert policy["img-src"] == ["'self'", "data:", "blob:", "https://media.theold.town"]
     assert policy["script-src"] == ["'self'"]
 
 

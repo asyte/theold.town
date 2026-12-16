@@ -20,12 +20,16 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    event,
     false,
     func,
+    inspect,
+    select,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.hybrid import hybrid_property
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.config import get_settings
 from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
@@ -233,17 +237,88 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     derivative_status: Mapped[DerivativeStatus] = mapped_column(
         _enum(DerivativeStatus), server_default="absent"
     )
+    # Actual WebP widths, "thumb" and "og" mapped to namespace-relative keys.
+    derivative_keys: Mapped[dict[str, str]] = mapped_column(JSONB, server_default="{}")
+
+    @property
+    def web_widths(self) -> list[int]:
+        return sorted(int(label) for label in self.derivative_keys if label.isdecimal())
 
     @property
     def thumbnail_key(self) -> str:
         return f"thumbs/{self.photograph_id}/{self.id}.webp"
 
     def __init__(self, **kwargs: Any) -> None:
+        # The job for a new version needs its asset ID before the first flush.
+        kwargs.setdefault("id", uuid.uuid4())
         super().__init__(**kwargs)
         if self.made_by_project:
             if self.license is None:
                 self.license = get_settings().derivative_license
             self.rights_status = RightsStatus.CREATIVE_COMMONS
+
+
+class WebFileSet(Base):
+    """Everything a worker might have written, including interrupted uploads.
+
+    Intentionally outlives its asset so deletion and replacement cannot lose
+    the keys needed to remove objects and purge the CDN.
+    """
+
+    __tablename__ = "web_file_set"
+
+    asset_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    namespace: Mapped[str]
+    paths: Mapped[list[str]] = mapped_column(ARRAY(String))
+
+
+@event.listens_for(Session, "before_flush")
+def _publication_changes(session: Session, context: object, instances: object) -> None:
+    """Queue one reconciliation per affected version only after commit.
+
+    Publication checks belong to the caller. This also covers a claim changing
+    the status, a replacement with a fresh ID and a replacement in place.
+    """
+    affected: set[uuid.UUID] = set()
+    for photo in session.dirty | session.deleted:
+        if not isinstance(photo, Photograph):
+            continue
+        if photo not in session.deleted and not inspect(photo).attrs.status.history.has_changes():
+            continue
+        # Serialize with publication workers before touching any asset rows.
+        session.scalar(select(Photograph.id).where(Photograph.id == photo.id).with_for_update())
+        published = photo not in session.deleted and photo.status == PhotoStatus.PUBLISHED
+        for asset in session.scalars(
+            select(ImageAsset).where(ImageAsset.photograph_id == photo.id)
+        ):
+            if published:
+                asset.derivative_status = DerivativeStatus.PENDING
+            else:
+                asset.derivative_status = DerivativeStatus.ABSENT
+                asset.derivative_keys = {}
+            affected.add(asset.id)
+
+    new_photos = {p.id: p for p in session.new if isinstance(p, Photograph)}
+    for version in session.new | session.dirty | session.deleted:
+        if not isinstance(version, ImageAsset):
+            continue
+        if version in session.deleted:
+            if version.derivative_status != DerivativeStatus.ABSENT:
+                affected.add(version.id)
+        elif version in session.new or inspect(version).attrs.storage_key.history.has_changes():
+            parent = new_photos.get(version.photograph_id) or session.get(
+                Photograph, version.photograph_id
+            )
+            if parent is not None and parent.status == PhotoStatus.PUBLISHED:
+                version.derivative_keys = {}
+                version.derivative_status = DerivativeStatus.PENDING
+                affected.add(version.id)
+    if affected:
+        from app.images.jobs import update_web_images
+        from app.jobs import enqueue
+
+        for asset_id in affected:
+            enqueue(update_web_images, str(asset_id), session=session)
 
 
 class UsePermission(Base):

@@ -24,10 +24,12 @@ from app.db import get_session, utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import N_, gettext
 from app.images import ImageError
+from app.images.jobs import update_web_images
 from app.images.upload import WEBP, FileTooLarge, discard, store_original
+from app.jobs import enqueue
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
-from app.models.photo import ImageAsset, ImageKind, Photograph, PhotoStatus
+from app.models.photo import DerivativeStatus, ImageAsset, ImageKind, Photograph, PhotoStatus
 from app.models.user import User
 from app.storage import PRIVATE_DEFAULT, StorageDep
 from app.templating import templates
@@ -118,7 +120,7 @@ async def photo_detail(request: Request, original: Original) -> HTMLResponse:
     photo, asset, town = original
     _ = gettext(request)
     warning = None
-    if _resized(asset):
+    if photo.status == PhotoStatus.DRAFT and _resized(asset):
         warning = _(RESIZE) % {
             "width": asset.received_width,
             "height": asset.received_height,
@@ -132,12 +134,46 @@ async def photo_detail(request: Request, original: Original) -> HTMLResponse:
     )
 
 
+@router.post("/{photo_id}/regenerate")
+async def regenerate(
+    request: Request, photo_id: uuid.UUID, db: Database, user: Editor
+) -> RedirectResponse:
+    statement = (
+        select(Photograph)
+        .where(Photograph.id == photo_id, Photograph.status == PhotoStatus.PUBLISHED)
+        .with_for_update()
+    )
+    photo = await db.scalar(scope_to_user(statement, user, Photograph.municipality_id))
+    if photo is None:
+        raise HTTPException(404)
+    assets = await db.scalars(select(ImageAsset).where(ImageAsset.photograph_id == photo.id))
+    for asset in assets:
+        asset.derivative_status = DerivativeStatus.PENDING
+        enqueue(update_web_images, str(asset.id), session=db)
+    _ = gettext(request)
+    flash(request, _("Web copies queued for regeneration."))
+    await db.commit()
+    return RedirectResponse(f"/photos/{photo.id}", status_code=303)
+
+
 @router.get("/{photo_id}/original")
 @router.get("/{photo_id}/thumbnail")
 async def private_image(
-    request: Request, original: Original, storage: StorageDep, download: bool = False
+    request: Request,
+    original: Original,
+    storage: StorageDep,
+    db: Database,
+    download: bool = False,
+    version: uuid.UUID | None = None,
 ) -> StreamingResponse:
-    _, asset, town = original
+    photo, asset, town = original
+    if version is not None:
+        selected = await db.scalar(
+            select(ImageAsset).where(ImageAsset.id == version, ImageAsset.photograph_id == photo.id)
+        )
+        if selected is None:
+            raise HTTPException(404)
+        asset = selected
     files = storage.namespace(town.storage_key)
     key = asset.thumbnail_key if request.url.path.endswith("/thumbnail") else asset.storage_key
     if not await files.exists(key):

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 00:08+0000\n"
+"POT-Creation-Date: 2026-12-16 00:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -462,6 +462,10 @@ msgstr ""
 
 #: app/admin/photos.py app/templates/admin/base.html
 msgid "Choose a municipality"
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Web copies queued for regeneration."
 msgstr ""
 
 #: app/admin/photos.py
@@ -1300,6 +1304,10 @@ msgstr ""
 msgid "Draft photo"
 msgstr ""
 
+#: app/templates/admin/photo_detail.html
+msgid "Photo"
+msgstr ""
+
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
 msgid "New photo"
 msgstr ""
@@ -1315,6 +1323,18 @@ msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
 msgid "Replace image"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Regenerate web copies"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Could not generate web copies of the original."
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Preparing web copies…"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html

@@ -157,6 +157,12 @@ async def test_duplicate_is_local(client: AsyncClient, db_session: AsyncSession)
     assert (await client.get(paths[0] + "/original")).status_code == 200
     for suffix in ("", "/original", "/thumbnail"):
         assert (await client.get(paths[1] + suffix)).status_code == 404
+    other_asset = await db_session.scalar(
+        select(ImageAsset).join(Photograph).where(Photograph.municipality_id == other.id)
+    )
+    assert other_asset is not None
+    assert (await client.get(f"{paths[0]}/original?version={other_asset.id}")).status_code == 404
+    assert (await client.post(paths[1] + "/regenerate")).status_code == 404
     forbidden = await client.post(
         f"/photos?municipality={other.id}", headers=CONFIRMED, content=scan
     )

@@ -1,0 +1,19 @@
+{# Import picture from "components/picture.html". Pass the photo's NamespaceStorage
+   as files. Use image_page_headers(settings) or map_page_headers(settings) on
+   pages with public images so a configured CDN is allowed by the page policy. #}
+{% macro srcset(asset, files) -%}
+  {%- for width in asset.web_widths -%}
+    {{ files.public_url(asset.derivative_keys[width|string]) }} {{ width }}w{{ ", " if not loop.last }}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro picture(photo, asset, files, alt, sizes="100vw") -%}
+  {% if photo.status == "published" and asset.photograph_id == photo.id and asset.web_widths %}
+    <picture>
+      <source type="image/webp" srcset="{{ srcset(asset, files) }}" sizes="{{ sizes }}">
+      <img src="{{ files.public_url(asset.derivative_keys[asset.web_widths[0]|string]) }}"
+           width="{{ asset.stored_width }}" height="{{ asset.stored_height }}"
+           loading="lazy" decoding="async" alt="{{ alt }}">
+    </picture>
+  {% endif %}
+{%- endmacro %}

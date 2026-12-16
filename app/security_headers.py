@@ -47,15 +47,28 @@ def content_security_policy(*, connect: tuple[str, ...] = (), images: tuple[str,
 CONTENT_SECURITY_POLICY = content_security_policy()
 
 
+def _media_origins(settings: Settings) -> tuple[str, ...]:
+    if not settings.cdn_base_url:
+        return ()
+    parts = urlsplit(settings.cdn_base_url)
+    return (f"{parts.scheme}://{parts.netloc}",)
+
+
+def image_page_headers(settings: Settings) -> dict[str, str]:
+    """Allow image requests to the media origin on pages with public photos."""
+    return {"Content-Security-Policy": content_security_policy(images=_media_origins(settings))}
+
+
 def map_page_headers(settings: Settings) -> dict[str, str]:
     """Headers for a page with a map (app/templates/components/map.html): tiles may
     come from the CDN (`CDN_BASE_URL`), and MapLibre makes sprite images from blobs.
     MapLibre's worker is a module from this site, so `script-src 'self'` covers it."""
-    connect: tuple[str, ...] = ()
-    if settings.cdn_base_url:
-        parts = urlsplit(settings.cdn_base_url)
-        connect = (f"{parts.scheme}://{parts.netloc}",)
-    return {"Content-Security-Policy": content_security_policy(connect=connect, images=("blob:",))}
+    connect = _media_origins(settings)
+    return {
+        "Content-Security-Policy": content_security_policy(
+            connect=connect, images=("blob:", *connect)
+        )
+    }
 
 
 PERMISSIONS_POLICY = ", ".join(
