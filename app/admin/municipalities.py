@@ -107,6 +107,7 @@ from app.models.municipality import (
     keep_old_subdomain,
     release_subdomain,
 )
+from app.models.photo import Photograph
 from app.models.place import Place
 from app.models.user import User, UserRole
 from app.places import outlines
@@ -154,6 +155,7 @@ class MunicipalityForm:
     country: str = ""
     subdomain: str = ""
     description: str = ""
+    cover_photo_id: str = ""
     languages: list[str] = field(default_factory=list)
     default_language: str = ""
     plan: str = MunicipalityPlan.FREE.value
@@ -176,6 +178,7 @@ class MunicipalityForm:
             country=municipality.country,
             subdomain=municipality.subdomain,
             description=municipality.description,
+            cover_photo_id=str(municipality.cover_photo_id or ""),
             languages=list(municipality.languages),
             default_language=municipality.default_language,
             plan=municipality.plan.value,
@@ -344,6 +347,7 @@ def _page(
     *,
     outline: OutlineView | None = None,
     outline_problem: str | None = None,
+    covers: list[tuple[str, str]] | None = None,
 ) -> HTMLResponse:
     _ = gettext(request)
     headers = {"Cache-Control": "no-store"}
@@ -355,6 +359,7 @@ def _page(
         {
             "form": form,
             "errors": form.errors,
+            "covers": covers,
             "municipality": municipality,
             "action": edit_path(municipality.id) if municipality else NEW_PATH,
             "is_admin": _is_admin(user),
@@ -744,6 +749,35 @@ async def create_municipality(
 # Editing
 
 
+async def _edit_page(
+    request: Request,
+    db: AsyncSession,
+    settings: Settings,
+    user: User,
+    form: MunicipalityForm,
+    municipality: Municipality,
+) -> HTMLResponse:
+    _ = gettext(request)
+    photos = await db.execute(
+        select(Photograph.id, Photograph.title)
+        .where(Photograph.municipality_id == municipality.id, Photograph.is_public)
+        .order_by(Photograph.title, Photograph.id)
+    )
+    covers = [("", _("No cover photo"))]
+    for photo_id, title in photos:
+        # Titles are optional and need not be unique.
+        covers.append((str(photo_id), f"{title or _('Untitled photo')} · {str(photo_id)[:8]}"))
+    return _page(
+        request,
+        settings,
+        user,
+        form,
+        municipality,
+        status_code=400 if form.errors else 200,
+        covers=covers,
+    )
+
+
 @router.get(MUNICIPALITIES_PATH + "/{municipality_id}", response_class=HTMLResponse)
 async def edit_municipality(
     request: Request,
@@ -753,7 +787,9 @@ async def edit_municipality(
     user: Annotated[User, Depends(require_municipality_access)],
 ) -> HTMLResponse:
     municipality = await _find(db, municipality_id)
-    return _page(request, settings, user, MunicipalityForm.of(municipality), municipality)
+    return await _edit_page(
+        request, db, settings, user, MunicipalityForm.of(municipality), municipality
+    )
 
 
 @router.post(MUNICIPALITIES_PATH + "/{municipality_id}", response_class=HTMLResponse)
@@ -773,7 +809,26 @@ async def save_municipality(
     plan: Annotated[str, Form()] = "",
     plan_override: Annotated[str, Form()] = "",
     confirm_rename: Annotated[str, Form()] = "",
+    cover_photo_id: Annotated[str, Form()] = "",
 ) -> Response:
+    # Take the photo lock before the municipality lock, just like unpublishing.
+    # A photo taken down since the form was opened cannot become the cover.
+    cover = None
+    if cover_photo_id:
+        try:
+            candidate = uuid.UUID(cover_photo_id)
+        except ValueError:
+            pass
+        else:
+            cover = await db.scalar(
+                select(Photograph.id)
+                .where(
+                    Photograph.id == candidate,
+                    Photograph.municipality_id == municipality_id,
+                    Photograph.is_public,
+                )
+                .with_for_update()
+            )
     municipality = await _find(db, municipality_id, lock=True)
     admin = _is_admin(user)
     form = MunicipalityForm(
@@ -787,10 +842,14 @@ async def save_municipality(
         plan=plan if admin else municipality.plan.value,
         plan_override=bool(plan_override) if admin else municipality.plan_override,
         confirm_rename=bool(confirm_rename),
+        cover_photo_id=cover_photo_id,
     )
+    if cover_photo_id and cover is None:
+        _ = gettext(request)
+        form.add("cover_photo_id", _("Choose a published photo of this municipality."))
     await check_form(request, db, settings, form, municipality, admin=admin)
     if form.errors:
-        return _page(request, settings, user, form, municipality, status_code=400)
+        return await _edit_page(request, db, settings, user, form, municipality)
 
     before = snapshot(municipality)
     old_subdomain = municipality.subdomain
@@ -798,6 +857,7 @@ async def save_municipality(
     municipality.state_or_region = form.state_or_region
     municipality.country = form.country
     municipality.description = form.description
+    municipality.cover_photo_id = cover
     municipality.languages = form.languages
     municipality.default_language = form.default_language
     if admin:
@@ -864,7 +924,7 @@ async def publish_municipality(
         form = MunicipalityForm.of(municipality)
         for field_name, message in problems.items():
             form.add(field_name, message)
-        return _page(request, settings, user, form, municipality, status_code=400)
+        return await _edit_page(request, db, settings, user, form, municipality)
     _ = gettext(request)
     return await _change_status(
         request,

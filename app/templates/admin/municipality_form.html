@@ -96,6 +96,11 @@ there is none (`outline_problem`). The place and outline go back in hidden field
       hint=_("Write a few sentences about the place for its public site. A description is required to publish."),
       attrs={"maxlength": description_max, "rows": 6}) }}
 
+  {% if municipality %}
+  {{ select("cover_photo_id", _("Cover photo"), covers, value=form.cover_photo_id, errors=errors,
+      hint=_("Only published photos from this municipality are available.")) }}
+  {% endif %}
+
   {{ checkboxes("languages", _("Languages"), language_options, values=form.languages, errors=errors,
       hint=_("The languages its public site is offered in. Only fully translated languages are listed.")) }}
   {{ select("default_language", _("Default language"), language_options, value=form.default_language, errors=errors,

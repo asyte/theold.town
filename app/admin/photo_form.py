@@ -5,7 +5,9 @@ import re
 from datetime import date
 from urllib.parse import urlsplit
 
-from app.i18n import N_
+from fastapi import Request
+
+from app.i18n import N_, gettext
 from app.models.photo import DatePrecision, PermissionBasis, PermissionScope, Photograph
 from app.rights import CreativeCommons, RightsStatus
 
@@ -73,6 +75,17 @@ def _display(day: date, precision: DatePrecision) -> str:
     if precision == DatePrecision.DECADE:
         return day.isoformat()[:3] + "0s"
     return day.isoformat()[: {DatePrecision.MONTH: 7, DatePrecision.YEAR: 4}.get(precision, 10)]
+
+
+def date_label(request: Request, photo: Photograph) -> str:
+    """Keep the recorded precision, including for estimates and ranges."""
+    _ = gettext(request)
+    if not photo.date_start or not photo.date_end:
+        return _("Unknown")
+    first = _display(photo.date_start, photo.date_precision)
+    last = _display(photo.date_end, photo.date_precision)
+    label = first if first == last else _("%(start)s\u2013%(end)s") % {"start": first, "end": last}
+    return _("About %(date)s") % {"date": label} if photo.date_is_estimate else label
 
 
 def initial_values(photo: Photograph) -> dict[str, str]:

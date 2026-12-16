@@ -3,7 +3,8 @@
 {% set heading = _("Draft photo") if photo.status == "draft" else (photo.title or _("Photo")) %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
-<p><a href="/photos">{{ _("New photo") }}</a></p>
+<p class="page-actions"><a href="/photos">{{ _("Photos") }}</a>
+  <a href="/photos/new">{{ _("New photo") }}</a></p>
 <h1>{{ heading }}</h1>
 {% if photo.is_public %}<p>{{ _("Published") }}</p>
 {% elif photo.status == "unpublished" %}<p>{{ _("Unpublished") }}</p>
@@ -17,6 +18,7 @@
   {% if photo.status == "draft" %}
   <a class="button" href="/photos/{{ photo.id }}/edit">{{ _("Edit photo") }}</a>
   <a class="button button--secondary" href="/photos/{{ photo.id }}/placement">{{ _("Place photo") }}</a>
+  {% if is_admin %}<a class="button button--secondary" href="/photos/{{ photo.id }}/preview">{{ _("Preview") }}</a>{% endif %}
   {% endif %}
   <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
   {% if warning and not moving %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}

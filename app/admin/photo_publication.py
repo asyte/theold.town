@@ -169,6 +169,14 @@ async def _transition(
                 status_code=422,
             )
         photo.published_at = utc_now()
+    elif photo.is_public:
+        town = await db.get_one(
+            Municipality, photo.municipality_id, with_for_update=True, populate_existing=True
+        )
+        if town.cover_photo_id == photo.id:
+            previous = snapshot(town)
+            town.cover_photo_id = None
+            await record_activity(db, ActivityAction.UPDATED, town, actor=user, before=previous)
     photo.status = target
     action, message = ACTIONS[target]
     await record_activity(db, action, photo, actor=user, before=before)
