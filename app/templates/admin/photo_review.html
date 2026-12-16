@@ -1,0 +1,35 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import button with context %}
+{% set path = "/photos/" ~ photo.id %}
+{% block title %}{{ _("Compare with original") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="{{ path }}#versions">{{ _("Back to photo") }}</a></p>
+<h1>{{ _("Compare with original") }}</h1>
+<p>{{ _("Check that the composition, buildings, signs and people are unchanged and the colors look natural. Select either image to see it at full size.") }}</p>
+<div class="photo-comparison">
+  {% for asset, caption in [(source, _("Original")), (version, kind)] %}
+  {% set image = path ~ "/original?version=" ~ asset.id %}
+  <figure>
+    <figcaption>{{ caption }}</figcaption>
+    <a href="{{ image }}"><img src="{{ image }}" alt="{{ caption }}"></a>
+  </figure>
+  {% endfor %}
+</div>
+<p>
+  {% if version.is_ai_generated %}{{ _("AI-generated") }} ·
+  {% elif version.kind == "colorized" and version.is_ai_generated is not none %}{{ _("Interpretation") }} · {% endif %}
+  {{ version.credit or "" }}
+</p>
+{% if version.kind == "colorized" and version.is_ai_generated is none %}
+<p>{{ _("Choose a colorization label before checking this version.") }}</p>
+<a href="{{ path }}/replace?version={{ version.id }}">{{ _("Replace version") }}</a>
+{% elif not request.state.user.display_name.strip() %}
+<p>{{ _("Add a display name to your account before checking versions.") }}</p>
+{% else %}
+<form method="post" action="{{ path }}/versions/{{ version.id }}/review">
+  {{ csrf_field() }}
+  <input type="hidden" name="original_id" value="{{ source.id }}">
+  {{ button(_("Mark checked against original")) }}
+</form>
+{% endif %}
+{% endblock %}

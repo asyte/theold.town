@@ -1,4 +1,4 @@
-"""Browse photographs, upload an original and review the private result."""
+"""Browse photographs and upload originals and additional versions."""
 
 import uuid
 from typing import Annotated
@@ -16,11 +16,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
-from app.activity import record_activity
+from app.activity import record_activity, snapshot
 from app.admin import photo_list
 from app.admin.nav import NavItem, navigation
 from app.admin.photo_form import RIGHTS, date_label
 from app.admin.shell import confirmation_page, current_municipality_id, flash
+from app.admin.version_form import ALTERED, KINDS, NO_ALTERATIONS, describe_version
 from app.auth.authorization import (
     can_access_municipality,
     require_admin,
@@ -33,7 +34,7 @@ from app.hosts import SiteKind, site_route
 from app.i18n import N_, gettext
 from app.images import ImageError
 from app.images.jobs import update_web_images
-from app.images.upload import WEBP, FileTooLarge, discard, store_original
+from app.images.upload import WEBP, FileTooLarge, discard, store_image
 from app.jobs import enqueue
 from app.markdown import render_markdown
 from app.models.activity import ActivityAction
@@ -46,8 +47,10 @@ from app.models.photo import (
     Photograph,
     PhotoMove,
     PhotoStatus,
+    derivatives_allowed,
 )
 from app.models.user import User, UserRole
+from app.rights import CreativeCommons
 from app.storage import PRIVATE_DEFAULT, NamespaceStorage, Storage, StorageDep
 from app.templating import templates
 
@@ -95,6 +98,8 @@ def _form(
     request: Request,
     settings: Settings,
     *,
+    photo: Photograph | None = None,
+    kind: ImageKind = ImageKind.ORIGINAL,
     replace: ImageAsset | None = None,
     town: Municipality | None = None,
 ) -> HTMLResponse:
@@ -108,6 +113,12 @@ def _form(
             "selected": current_municipality_id(request),
             "town": town,
             "replace": replace,
+            "photo": photo,
+            "kind": kind,
+            "kind_label": _(KINDS[kind]) if kind in KINDS else None,
+            "rights": [("", _("Choose a rights status")), *((k, _(v)) for k, v in RIGHTS.items())],
+            "licenses": [("", _("Choose a license")), *((k, k.value) for k in CreativeCommons)],
+            "default_license": settings.derivative_license,
             "edge": settings.max_image_edge,
             "max_bytes": settings.max_image_bytes,
             "resize": _(RESIZE),
@@ -161,6 +172,13 @@ async def preview(request: Request, original: Original, db: Database) -> HTMLRes
 async def photo_detail(request: Request, original: Original, db: Database) -> HTMLResponse:
     photo, asset, town = original
     _ = gettext(request)
+    await db.refresh(photo, ["use_permission"])
+    versions = await db.execute(
+        select(ImageAsset, User.display_name)
+        .outerjoin(User, User.id == ImageAsset.checked_against_original_by)
+        .where(ImageAsset.photograph_id == photo.id, ImageAsset.kind != ImageKind.ORIGINAL)
+        .order_by(ImageAsset.sort_order, ImageAsset.id)
+    )
     warning = None
     if photo.status == PhotoStatus.DRAFT and _resized(asset):
         warning = _(RESIZE) % {
@@ -176,6 +194,10 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "asset": asset,
             "town": town,
             "warning": warning,
+            "versions": versions.all(),
+            "kinds": {key: _(label) for key, label in KINDS.items()},
+            "rights": {key: _(label) for key, label in RIGHTS.items()},
+            "blocked": None if derivatives_allowed(photo) else _(NO_ALTERATIONS),
             "moving": await db.get(PhotoMove, photo.id) is not None,
             "transitions": photo.status.admin_transitions,
             "is_admin": request.state.user.role is UserRole.ADMIN,
@@ -194,7 +216,11 @@ async def regenerate(
     photo = await db.scalar(scope_to_user(statement, user, Photograph.municipality_id))
     if photo is None:
         raise HTTPException(404)
-    assets = await db.scalars(select(ImageAsset).where(ImageAsset.photograph_id == photo.id))
+    assets = await db.scalars(
+        select(ImageAsset).where(
+            ImageAsset.photograph_id == photo.id, ImageAsset.review_allows_publication()
+        )
+    )
     for asset in assets:
         asset.derivative_status = DerivativeStatus.PENDING
         enqueue(update_web_images, str(asset.id), session=db)
@@ -234,12 +260,7 @@ async def private_image(
 ) -> StreamingResponse:
     photo, asset, town = original
     if version is not None:
-        selected = await db.scalar(
-            select(ImageAsset).where(ImageAsset.id == version, ImageAsset.photograph_id == photo.id)
-        )
-        if selected is None:
-            raise HTTPException(404)
-        asset = selected
+        asset = await version_for_photo(db, photo, version)
     key = asset.thumbnail_key if request.url.path.endswith("/thumbnail") else asset.storage_key
     files = await private_files(db, storage, photo.id, town.storage_key, key)
     headers = {"Cache-Control": PRIVATE_DEFAULT, "X-Robots-Tag": "noindex"}
@@ -248,16 +269,51 @@ async def private_image(
     return StreamingResponse(files.stream(key), media_type=WEBP, headers=headers)
 
 
+async def version_for_photo(db: Database, photo: Photograph, asset_id: uuid.UUID) -> ImageAsset:
+    asset = await db.scalar(
+        select(ImageAsset).where(ImageAsset.id == asset_id, ImageAsset.photograph_id == photo.id)
+    )
+    if asset is None:
+        raise HTTPException(404)
+    return asset
+
+
+@router.get("/{photo_id}/versions/new")
+async def version_form(
+    request: Request, settings: Config, original: Original, kind: ImageKind, db: Database
+) -> HTMLResponse:
+    photo, _asset, town = original
+    if kind not in KINDS:
+        raise HTTPException(404)
+    await db.refresh(photo, ["use_permission"])
+    if kind in ALTERED and not derivatives_allowed(photo):
+        raise HTTPException(403, gettext(request)(NO_ALTERATIONS))
+    return _form(request, settings, photo=photo, kind=kind, town=town)
+
+
 @router.get("/{photo_id}/replace")
-async def confirm_replace(request: Request, original: Original) -> HTMLResponse:
+async def confirm_replace(
+    request: Request, original: Original, db: Database, version: uuid.UUID | None = None
+) -> HTMLResponse:
     photo, asset, _town = original
     _ = gettext(request)
-    if photo.status != PhotoStatus.DRAFT or not _resized(asset):
-        raise HTTPException(404)
+    if version:
+        asset = await version_for_photo(db, photo, version)
+    message = (
+        _(
+            "Uploading a new original deletes the current file and clears all restoration "
+            "and colorization checks. Only upload an unaltered original."
+        )
+        if asset.kind == ImageKind.ORIGINAL
+        else _(
+            "Uploading a replacement deletes this file and clears its review. "
+            "The original stays unchanged."
+        )
+    )
     return confirmation_page(
         request,
         title=_("Replace image?"),
-        message=_("Uploading a new original will delete the current image from this draft."),
+        message=message,
         action=f"/photos/{photo.id}/replace",
         confirm_label=_("Choose replacement"),
         cancel_url=f"/photos/{photo.id}",
@@ -267,12 +323,72 @@ async def confirm_replace(request: Request, original: Original) -> HTMLResponse:
 
 @router.post("/{photo_id}/replace")
 async def replacement_form(
-    request: Request, settings: Config, original: Original, asset_id: Annotated[uuid.UUID, Form()]
+    request: Request,
+    settings: Config,
+    original: Original,
+    db: Database,
+    asset_id: Annotated[uuid.UUID, Form()],
 ) -> HTMLResponse:
-    photo, asset, town = original
-    if photo.status != PhotoStatus.DRAFT or not _resized(asset) or asset.id != asset_id:
+    photo, _asset, town = original
+    asset = await version_for_photo(db, photo, asset_id)
+    return _form(request, settings, photo=photo, replace=asset, kind=asset.kind, town=town)
+
+
+async def _attach_version(
+    db: Database, user: Editor, town: Municipality, asset: ImageAsset, replace: uuid.UUID | None
+) -> tuple[Photograph, ImageAsset | None]:
+    """Recheck ownership and rights under the publication lock after streaming."""
+    photo = await db.scalar(
+        select(Photograph)
+        .where(Photograph.id == asset.photograph_id, Photograph.municipality_id == town.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if photo is None or await db.get(PhotoMove, photo.id) is not None:
+        raise ImageError(N_("This photo has moved or is moving. Reload it and try again."))
+    if asset.kind in ALTERED:
+        await db.refresh(photo, ["use_permission"])
+        if not derivatives_allowed(photo):
+            raise ImageError(NO_ALTERATIONS)
+    versions = list(
+        await db.scalars(
+            select(ImageAsset)
+            .where(ImageAsset.photograph_id == photo.id)
+            .execution_options(populate_existing=True)
+        )
+    )
+    if not any(v.kind == ImageKind.ORIGINAL for v in versions):
         raise HTTPException(409)
-    return _form(request, settings, replace=asset, town=town)
+    if not replace:
+        asset.sort_order = max(v.sort_order for v in versions) + 1
+        return photo, None
+    old = next((v for v in versions if v.id == replace and v.kind == asset.kind), None)
+    if old is None:
+        raise HTTPException(409)
+    asset.sort_order = old.sort_order
+    if asset.kind == ImageKind.ORIGINAL:
+        if any(
+            v.kind in ALTERED and asset.checksum in (v.checksum, v.stored_checksum)
+            for v in versions
+        ):
+            raise ImageError(N_("A restored or colorized image cannot replace the original."))
+        for version in versions:
+            if version.kind in ALTERED and version.checked_against_original_at:
+                before = snapshot(version)
+                version.checked_against_original_at = None
+                version.checked_against_original_by = None
+                await record_activity(
+                    db,
+                    ActivityAction.UPDATED,
+                    version,
+                    actor=user,
+                    before=before,
+                    municipality_id=town.id,
+                )
+    await record_activity(db, ActivityAction.DELETED, old, actor=user, municipality_id=town.id)
+    await db.delete(old)
+    await db.flush()  # Release the unique original slot before inserting its replacement.
+    return photo, old
 
 
 @router.post("")
@@ -284,10 +400,10 @@ async def upload(
     settings: Config,
     municipality: uuid.UUID | None = None,
     replace: uuid.UUID | None = None,
+    photo_id: uuid.UUID | None = None,
+    kind: ImageKind = ImageKind.ORIGINAL,
 ) -> Response:
-    """The script sends the unmodified File as the body, with CSRF and confirmation
-    in headers. Check access before reading any of the scan.
-    """
+    """Check access before reading the unmodified file sent by the upload form."""
     _ = gettext(request)
     if request.headers.get("X-Sharing-Confirmed") != "1":
         return JSONResponse(_("Confirm that you have the right to share this photo."), 422)
@@ -299,52 +415,58 @@ async def upload(
     town = await db.get(Municipality, town_id)
     if town is None:
         raise HTTPException(404)
+    if replace:
+        target = await db.scalar(
+            select(ImageAsset.photograph_id).where(
+                ImageAsset.id == replace, ImageAsset.kind == kind
+            )
+        )
+        if target is None or (photo_id and target != photo_id):
+            raise HTTPException(404)
+        photo_id = target
+    elif (photo_id is None) != (kind == ImageKind.ORIGINAL):
+        # Only a new photograph can receive an original without a replacement ID.
+        raise HTTPException(422)
+    if photo_id and not await db.scalar(
+        select(Photograph.id).where(
+            Photograph.id == photo_id, Photograph.municipality_id == town_id
+        )
+    ):
+        raise HTTPException(404)
     files = storage.namespace(town.storage_key)
     old = None
-    if replace is None:
-        photo = Photograph(id=uuid.uuid4(), municipality_id=town_id, created_by=user.id)
-    else:
-        old = await db.get(ImageAsset, replace)
-        if old is None or old.kind != ImageKind.ORIGINAL or not _resized(old):
-            raise HTTPException(404)
-        photo = await db.get_one(Photograph, old.photograph_id)
-        if photo.municipality_id != town_id or photo.status != PhotoStatus.DRAFT:
-            raise HTTPException(404)
     try:
-        async with store_original(request.stream(), photo.id, files, settings) as asset:
-            if old:
-                # An older tab must never replace a newer upload. M1.036 handles
-                # replacement when the photo has other versions.
-                current = await db.scalar(
-                    select(Photograph.id)
-                    .where(
-                        Photograph.id == photo.id,
-                        Photograph.municipality_id == town_id,
-                        Photograph.status == PhotoStatus.DRAFT,
-                    )
-                    .with_for_update()
+        async with store_image(
+            request.stream(), photo_id or uuid.uuid4(), files, settings, kind
+        ) as asset:
+            if kind != ImageKind.ORIGINAL:
+                describe_version(request, asset, settings)
+                asset.sharing_confirmed_by = user.id
+                asset.sharing_confirmed_at = utc_now()
+            if photo_id:
+                photo, old = await _attach_version(db, user, town, asset, replace)
+            else:
+                photo = Photograph(
+                    id=asset.photograph_id, municipality_id=town_id, created_by=user.id
                 )
-                versions = await db.scalars(
-                    select(ImageAsset.id).where(ImageAsset.photograph_id == photo.id)
-                )
-                if current is None or list(versions) != [old.id]:
-                    raise HTTPException(409)
-                if await db.get(PhotoMove, photo.id):
-                    raise HTTPException(409)
-                await db.delete(old)
-                await db.flush()
             duplicate = await db.scalar(
                 select(ImageAsset.id)
                 .join(Photograph)
                 .where(Photograph.municipality_id == town_id, ImageAsset.checksum == asset.checksum)
                 .limit(1)
             )
-            photo.sharing_confirmed_by = user.id
-            photo.sharing_confirmed_at = utc_now()
-            db.add(photo)
-            await record_activity(db, ActivityAction.UPLOADED, photo, actor=user)
+            if kind == ImageKind.ORIGINAL:
+                photo.sharing_confirmed_by = user.id
+                photo.sharing_confirmed_at = utc_now()
+                db.add(photo)
+                await record_activity(db, ActivityAction.UPLOADED, photo, actor=user)
             db.add(asset)
-            flash(request, _("Image replaced.") if old else _("Photo saved as a draft."))
+            if photo_id:
+                await record_activity(
+                    db, ActivityAction.UPLOADED, asset, actor=user, municipality_id=town_id
+                )
+            message = _("Version added.") if photo_id else _("Photo saved as a draft.")
+            flash(request, _("Image replaced.") if old else message)
             if duplicate:
                 flash(request, _("This exact file is already in this municipality."), "info")
             await db.commit()

@@ -83,7 +83,12 @@ async def _published(db: AsyncSession, asset_id: uuid.UUID) -> tuple[ImageAsset,
     ).one_or_none()
     if row is None or not row.published:
         return None
-    asset = await db.get(ImageAsset, asset_id, with_for_update=True, populate_existing=True)
+    asset = await db.scalar(
+        select(ImageAsset)
+        .where(ImageAsset.id == asset_id, ImageAsset.review_allows_publication())
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if asset is None:
         return None
     return asset, row.storage_key
@@ -195,6 +200,7 @@ async def reconcile_web_images() -> None:
             .join(Photograph)
             .where(
                 Photograph.is_public,
+                ImageAsset.review_allows_publication(),
                 or_(
                     ImageAsset.derivative_status.in_(
                         [DerivativeStatus.ABSENT, DerivativeStatus.PENDING]
@@ -210,7 +216,13 @@ async def reconcile_web_images() -> None:
             select(WebFileSet.asset_id)
             .outerjoin(ImageAsset, ImageAsset.id == WebFileSet.asset_id)
             .outerjoin(Photograph, Photograph.id == ImageAsset.photograph_id)
-            .where(or_(Photograph.id.is_(None), ~Photograph.is_public))
+            .where(
+                or_(
+                    Photograph.id.is_(None),
+                    ~Photograph.is_public,
+                    ~ImageAsset.review_allows_publication(),
+                )
+            )
         )
         for key in [*retired, *unfinished]:
             enqueue(update_web_images, str(key), dedupe_key=str(key))

@@ -139,6 +139,9 @@ async def test_versions_and_admin_regeneration(
     version = ImageAsset(
         photograph_id=photo.id,
         kind=ImageKind.COLORIZED,
+        is_ai_generated=False,
+        checked_against_original_by=photo.created_by,
+        checked_against_original_at=utc_now(),
         storage_key=f"originals/{photo.id}/{uuid.uuid4()}.webp",
         checksum=hashlib.sha256(data).hexdigest(),
         received_width=120,

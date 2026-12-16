@@ -52,13 +52,14 @@ async def discard(files: NamespaceStorage, asset: ImageAsset) -> None:
 
 
 @asynccontextmanager
-async def store_original(
+async def store_image(
     data: AsyncIterable[bytes],
     photo_id: uuid.UUID,
     files: NamespaceStorage,
     settings: Settings,
+    kind: ImageKind = ImageKind.ORIGINAL,
 ) -> AsyncIterator[ImageAsset]:
-    """The caller commits the draft inside the block. Remove the new files if
+    """The caller commits the asset inside the block. Remove the new files if
     either write or the database transaction fails.
     """
     with TemporaryDirectory() as folder:
@@ -75,7 +76,7 @@ async def store_original(
         asset = ImageAsset(
             id=asset_id,
             photograph_id=photo_id,
-            kind=ImageKind.ORIGINAL,
+            kind=kind,
             storage_key=f"originals/{photo_id}/{asset_id}.webp",
             checksum=checksum,
             received_width=image.received_width,
@@ -85,8 +86,16 @@ async def store_original(
             mime_type=WEBP,
             file_size=image.original.stat().st_size,
         )
+        digest = hashlib.sha256()
+
+        async def stored_image() -> AsyncIterator[bytes]:
+            async for chunk in _chunks(image.original):
+                digest.update(chunk)
+                yield chunk
+
         try:
-            await files.put(asset.storage_key, _chunks(image.original), content_type=WEBP)
+            await files.put(asset.storage_key, stored_image(), content_type=WEBP)
+            asset.stored_checksum = digest.hexdigest()
             await files.put(asset.thumbnail_key, _chunks(image.thumb), content_type=WEBP)
             yield asset
         except BaseException:

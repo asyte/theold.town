@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import input, select, checkbox, button with context %}
-{% set heading = _("Replace image") if replace else _("New photo") %}
+{% set heading = _("Replace image") if replace else (_("Add version") if photo else _("New photo")) %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <p><a href="/photos">{{ _("Photos") }}</a></p>
@@ -8,28 +8,45 @@
 {% if choices|length > 1 %}
 <p>{{ _("Keep your full-resolution scan. The Old Town keeps a WebP copy up to %(edge)s px on its longest side.", edge=edge) }}</p>
 <form class="form form--wide" id="photo-upload" method="post" enctype="multipart/form-data"
-      action="/photos{% if replace %}?replace={{ replace.id }}{% endif %}"
+      action="/photos{% if photo %}?photo_id={{ photo.id }}&amp;kind={{ kind }}{% if replace %}&amp;replace={{ replace.id }}{% endif %}{% endif %}"
       data-edge="{{ edge }}" data-resize="{{ resize }}" data-max-bytes="{{ max_bytes }}"
       data-too-large="{{ _('This file is too large. Choose a smaller file.') }}"
       data-busy="{{ _('Uploading and processing the image…') }}"
       data-failed="{{ _('Upload failed. Check your connection or reload the page and try again.') }}"
       data-unknown="{{ _('The browser could not read this image’s dimensions. The server will check the file and resize it if necessary.') }}">
   {{ csrf_field() }}
-  {% if replace %}
+  {% if photo %}
   <p>{{ _("Municipality") }} — {{ town.name }}</p>
   <input type="hidden" name="municipality" value="{{ town.id }}">
   {% else %}
   {{ select("municipality", _("Municipality for this photo"), choices, value=selected,
             attrs={"required": true}) }}
   {% endif %}
-  {{ input("image", _("Original image"), type="file",
+  {{ input("image", kind_label or _("Original image"), type="file",
            hint=_("Choose a JPEG, PNG, TIFF or WebP file. HEIC requires a decoder on the server."),
            attrs={"required": true, "accept": "image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff,.heic,.heif"}) }}
   <div role="status" id="resize-warning" class="flash flash--info"></div>
+  {% if kind_label %}
+  {% if kind == "present_day" %}
+  {{ input("capture_date", _("Capture date"), type="date", value=replace.capture_date if replace else "", attrs={"required": true}) }}
+  {% else %}
+  {% set manual = _("Interpretation") if kind == "colorized" else _("Manual restoration") %}
+  {{ select("label", _("Version label"), [("", _("Choose a label")), ("ai", _("AI-generated")), ("manual", manual)],
+            value=("ai" if replace.is_ai_generated else "manual") if replace and replace.is_ai_generated is not none else "",
+            attrs={"required": true}) }}
+  {{ checkbox("made_by_project", _("Made by the project"), checked=replace and replace.made_by_project,
+              hint=_("Project versions use %(license)s by default. You can choose a different license below.", license=default_license)) }}
+  {% endif %}
+  {{ input("credit", _("Photographer or credit") if kind == "present_day" else _("Tool or artist credit"),
+           value=replace.credit if replace else "", attrs={"required": true, "maxlength": 400}) }}
+  {{ select("rights_status", _("Rights status"), rights, value=replace.rights_status if replace else "") }}
+  {{ select("license", _("Creative Commons license"), licenses, value=replace.license if replace else "",
+            attrs={"data-default": default_license}) }}
+  {% endif %}
   {{ checkbox("confirmed", _("I have the right to share this photo on The Old Town. This lets The Old Town display it and does not change who owns it or its license."), attrs={"required": true}) }}
   <div role="alert" class="flash flash--error" id="upload-error" tabindex="-1"></div>
-  {{ button(heading if replace else _("Upload original"), kind="danger" if replace else "primary", attrs={"disabled": true}) }}
-  {% if replace %}<a href="/photos/{{ replace.photograph_id }}">{{ _("Cancel") }}</a>{% endif %}
+  {{ button(heading if photo else _("Upload original"), kind="danger" if replace else "primary", attrs={"disabled": true}) }}
+  {% if photo %}<a href="/photos/{{ photo.id }}">{{ _("Cancel") }}</a>{% endif %}
   <span role="status" id="upload-status"></span>
   <noscript><p>{{ _("Turn on JavaScript to upload an image.") }}</p></noscript>
 </form>

@@ -1,0 +1,288 @@
+"""Version uploads, review and publication through the admin endpoints."""
+
+from datetime import date
+from inspect import unwrap
+from urllib.parse import urlencode
+
+import pytest
+import pyvips
+from dbsupport import add_municipality
+from httpx import AsyncClient, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from test_photo_publication import Draft, ready, version
+from test_photo_upload import CONFIRMED, TOWN, client
+from test_web_images import draft, queue, run_jobs
+
+from app.config import get_settings
+from app.db import utc_now
+from app.images.jobs import reconcile_web_images
+from app.models.activity import ActivityAction, ActivityEntry
+from app.models.photo import ImageAsset, ImageKind, PermissionScope, Photograph, PhotoMove
+from app.models.user import User, UserRole
+from app.rights import CreativeCommons, RightsStatus
+from app.storage import get_storage
+
+__all__ = ["client", "draft", "queue", "ready"]
+pytestmark = pytest.mark.asyncio
+PROJECT = {"label": "ai", "credit": "Color tool", "made_by_project": "1"}
+TODAY = {"capture_date": "2026-01-05", "credit": "Artist & co.", "rights_status": "unknown"}
+
+
+def scan(width: int = 320) -> bytes:
+    return pyvips.Image.black(width, 200).pngsave_buffer()
+
+
+async def upload(
+    client: AsyncClient,
+    photo: Photograph,
+    kind: str,
+    fields: dict[str, str],
+    *,
+    old: ImageAsset | None = None,
+    width: int = 320,
+) -> Response:
+    path = f"/photos?photo_id={photo.id}&kind={kind}"
+    if old:
+        path += f"&replace={old.id}"
+    return await client.post(
+        path, content=scan(width), headers={**CONFIRMED, "X-Version-Details": urlencode(fields)}
+    )
+
+
+async def get_version(db: AsyncSession, kind: str) -> ImageAsset:
+    return (await db.scalars(select(ImageAsset).where(ImageAsset.kind == kind))).one()
+
+
+async def test_add_check_publish(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    external = {"credit": "Artist", "rights_status": "public_domain"}
+    assert (await upload(client, photo, "colorized", external)).status_code == 422
+    assert (
+        await upload(client, photo, "colorized", dict(external, label="manual"))
+    ).status_code == 303
+    asset = await get_version(db_session, "colorized")
+    assert asset.is_ai_generated is False and asset.credit == "Artist"
+    assert not asset.made_by_project and asset.rights_status == RightsStatus.PUBLIC_DOMAIN
+    assert asset.license is None and asset.checked_against_original_by is None
+    assert (await client.post(path + "/publish")).status_code == 422
+    review = f"{path}/versions/{asset.id}/review"
+    page = await client.get(review)
+    for image in (original, asset):
+        assert f"/original?version={image.id}" in page.text
+    start = utc_now()
+    assert (await client.post(review, data={"original_id": str(original.id)})).status_code == 303
+    assert start <= asset.checked_against_original_at <= utc_now()
+    assert asset.checked_against_original_by == photo.created_by
+    detail = await client.get(path)
+    assert f"/thumbnail?version={asset.id}" in detail.text and "by Editor" in detail.text
+    assert (await client.post(path + "/publish")).status_code == 303
+    assert set(queue) == {str(asset.id), str(original.id)}
+    entries = (
+        await db_session.scalars(
+            select(ActivityEntry)
+            .where(ActivityEntry.entity_id == asset.id)
+            .order_by(ActivityEntry.created_at)
+        )
+    ).all()
+    assert [e.action for e in entries] == [ActivityAction.UPLOADED, ActivityAction.UPDATED]
+    assert all(e.actor_id == photo.created_by and e.municipality_id == TOWN for e in entries)
+
+
+async def test_no_label_or_anonymous_review(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, original = ready
+    asset = await version(db_session, ready, ImageKind.COLORIZED)
+    await db_session.commit()
+    review = f"/photos/{photo.id}/versions/{asset.id}/review"
+    data = {"original_id": str(original.id)}
+    assert (await client.post(review, data=data)).status_code == 422
+    asset.is_ai_generated = False
+    user = (await db_session.scalars(select(User))).one()
+    user.display_name = "  "
+    await db_session.commit()
+    assert (await client.post(review, data=data)).status_code == 422
+    assert asset.checked_against_original_by is asset.checked_against_original_at is None
+
+
+@pytest.mark.parametrize("kind", ["colorized", "restored"])
+async def test_derivative_permissions(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, kind: str
+) -> None:
+    photo, _ = ready
+    files = get_storage().namespace("pontiac")
+    initial = await files.size()
+    photo.use_permission.scope = PermissionScope.DISPLAY_ONLY
+    await db_session.commit()
+    result = await upload(client, photo, kind, PROJECT)
+    assert result.status_code == 422 and "does not allow altered versions" in result.text
+    assert "Add colorization" not in (await client.get(f"/photos/{photo.id}")).text
+    photo.use_permission.scope = None
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY_ND
+    await db_session.commit()
+    assert (await upload(client, photo, kind, PROJECT)).status_code == 422
+    assert initial == await files.size()
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+
+
+async def test_defaults_order_and_delete(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    assert (await upload(client, photo, "colorized", PROJECT)).status_code == 303
+    color = await get_version(db_session, "colorized")
+    get_settings().derivative_license = CreativeCommons.BY
+    assert (await upload(client, photo, "restored", PROJECT)).status_code == 303
+    restored = await get_version(db_session, "restored")
+    await db_session.refresh(color)
+    assert color.license == CreativeCommons.CC0 and restored.license == CreativeCommons.BY
+    assert color.sort_order < restored.sort_order
+    move = f"{path}/versions/{restored.id}/move"
+    assert (await client.post(move, data={"direction": "up"})).status_code == 303
+    assert restored.sort_order < color.sort_order
+    detail = (await client.get(path)).text
+    assert detail.index(str(restored.id)) < detail.index(str(color.id))
+    files = get_storage().namespace("pontiac")
+    assert (await client.post(f"{path}/versions/{original.id}/delete")).status_code == 404
+    assert (await upload(client, photo, "original", {})).status_code == 422
+    assert (await upload(client, photo, "original", {}, old=color)).status_code == 404
+    assert (await upload(client, photo, "restored", PROJECT, old=original)).status_code == 404
+    assert (await upload(client, photo, "original", {}, old=original)).status_code == 422
+    downloaded = await files.get(restored.storage_key)
+    result = await client.post(
+        f"/photos?replace={original.id}", headers=CONFIRMED, content=downloaded
+    )
+    assert result.status_code == 422 and "cannot replace" in result.text
+    assert await files.exists(original.storage_key)
+    delete = f"{path}/versions/{color.id}/delete"
+    assert (await client.get(delete)).status_code == 200
+    assert (await client.post(delete)).status_code == 303
+    assert not await files.exists(color.storage_key) and not await files.exists(color.thumbnail_key)
+    assert await files.exists(restored.storage_key) and await files.exists(original.storage_key)
+    assert await db_session.scalar(
+        select(ActivityEntry).where(
+            ActivityEntry.entity_id == color.id, ActivityEntry.action == ActivityAction.DELETED
+        )
+    )
+
+
+async def test_invalid_version_actions(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}/versions"
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    today = await get_version(db_session, "present_day")
+    review = f"{path}/{today.id}/review"
+    data = {"original_id": str(original.id)}
+    assert (await client.get(review)).status_code == 404
+    assert (await client.post(review, data=data)).status_code == 404
+    for asset, code in [(original, 404), (today, 409)]:
+        response = await client.post(f"{path}/{asset.id}/move", data={"direction": "down"})
+        assert response.status_code == code
+    assert (await upload(client, photo, "colorized", PROJECT)).status_code == 303
+    color = await get_version(db_session, "colorized")
+    review = f"{path}/{color.id}/review"
+    fake = await client.post(review, data={"original_id": str(today.id)})
+    assert fake.status_code == 409
+    photo.use_permission.scope = PermissionScope.DISPLAY_ONLY
+    await db_session.commit()
+    assert (await client.post(review, data=data)).status_code == 403
+    assert color.checked_against_original_at is None
+
+
+async def test_live_replacements_and_review(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    files = get_storage().namespace("pontiac")
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    assets = []
+    for kind in ("colorized", "restored"):
+        assert (await upload(client, photo, kind, PROJECT)).status_code == 303
+        assets.append(await get_version(db_session, kind))
+    await unwrap(reconcile_web_images.run)()
+    assert not queue
+    assert (await client.post(path + "/regenerate")).status_code == 303
+    assert queue == [str(original.id)]
+    await run_jobs(queue + [str(asset.id) for asset in assets])
+    queue.clear()
+    for asset in assets:
+        assert not asset.derivative_keys
+        url = f"{path}/versions/{asset.id}/review"
+        assert (await client.post(url, data={"original_id": str(original.id)})).status_code == 303
+    await run_jobs(queue)
+    old_files = [v.derivative_keys["thumb"] for v in [original, *assets]]
+    result = await upload(client, photo, "original", {}, old=original, width=640)
+    assert result.status_code == 303
+    current = await get_version(db_session, "original")
+    assert current.id != original.id and not await files.exists(original.storage_key)
+    assert photo.is_public
+    queue.clear()  # Even a lost enqueue must remove invalidated copies.
+    await unwrap(reconcile_web_images.run)()
+    await run_jobs(queue)
+    assert current.web_widths and all([not await files.exists(k) for k in old_files])
+    for asset in assets:
+        assert asset.checked_against_original_by is asset.checked_against_original_at is None
+        assert not asset.derivative_keys
+        url = f"{path}/versions/{asset.id}/review"
+        assert (await client.post(url, data={"original_id": str(original.id)})).status_code == 404
+        assert (await client.post(url, data={"original_id": str(current.id)})).status_code == 303
+    await run_jobs(queue)
+    color = assets[0]
+    old_thumb = color.derivative_keys["thumb"]
+    result = await upload(
+        client, photo, "colorized", dict(PROJECT, license="CC-BY-SA-4.0"), old=color
+    )
+    assert result.status_code == 303
+    replacement = await get_version(db_session, "colorized")
+    assert replacement.id != color.id and replacement.sort_order == color.sort_order
+    assert replacement.license == CreativeCommons.BY_SA
+    assert replacement.checked_against_original_by is None
+    await run_jobs(queue)
+    assert not await files.exists(color.storage_key) and not await files.exists(old_thumb)
+    assert not replacement.web_widths and assets[1].web_widths
+
+
+async def test_present_day_confirmation_scope_and_move(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}"
+    original_time = photo.sharing_confirmed_at
+    result = await client.post(
+        f"/photos?photo_id={photo.id}&kind=present_day",
+        headers={"X-Version-Details": urlencode(TODAY)},
+        content=scan(),
+    )
+    assert result.status_code == 422
+    for key in TODAY:
+        assert (
+            await upload(client, photo, "present_day", dict(TODAY, **{key: ""}))
+        ).status_code == 422
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    asset = await get_version(db_session, "present_day")
+    assert asset.capture_date == date(2026, 1, 5) and asset.credit == "Artist & co."
+    assert asset.sharing_confirmed_at > original_time == photo.sharing_confirmed_at
+    assert asset.sharing_confirmed_by == photo.created_by
+    delete = f"{path}/versions/{asset.id}/delete"
+    db_session.add(PhotoMove(photograph_id=photo.id, source="previous"))
+    await db_session.commit()
+    assert (await client.post(delete)).status_code == 409
+    assert (await upload(client, photo, "present_day", TODAY, old=asset)).status_code == 422
+    other = await add_municipality(db_session, "dwight")
+    user = (await db_session.scalars(select(User))).one()
+    user.role = UserRole.REPRESENTATIVE
+    user.municipality_id = other.id
+    await db_session.commit()
+    assert (await client.post(delete)).status_code == 404
+    assert (await client.get(path + "/versions/new?kind=present_day")).status_code == 404
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 404

@@ -167,6 +167,9 @@ markers = [
 [tool.coverage.run]
 source = ["app"]  # the dev tools in scripts/ are mostly Windows-only process handling
 branch = true
+# Async SQLAlchemy switches greenlets inside requests. Keep tracking the caller
+# when it resumes after a database operation, including on the browser server thread.
+concurrency = ["thread", "greenlet"]
 
 [tool.coverage.report]
 fail_under = 90

@@ -148,7 +148,7 @@ async def test_duplicate_is_local(client: AsyncClient, db_session: AsyncSession)
         paths.append(path)
         page = await client.get(path)
         assert ("exact file" in page.text) == duplicate
-        assert "Replace image" not in page.text
+        assert "Replace image" in page.text
 
     user = (await db_session.scalars(select(User))).one()
     user.role = UserRole.REPRESENTATIVE
