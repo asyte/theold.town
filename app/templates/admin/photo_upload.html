@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import input, select, checkbox, button with context %}
+{% set heading = _("Replace image") if replace else _("New photo") %}
+{% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% if choices|length > 1 %}
+<p>{{ _("Keep your full-resolution scan. The Old Town keeps a WebP copy up to %(edge)s px on its longest side.", edge=edge) }}</p>
+<form class="form form--wide" id="photo-upload" method="post" enctype="multipart/form-data"
+      action="/photos{% if replace %}?replace={{ replace.id }}{% endif %}"
+      data-edge="{{ edge }}" data-resize="{{ resize }}" data-max-bytes="{{ max_bytes }}"
+      data-too-large="{{ _('This file is too large. Choose a smaller file.') }}"
+      data-busy="{{ _('Uploading and processing the image…') }}"
+      data-failed="{{ _('Upload failed. Check your connection or reload the page and try again.') }}"
+      data-unknown="{{ _('The browser could not read this image’s dimensions. The server will check the file and resize it if necessary.') }}">
+  {{ csrf_field() }}
+  {% if replace %}
+  <p>{{ _("Municipality") }} — {{ town.name }}</p>
+  <input type="hidden" name="municipality" value="{{ town.id }}">
+  {% else %}
+  {{ select("municipality", _("Municipality for this photo"), choices, value=selected,
+            attrs={"required": true}) }}
+  {% endif %}
+  {{ input("image", _("Original image"), type="file",
+           hint=_("Choose a JPEG, PNG, TIFF or WebP file. HEIC requires a decoder on the server."),
+           attrs={"required": true, "accept": "image/jpeg,image/png,image/webp,image/tiff,.tif,.tiff,.heic,.heif"}) }}
+  <div role="status" id="resize-warning" class="flash flash--info"></div>
+  {{ checkbox("confirmed", _("I have the right to share this photo on The Old Town. This lets The Old Town display it and does not change who owns it or its license."), attrs={"required": true}) }}
+  <div role="alert" class="flash flash--error" id="upload-error" tabindex="-1"></div>
+  {{ button(heading if replace else _("Upload original"), kind="danger" if replace else "primary", attrs={"disabled": true}) }}
+  {% if replace %}<a href="/photos/{{ replace.photograph_id }}">{{ _("Cancel") }}</a>{% endif %}
+  <span role="status" id="upload-status"></span>
+  <noscript><p>{{ _("Turn on JavaScript to upload an image.") }}</p></noscript>
+</form>
+{% else %}
+<p>{{ _("Create a municipality before uploading a photo.") }}</p>
+{% endif %}
+{% if recent %}
+<h2>{{ _("Recent photos") }}</h2>
+<ul class="recent-photos">
+  {% for photo in recent %}
+  <li><a href="/photos/{{ photo.id }}"><img src="/photos/{{ photo.id }}/thumbnail"
+      alt="{{ photo.title or _('Open photo %(number)s', number=loop.index) }}"></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ static_url('js/photo-upload.js') }}" defer></script>
+{% endblock %}

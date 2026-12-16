@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Draft photo") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="/photos">{{ _("New photo") }}</a></p>
+<h1>{{ _("Draft photo") }}</h1>
+<p>{{ town.name }} · {{ _("Stored as WebP, %(width)s×%(height)s px", width=asset.stored_width, height=asset.stored_height) }}</p>
+{% if warning %}<p class="flash flash--info">{{ warning }}</p>{% endif %}
+<p class="page-actions">
+  <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
+  {% if warning %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
+</p>
+<img class="photo-original" src="/photos/{{ photo.id }}/original"
+     width="{{ asset.stored_width }}" height="{{ asset.stored_height }}"
+     alt="{{ photo.alt_text or _('Uploaded original') }}">
+{% endblock %}

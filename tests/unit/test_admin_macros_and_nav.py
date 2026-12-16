@@ -53,6 +53,7 @@ def test_the_app_registers_the_features_that_exist() -> None:
     assert [item.key for item in navigation.items()] == [
         "dashboard",
         "municipalities",
+        "photos",
         "activity",
         "account",
     ]

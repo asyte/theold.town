@@ -32,7 +32,7 @@ env:
 jobs:
   linux:
     name: linux
-    # A fixed Ubuntu release, so apt package names (libvips42t64) stay valid.
+    # A fixed Ubuntu release for the PostgreSQL packages.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -52,7 +52,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
-      - name: Install PostgreSQL, PostGIS, Redis and libvips
+      - name: Install PostgreSQL, PostGIS and Redis
         run: |
           set -euxo pipefail
           # The runner image comes with an older PostgreSQL; remove its clusters so
@@ -67,8 +67,7 @@ jobs:
           sudo apt-get install -y \
             "postgresql-${POSTGRES_MAJOR}" \
             "postgresql-${POSTGRES_MAJOR}-postgis-3" \
-            redis-server \
-            libvips42t64
+            redis-server
           sudo pg_ctlcluster "${POSTGRES_MAJOR}" main start || true
           pg_lsclusters
           sudo -u postgres psql -p 5432 -c "ALTER USER postgres PASSWORD '${PGPASSWORD}'"

@@ -175,6 +175,11 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("app_user.id", ondelete="SET NULL")
     )
+    # Confirmation of the right to display the original is separate from its license.
+    sharing_confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL")
+    )
+    sharing_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     use_permission: Mapped["UsePermission | None"] = relationship(
         lazy="raise", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -228,6 +233,10 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     derivative_status: Mapped[DerivativeStatus] = mapped_column(
         _enum(DerivativeStatus), server_default="absent"
     )
+
+    @property
+    def thumbnail_key(self) -> str:
+        return f"thumbs/{self.photograph_id}/{self.id}.webp"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)

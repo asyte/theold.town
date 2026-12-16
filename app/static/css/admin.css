@@ -549,3 +549,32 @@
 .map-view-fields .form__field {
   flex: 1 1 9rem;
 }
+
+/* Private draft images */
+#photo-upload input[type="file"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.photo-original {
+  max-width: 100%;
+  height: auto;
+}
+
+.recent-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+
+.recent-photos img {
+  max-width: 10rem;
+  max-height: 8rem;
+}
+
+#resize-warning:empty,
+#upload-error:empty {
+  display: none;
+}

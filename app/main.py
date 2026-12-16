@@ -16,6 +16,7 @@ from app.admin import account as admin_account
 from app.admin import activity as admin_activity
 from app.admin import map_settings as admin_map_settings
 from app.admin import municipalities as admin_municipalities
+from app.admin import photos as admin_photos
 from app.admin import places as admin_places
 from app.admin import routes as admin_routes
 from app.admin import shell as admin_shell
@@ -84,6 +85,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     app.include_router(admin_account.router)
     app.include_router(admin_activity.router)
     app.include_router(admin_municipalities.router)
+    app.include_router(admin_photos.router)
     app.include_router(admin_map_settings.router)
     app.include_router(admin_places.router)
     app.include_router(admin_shell.router)
