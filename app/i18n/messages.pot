@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 01:24+0000\n"
+"POT-Creation-Date: 2026-12-16 03:12+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -592,6 +592,38 @@ msgstr ""
 msgid "Enter a full web address starting with https:// or http://."
 msgstr ""
 
+#: app/admin/photo_placement.py
+msgid "Enter a latitude from -90 to 90."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter a longitude from -180 to 180."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter both coordinates or leave both blank."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter a bearing in degrees."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter a field of view from 10 to 120 degrees."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter a tilt from -90 to 90 degrees."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Enter an accuracy of zero metres or more."
+msgstr ""
+
+#: app/admin/photo_placement.py
+msgid "Placement saved."
+msgstr ""
+
 #: app/admin/photos.py app/templates/admin/municipalities.html
 msgid "Photos"
 msgstr ""
@@ -702,6 +734,7 @@ msgstr ""
 #: app/templates/admin/municipality_form.html
 #: app/templates/admin/municipality_map.html
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_placement.html
 #: app/templates/admin/photo_upload.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
@@ -1466,6 +1499,11 @@ msgstr ""
 msgid "Edit photo"
 msgstr ""
 
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_placement.html
+msgid "Place photo"
+msgstr ""
+
 #: app/templates/admin/photo_detail.html
 msgid "Download original"
 msgstr ""
@@ -1487,10 +1525,11 @@ msgid "Preparing web copies…"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_placement.html
 msgid "Uploaded original"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
 msgid "Back to photo"
 msgstr ""
 
@@ -1749,6 +1788,136 @@ msgid ""
 "Changing the municipality transfers this photo and its private documents "
 "to the new municipality. Its representatives will have access "
 "immediately."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Subject"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Clear subject"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Camera"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Clear camera"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Viewing spot"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Clear viewing spot"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+#, python-format
+msgid "Place photo in %(name)s"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid ""
+"Mark the subject, where the photographer stood and a safe public viewing "
+"spot. Leave unknown values blank."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid ""
+"Choose a point and click the map, or drag a marker. Drag the round handle"
+" to turn the camera and the square handle to change the width."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Save placement"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Photo placement map"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "If the map is unavailable, enter coordinates below."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+#, python-format
+msgid "Bearing %(bearing)s° · Field of view %(width)s°"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid ""
+"The dashed preview uses north or 60° for missing angles. Only angles you "
+"set are saved."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "No map is available yet. Enter coordinates below."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+#, python-format
+msgid "%(point)s latitude"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+#, python-format
+msgid "%(point)s longitude"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Same as camera"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Uncheck to set a separate spot or leave it unknown."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Camera angles"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Bearing (°)"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Clockwise from north. East is 90°."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Field of view (°)"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "From 10° to 120°."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Tilt (°)"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "From −90° to 90°. Level is 0°."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Accuracy"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Location accuracy (metres)"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Location is estimated"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Direction is estimated"
 msgstr ""
 
 #: app/templates/admin/photo_upload.html

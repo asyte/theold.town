@@ -638,3 +638,99 @@
     top: var(--space-3);
   }
 }
+
+/* Draft placement. The marker shapes match their keys on the form. */
+.placement-overview,
+.placement-points {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.placement-overview .photo-reference img {
+  margin-block-end: var(--space-3);
+  max-height: 15rem;
+}
+
+#placement .form__field input[type="number"] {
+  min-width: 0;
+  max-width: 22rem;
+  width: 100%;
+}
+
+#placement [data-clear] {
+  margin-block-end: var(--space-2);
+}
+
+@media (min-width: 48rem) {
+  .placement-overview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
+  }
+
+  .placement-points {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.point-key,
+.placement-pin {
+  background: #1d5f8a;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #22201c;
+}
+
+.point-key {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: var(--space-2);
+}
+
+.placement-pin {
+  width: 26px;
+  height: 26px;
+  cursor: grab;
+  box-shadow: 0 0 0 1px #22201c, 0 2px 5px #0006;
+}
+
+.point-key--subject {
+  background: #a3221b;
+}
+
+.point-key--viewing_spot {
+  background: #19613b;
+  border-radius: 3px;
+}
+
+.point-key--camera {
+  border-radius: 35%;
+}
+
+.point-key--bearing,
+.point-key--width {
+  background: white;
+  border: 4px solid #1d5f8a;
+}
+
+.point-key--width {
+  border-radius: 2px;
+}
+
+.view-cone {
+  position: absolute;
+  pointer-events: none;
+  width: 260px;
+  max-width: none;
+  height: 260px;
+  left: calc(50% - 130px);
+  top: calc(50% - 130px);
+  fill: rgb(29 95 138 / 22%);
+  stroke: #1d5f8a;
+  stroke-width: 2;
+}
+
+.view-cone.is-preview {
+  stroke-dasharray: 5 4;
+}

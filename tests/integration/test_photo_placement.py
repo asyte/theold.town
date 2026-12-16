@@ -1,0 +1,163 @@
+"""Placement through the numeric form, including the no-map fallback."""
+
+import pytest
+from dbsupport import add_municipality
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from test_photo_upload import TOWN, client
+from test_web_images import draft, queue
+
+from app.models.activity import ActivityAction, ActivityEntry
+from app.models.photo import GeographicLocation, ImageAsset, Photograph, PhotoStatus
+from app.models.user import User, UserRole
+
+__all__ = ["client", "draft", "queue"]
+pytestmark = pytest.mark.asyncio
+type Draft = tuple[Photograph, ImageAsset]
+
+SUBJECT = {"subject_lat": "42.63891234", "subject_lng": "-83.291"}
+CAMERA = {"camera_lat": "42.638", "camera_lng": "-83.293"}
+
+
+async def test_numeric_placement_and_history(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    page = await client.get(path)
+    assert page.headers["cache-control"] == "private, no-store"
+    assert "No map is available" in page.text and f"/photos/{photo.id}/thumbnail" in page.text
+    data = {
+        **SUBJECT,
+        **CAMERA,
+        "viewing_spot_lat": "42.639",
+        "viewing_spot_lng": "-83.295",
+        "bearing": "-361.5",
+        "field_of_view": "120",
+        "tilt": "-7.5",
+        "accuracy_metres": "0.5",
+        "direction_is_estimate": "1",
+        "location_is_estimate": "1",
+    }
+    for _ in range(2):
+        result = await client.post(path, data=data)
+        assert result.status_code == 303 and result.headers["location"] == path
+    location = await db_session.get_one(GeographicLocation, photo.id)
+    assert location.ar_ready and location.direction_is_estimate and location.location_is_estimate
+    assert (location.bearing, location.field_of_view, location.tilt, location.accuracy_metres) == (
+        358.5,
+        120,
+        -7.5,
+        0.5,
+    )
+    coordinates = (
+        await db_session.execute(
+            select(
+                func.ST_AsText(GeographicLocation.subject),
+                func.ST_AsText(GeographicLocation.camera),
+                func.ST_AsText(GeographicLocation.viewing_spot),
+                func.ST_SRID(GeographicLocation.subject),
+            )
+        )
+    ).one()
+    assert tuple(coordinates) == (
+        "POINT(-83.291 42.63891234)",
+        "POINT(-83.293 42.638)",
+        "POINT(-83.295 42.639)",
+        4326,
+    )
+    page = await client.get(path)
+    assert 'value="42.63891234"' in page.text and 'value="358.5"' in page.text
+    data["bearing"] = "720"
+    assert (await client.post(path, data=data)).status_code == 303
+    assert location.bearing == 0 and location.ar_ready
+    entries = list(
+        await db_session.scalars(
+            select(ActivityEntry)
+            .filter_by(entity_type="geographic_location")
+            .order_by(ActivityEntry.created_at)
+        )
+    )
+    created, edited = entries
+    assert created.action == ActivityAction.CREATED and created.entity_id == photo.id
+    assert created.municipality_id == TOWN and created.actor_id == photo.created_by
+    assert edited.before == {"bearing": 358.5} and edited.after == {"bearing": 0}
+
+
+async def test_unknowns_and_independent_points(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+
+    async def save(**fields: str) -> GeographicLocation:
+        assert (await client.post(path, data=fields)).status_code == 303
+        return await db_session.get_one(GeographicLocation, photo.id)
+
+    location = await save(**SUBJECT)
+    assert location.subject is not None and location.camera is location.viewing_spot is None
+    assert not location.ar_ready and location.field_of_view is location.bearing is None
+    assert location.tilt == 0 and location.accuracy_metres is None
+    await save(**CAMERA, same_as_camera="1")
+    assert location.camera == location.viewing_spot and location.subject is None
+    assert not location.ar_ready
+    await save(**SUBJECT, **CAMERA, bearing="360", field_of_view="10")
+    assert location.ar_ready and location.bearing == 0 and location.field_of_view == 10
+    await save(**SUBJECT, **CAMERA, bearing="0", viewing_spot_lat="", viewing_spot_lng="")
+    assert location.viewing_spot is None and location.ar_ready
+    assert (
+        'name="same_as_camera" type="checkbox" value="1" checked'
+        not in (await client.get(path)).text
+    )
+    await save(**SUBJECT, **CAMERA, bearing="")
+    assert not location.ar_ready and location.camera is not None
+    await save(**SUBJECT, bearing="345", viewing_spot_lat="0", viewing_spot_lng="0")
+    assert not location.ar_ready and location.camera is None
+    assert location.viewing_spot is not None and location.subject is not None
+
+
+async def test_invalid_values(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    assert (await client.post(path, data=SUBJECT)).status_code == 303
+    for key, value in [
+        ("subject_lat", "90.1"),
+        ("subject_lng", "-181"),
+        ("bearing", "NaN"),
+        ("field_of_view", "9.99"),
+        ("field_of_view", "120.1"),
+        ("tilt", "-91"),
+        ("tilt", "east"),
+        ("accuracy_metres", "inf"),
+        ("accuracy_metres", "-1"),
+        ("camera_lat", ""),
+        ("camera_lng", ""),
+    ]:
+        result = await client.post(path, data={**SUBJECT, **CAMERA, key: value})
+        assert result.status_code == 422
+        assert f'href="#{key.replace("_", "-")}"' in result.text
+        assert 'value="42.638"' in result.text or 'value="-83.293"' in result.text
+    location = await db_session.get_one(GeographicLocation, photo.id)
+    assert location.camera is None and location.subject is not None
+
+
+async def test_draft_scope(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    assert (await client.get("https://theold.town" + path)).status_code == 404
+    user = (await db_session.scalars(select(User))).one()
+    other = await add_municipality(db_session, "dwight")
+    user.role = UserRole.REPRESENTATIVE
+    user.municipality_id = other.id
+    await db_session.commit()
+    assert (await client.get(path)).status_code == 404
+    assert (await client.post(path, data=SUBJECT)).status_code == 404
+    user.municipality_id = TOWN
+    await db_session.commit()
+    assert (await client.get(path)).status_code == 200
+    photo.status = PhotoStatus.ARCHIVED
+    await db_session.commit()
+    assert (await client.get(path)).status_code == 404
+    assert (await client.post(path, data=SUBJECT)).status_code == 404
+    assert await db_session.get(GeographicLocation, photo.id) is None
