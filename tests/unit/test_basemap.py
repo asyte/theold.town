@@ -7,6 +7,7 @@ Without it they are skipped, except in CI (when `CI` is set), where they fail.
 """
 
 import json
+import subprocess
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -134,10 +135,12 @@ def test_bad_bounding_boxes_are_refused(edges: tuple[float, float, float, float]
 
 def test_an_area_is_cut_by_bounding_box(pmtiles: str, settings: Settings, tmp_path: Path) -> None:
     output = tmp_path / "downtown.pmtiles"
+    output.write_bytes(FIXTURE.read_bytes())
     extract(str(FIXTURE), output, settings, max_zoom=12, bbox=DOWNTOWN)
     assert output.read_bytes()[:8] == b"PMTiles\x03"
     assert 0 < output.stat().st_size < FIXTURE.stat().st_size
     verify(output, settings)
+    assert list(tmp_path.iterdir()) == [output]
 
 
 def test_an_area_is_cut_by_polygon(pmtiles: str, settings: Settings, tmp_path: Path) -> None:
@@ -160,6 +163,55 @@ def test_a_failed_extraction_leaves_no_file(
     with pytest.raises(BasemapError, match="pmtiles extract failed"):
         extract(str(tmp_path / "missing.pmtiles"), output, settings, max_zoom=5)
     assert not output.exists()
+
+
+def test_a_missing_source_preserves_the_previous_archive(
+    pmtiles: str, settings: Settings, tmp_path: Path
+) -> None:
+    output = tmp_path / "existing.pmtiles"
+    original = FIXTURE.read_bytes()
+    output.write_bytes(original)
+    with pytest.raises(BasemapError, match="pmtiles extract failed"):
+        extract(str(tmp_path / "missing.pmtiles"), output, settings, max_zoom=5, bbox=DOWNTOWN)
+    assert output.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [output]
+
+
+@pytest.mark.parametrize(
+    ("times_out", "message"), [(True, "took longer"), (False, "not a PMTiles version 3 file")]
+)
+def test_an_incomplete_extract_preserves_the_previous_archive(
+    times_out: bool,
+    message: str,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def partial_extract(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        Path(command[3]).write_bytes(b"partial")
+        if times_out:
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", partial_extract)
+    output = tmp_path / "existing.pmtiles"
+    original = FIXTURE.read_bytes()
+    output.write_bytes(original)
+    with pytest.raises(BasemapError, match=message):
+        extract(str(FIXTURE), output, settings, max_zoom=5, bbox=DOWNTOWN)
+    assert output.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [output]
+
+
+def test_a_failed_replacement_cleans_up_the_extract(
+    pmtiles: str, settings: Settings, tmp_path: Path
+) -> None:
+    output = tmp_path / "directory"
+    output.mkdir()
+    with pytest.raises(BasemapError, match="cannot replace"):
+        extract(str(FIXTURE), output, settings, max_zoom=5, bbox=DOWNTOWN)
+    assert output.is_dir()
+    assert list(tmp_path.iterdir()) == [output]
 
 
 def test_a_file_that_is_not_pmtiles_fails_verification(settings: Settings, tmp_path: Path) -> None:
