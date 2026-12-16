@@ -1,0 +1,200 @@
+"""Find work, preview a private draft and choose a municipality cover."""
+
+import re
+import uuid
+from html import unescape
+
+import pytest
+from dbsupport import add_municipality
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from test_municipalities import PONTIAC_FORM
+from test_photo import _asset
+from test_photo_placement import CAMERA, SUBJECT
+from test_photo_publication import Draft, ready
+from test_photo_upload import TOWN, client
+from test_web_images import draft, queue
+
+from app.admin import photo_list
+from app.db import utc_now
+from app.models.municipality import Municipality
+from app.models.photo import GeographicLocation, ImageKind, Photograph, PhotoStatus
+from app.models.user import User, UserRole
+
+__all__ = ["client", "draft", "queue", "ready"]
+pytestmark = pytest.mark.asyncio
+
+
+async def listing(client: AsyncClient, **params: str) -> str:
+    page = await client.get("/photos", params=params)
+    assert page.status_code == 200
+    assert page.headers["cache-control"] == "private, no-store"
+    return page.text
+
+
+async def test_filters_and_search(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    station, _ = ready
+    station.title = "Railway station"
+    station.historical_address = "12 Main St"
+    station.current_address = "42 Park Avenue"
+    path = f"/photos/{station.id}"
+    placement = {**SUBJECT, **CAMERA, "bearing": "0"}
+    assert (await client.post(path + "/placement", data=placement)).status_code == 303
+    assert (await client.post(path + "/publish")).status_code == 303
+    market = Photograph(municipality_id=TOWN, title="Market 50%")
+    db_session.add(market)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            _asset(market, ImageKind.ORIGINAL),
+            _asset(market, ImageKind.COLORIZED),
+            _asset(market, ImageKind.COLORIZED),
+            GeographicLocation(photograph_id=market.id),
+        ]
+    )
+    await db_session.commit()
+
+    page = await listing(client)
+    assert 'href="?status=draft&amp;located=no"' in page
+    assert f"{path}/thumbnail" in page and "None missing" in page
+    assert "<td>AR-ready</td>" in page and "<td>Not AR-ready</td>" in page
+    assert "2 photos" in page and "photo-list__badge" in page
+    for params in [
+        {"status": "draft", "located": "no"},
+        {"colorized": "yes"},
+        {"q": "%"},
+        *(
+            {"missing": key}
+            for key in (
+                "rights",
+                "source",
+                "permission",
+                "alt_text",
+                "subject",
+                "sharing",
+                "derivatives",
+                "label",
+                "review",
+                "any",
+            )
+        ),
+    ]:
+        result = await listing(client, **params)
+        assert str(station.id) not in result
+        assert result.count(f"/photos/{market.id}/thumbnail") == 1
+    for params in [
+        {"status": "published"},
+        {"located": "yes"},
+        {"colorized": "no"},
+        {"q": " statION "},
+        {"q": "Main"},
+        {"q": "park ave"},
+    ]:
+        result = await listing(client, **params)
+        assert path in result and str(market.id) not in result
+    assert "No photos match" in await listing(client, status="draft", located="yes")
+
+
+async def test_scope_and_page_links(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(photo_list, "PAGE_SIZE", 1)
+    photo, _ = draft
+    photo.title = "Depot Z"
+    other = await add_municipality(db_session, "dwight")
+    db_session.add_all(
+        [
+            Photograph(title="Depot A", municipality_id=TOWN),
+            Photograph(title="Depot B", municipality_id=other.id),
+        ]
+    )
+    await db_session.commit()
+    assert "Depot" not in await listing(client)
+    switch = await client.post("/municipality", data={"municipality": str(TOWN)})
+    assert switch.status_code == 303
+    first = await listing(client, q="Depot", status="draft", sort="title", dir="asc")
+    assert "Depot A" in first and "Depot B" not in first and "Depot Z" not in first
+    assert 'aria-sort="ascending"' in first and "Page 1 of 2" in first
+    link = re.search(r'href="([^"]+)" rel="next"', first)
+    assert link
+    second = await client.get("/photos" + unescape(link[1]))
+    assert "Depot Z" in second.text and "Page 2 of 2" in second.text
+    assert 'value="Depot"' in second.text and 'value="draft" selected' in second.text
+    assert 'aria-sort="ascending"' in second.text
+    assert "Depot Z" in await listing(client, sort="title", dir="desc")
+    invalid = await listing(client, sort="badcolumn", dir="sideways", page="abc")
+    assert 'name="sort" value="created"' in invalid and "Page 1 of 2" in invalid
+    assert 'name="dir" value="desc"' in invalid
+
+
+async def test_preview(client: AsyncClient, ready: Draft, db_session: AsyncSession) -> None:
+    photo, _ = ready
+    path = f"/photos/{photo.id}"
+    fields = {
+        "title": "The station",
+        "text": "A **train** <script>alert(1)</script>",
+        "date_mode": "range",
+        "date_start": "1910",
+        "date_end": "1920",
+        "date_is_estimate": "1",
+        "notes": "Private evidence",
+    }
+    assert (await client.post(path + "/edit", data=fields)).status_code == 303
+    assert "About 1910\u20131920" in await listing(client)
+    preview = path + "/preview"
+    page = await client.get(preview)
+    assert page.status_code == 200 and page.headers["cache-control"] == "private, no-store"
+    assert "Preview, not public" in page.text and "The station" in page.text
+    assert f'src="{path}/original"' in page.text and "Steam train at the station" in page.text
+    assert "Town library" in page.text and "Public domain" in page.text
+    assert "<strong>train</strong>" in page.text and "<script>alert" not in page.text
+    assert "Private evidence" not in page.text
+    assert (await client.get("https://theold.town" + preview)).status_code == 404
+    user = (await db_session.scalars(select(User))).one()
+    user.role = UserRole.REPRESENTATIVE
+    user.municipality_id = TOWN
+    await db_session.commit()
+    assert (await client.get(preview)).status_code == 404
+    assert preview not in await listing(client)
+    client.cookies.clear()
+    assert "/sign-in" in (await client.get(preview)).headers["location"]
+
+
+@pytest.mark.parametrize("transition", ["unpublish", "archive"])
+async def test_cover(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, transition: str
+) -> None:
+    photo, _ = ready
+    path = f"/photos/{photo.id}"
+    assert (await client.post(path + "/publish")).status_code == 303
+    assert (await client.get(path + "/preview")).status_code == 404
+    other = await add_municipality(db_session, "dwight")
+    foreign = Photograph(
+        municipality_id=other.id, status=PhotoStatus.PUBLISHED, published_at=utc_now()
+    )
+    unpublished = Photograph(municipality_id=TOWN)
+    db_session.add_all([foreign, unpublished])
+    await db_session.commit()
+    town = await db_session.get_one(Municipality, TOWN)
+    edit = f"/municipalities/{TOWN}"
+    page = await client.get(edit)
+    assert f'value="{photo.id}"' in page.text and "Untitled photo" in page.text
+    assert str(foreign.id) not in page.text and str(unpublished.id) not in page.text
+
+    async def choose(value: str) -> int:
+        result = await client.post(edit, data={**PONTIAC_FORM, "cover_photo_id": value})
+        if result.status_code == 400:
+            assert "Choose a published photo of this municipality." in result.text
+        return result.status_code
+
+    assert await choose(str(photo.id)) == 303 and town.cover_photo_id == photo.id
+    assert f'value="{photo.id}" selected' in (await client.get(edit)).text
+    for invalid in (foreign.id, unpublished.id, uuid.uuid4(), "bad"):
+        assert await choose(str(invalid)) == 400 and town.cover_photo_id == photo.id
+    assert await choose("") == 303 and town.cover_photo_id is None
+    assert await choose(str(photo.id)) == 303
+    assert (await client.post(f"{path}/{transition}")).status_code == 303
+    assert town.cover_photo_id is None and await choose(str(photo.id)) == 400

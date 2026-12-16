@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 07:32+0000\n"
+"POT-Creation-Date: 2026-12-16 08:44+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -149,16 +149,17 @@ msgstr ""
 msgid "Uploaded"
 msgstr ""
 
-#: app/admin/activity.py app/admin/municipalities.py
+#: app/admin/activity.py app/admin/municipalities.py app/admin/photo_list.py
 #: app/templates/admin/photo_detail.html
 msgid "Published"
 msgstr ""
 
-#: app/admin/activity.py app/templates/admin/photo_detail.html
+#: app/admin/activity.py app/admin/photo_list.py
+#: app/templates/admin/photo_detail.html
 msgid "Unpublished"
 msgstr ""
 
-#: app/admin/activity.py app/admin/municipalities.py
+#: app/admin/activity.py app/admin/municipalities.py app/admin/photo_list.py
 #: app/templates/admin/photo_detail.html
 msgid "Archived"
 msgstr ""
@@ -247,7 +248,7 @@ msgstr ""
 msgid "Municipalities"
 msgstr ""
 
-#: app/admin/municipalities.py
+#: app/admin/municipalities.py app/admin/photo_list.py
 msgid "Draft"
 msgstr ""
 
@@ -383,6 +384,19 @@ msgstr ""
 #: app/admin/municipalities.py
 #, python-format
 msgid "%(name)s is created, as a draft."
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "No cover photo"
+msgstr ""
+
+#: app/admin/municipalities.py app/templates/admin/photo_preview.html
+#: app/templates/admin/photos.html app/templates/public/photo.html
+msgid "Untitled photo"
+msgstr ""
+
+#: app/admin/municipalities.py
+msgid "Choose a published photo of this municipality."
 msgstr ""
 
 #: app/admin/municipalities.py
@@ -559,6 +573,16 @@ msgid "Display and altered versions"
 msgstr ""
 
 #: app/admin/photo_form.py
+#, python-format
+msgid "%(start)s–%(end)s"
+msgstr ""
+
+#: app/admin/photo_form.py
+#, python-format
+msgid "About %(date)s"
+msgstr ""
+
+#: app/admin/photo_form.py
 msgid "Enter a valid end date."
 msgstr ""
 
@@ -592,6 +616,74 @@ msgstr ""
 
 #: app/admin/photo_form.py
 msgid "Enter a full web address starting with https:// or http://."
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photo_detail.html
+msgid "Hidden by a copyright claim"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/public/photo.html
+msgid "Source"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photo_edit.html
+msgid "Rights status"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photo_edit.html
+msgid "Permission"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Sharing confirmation"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photo_edit.html
+msgid "Alt text"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Subject location"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photo_upload.html
+msgid "Original image"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "File transfer"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Permission for alterations"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Colorization label"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Image review"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photos.html
+msgid "Located"
+msgstr ""
+
+#: app/admin/photo_list.py app/templates/admin/photos.html
+msgid "Unlocated"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Yes"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "No"
+msgstr ""
+
+#: app/admin/photo_list.py
+msgid "Any missing requirement"
 msgstr ""
 
 #: app/admin/photo_placement.py
@@ -726,6 +818,8 @@ msgid "Archive photo"
 msgstr ""
 
 #: app/admin/photos.py app/templates/admin/municipalities.html
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+#: app/templates/admin/photos.html
 msgid "Photos"
 msgstr ""
 
@@ -837,7 +931,7 @@ msgstr ""
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 #: app/templates/admin/photo_placement.html
 #: app/templates/admin/photo_publish.html app/templates/admin/photo_upload.html
-#: app/templates/admin/sign_in.html
+#: app/templates/admin/photos.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -959,7 +1053,7 @@ msgstr ""
 msgid "Municipality"
 msgstr ""
 
-#: app/templates/admin/activity.html
+#: app/templates/admin/activity.html app/templates/admin/photos.html
 msgid "All"
 msgstr ""
 
@@ -987,11 +1081,11 @@ msgstr ""
 msgid "To"
 msgstr ""
 
-#: app/templates/admin/activity.html
+#: app/templates/admin/activity.html app/templates/admin/photos.html
 msgid "Filter"
 msgstr ""
 
-#: app/templates/admin/activity.html
+#: app/templates/admin/activity.html app/templates/admin/photos.html
 msgid "Clear filters"
 msgstr ""
 
@@ -1166,7 +1260,7 @@ msgstr ""
 msgid "Subdomain"
 msgstr ""
 
-#: app/templates/admin/municipalities.html
+#: app/templates/admin/municipalities.html app/templates/admin/photos.html
 msgid "Status"
 msgstr ""
 
@@ -1345,6 +1439,14 @@ msgstr ""
 msgid ""
 "Write a few sentences about the place for its public site. A description "
 "is required to publish."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Cover photo"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Only published photos from this municipality are available."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
@@ -1585,11 +1687,8 @@ msgid "Photo"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+#: app/templates/admin/photos.html
 msgid "New photo"
-msgstr ""
-
-#: app/templates/admin/photo_detail.html
-msgid "Hidden by a copyright claim"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
@@ -1608,6 +1707,10 @@ msgstr ""
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 #: app/templates/admin/photo_placement.html
 msgid "Place photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photos.html
+msgid "Preview"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
@@ -1635,11 +1738,12 @@ msgid "Preparing web copies…"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
-#: app/templates/admin/photo_placement.html
+#: app/templates/admin/photo_placement.html app/templates/public/photo.html
 msgid "Uploaded original"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
+#: app/templates/admin/photo_preview.html
 #: app/templates/admin/photo_publish.html
 msgid "Back to photo"
 msgstr ""
@@ -1665,14 +1769,10 @@ msgid "Source and rights"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Permission"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
 msgid "Save draft"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/admin/photos.html
 msgid "Title"
 msgstr ""
 
@@ -1692,10 +1792,6 @@ msgstr ""
 
 #: app/templates/admin/photo_edit.html
 msgid "Live preview"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Alt text"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
@@ -1730,15 +1826,15 @@ msgstr ""
 msgid "This date is an estimate"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/public/photo.html
 msgid "Historical address"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/public/photo.html
 msgid "Current address"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/public/photo.html
 msgid "Photographer"
 msgstr ""
 
@@ -1768,10 +1864,6 @@ msgstr ""
 
 #: app/templates/admin/photo_edit.html
 msgid "Source notes"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Rights status"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
@@ -2031,6 +2123,10 @@ msgstr ""
 msgid "Direction is estimated"
 msgstr ""
 
+#: app/templates/admin/photo_preview.html
+msgid "Preview, not public"
+msgstr ""
+
 #: app/templates/admin/photo_publish.html
 msgid "Cannot publish photo"
 msgstr ""
@@ -2065,10 +2161,6 @@ msgid "Municipality for this photo"
 msgstr ""
 
 #: app/templates/admin/photo_upload.html
-msgid "Original image"
-msgstr ""
-
-#: app/templates/admin/photo_upload.html
 msgid ""
 "Choose a JPEG, PNG, TIFF or WebP file. HEIC requires a decoder on the "
 "server."
@@ -2088,17 +2180,80 @@ msgstr ""
 msgid "Turn on JavaScript to upload an image."
 msgstr ""
 
-#: app/templates/admin/photo_upload.html
+#: app/templates/admin/photo_upload.html app/templates/admin/photos.html
 msgid "Create a municipality before uploading a photo."
 msgstr ""
 
-#: app/templates/admin/photo_upload.html
-msgid "Recent photos"
+#: app/templates/admin/photos.html
+#, python-format
+msgid "Photos in %(name)s"
 msgstr ""
 
-#: app/templates/admin/photo_upload.html
+#: app/templates/admin/photos.html
+msgid "Unlocated drafts"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Filter photos"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Title or address"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Location"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Has colorized version"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Missing requirement"
+msgstr ""
+
+#: app/templates/admin/photos.html
 #, python-format
-msgid "Open photo %(number)s"
+msgid "%(num)d photo"
+msgid_plural "%(num)d photos"
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/templates/admin/photos.html
+msgid "Date"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "AR-ready"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Missing requirements"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Not AR-ready"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Missing"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "None missing"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "No photos match these filters."
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "There are no photos yet."
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Choose a municipality above to see its photos."
 msgstr ""
 
 #: app/templates/admin/sign_in.html
@@ -2167,4 +2322,12 @@ msgstr ""
 msgid ""
 "This site is being built. Historical photographs will appear here on a "
 "map."
+msgstr ""
+
+#: app/templates/public/photo.html
+msgid "Rights"
+msgstr ""
+
+#: app/templates/public/photo.html
+msgid "Credit"
 msgstr ""

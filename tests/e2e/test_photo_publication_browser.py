@@ -25,6 +25,7 @@ def test_publish(
     monkeypatch.setattr(update_web_images, "apply_async", lambda args: queued.extend(args))
     page = signed_in
     page.goto(live_server + "/photos")
+    page.get_by_role("link", name="New photo").click()
     page.get_by_label("Original image").set_input_files(
         {
             "name": "station.jpg",

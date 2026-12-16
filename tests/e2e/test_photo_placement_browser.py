@@ -20,6 +20,7 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_viewport_size({"width": 1280, "height": 1000})
     page.goto(live_server + "/photos")
+    page.get_by_role("link", name="New photo").click()
     page.get_by_label("Original image").set_input_files(
         {
             "name": "station.jpg",

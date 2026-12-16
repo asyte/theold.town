@@ -3,6 +3,7 @@
 {% set heading = _("Replace image") if replace else _("New photo") %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
+<p><a href="/photos">{{ _("Photos") }}</a></p>
 <h1>{{ heading }}</h1>
 {% if choices|length > 1 %}
 <p>{{ _("Keep your full-resolution scan. The Old Town keeps a WebP copy up to %(edge)s px on its longest side.", edge=edge) }}</p>
@@ -34,15 +35,6 @@
 </form>
 {% else %}
 <p>{{ _("Create a municipality before uploading a photo.") }}</p>
-{% endif %}
-{% if recent %}
-<h2>{{ _("Recent photos") }}</h2>
-<ul class="recent-photos">
-  {% for photo in recent %}
-  <li><a href="/photos/{{ photo.id }}"><img src="/photos/{{ photo.id }}/thumbnail"
-      alt="{{ photo.title or _('Open photo %(number)s', number=loop.index) }}"></a></li>
-  {% endfor %}
-</ul>
 {% endif %}
 {% endblock %}
 {% block scripts %}

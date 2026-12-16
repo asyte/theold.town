@@ -1,8 +1,9 @@
-"""Upload an original to a new draft and review the private result."""
+"""Browse photographs, upload an original and review the private result."""
 
 import uuid
 from typing import Annotated
 
+import anyio
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import (
     HTMLResponse,
@@ -11,14 +12,21 @@ from fastapi.responses import (
     Response,
     StreamingResponse,
 )
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
 from app.activity import record_activity
+from app.admin import photo_list
 from app.admin.nav import NavItem, navigation
+from app.admin.photo_form import RIGHTS, date_label
 from app.admin.shell import confirmation_page, current_municipality_id, flash
-from app.auth.authorization import can_access_municipality, require_user, scope_to_user
+from app.auth.authorization import (
+    can_access_municipality,
+    require_admin,
+    require_user,
+    scope_to_user,
+)
 from app.config import Settings, get_settings
 from app.db import get_session, utc_now
 from app.hosts import SiteKind, site_route
@@ -27,9 +35,11 @@ from app.images import ImageError
 from app.images.jobs import update_web_images
 from app.images.upload import WEBP, FileTooLarge, discard, store_original
 from app.jobs import enqueue
+from app.markdown import render_markdown
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
 from app.models.photo import (
+    ArchivalSource,
     DerivativeStatus,
     ImageAsset,
     ImageKind,
@@ -37,7 +47,7 @@ from app.models.photo import (
     PhotoMove,
     PhotoStatus,
 )
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.storage import PRIVATE_DEFAULT, NamespaceStorage, Storage, StorageDep
 from app.templating import templates
 
@@ -87,7 +97,6 @@ def _form(
     *,
     replace: ImageAsset | None = None,
     town: Municipality | None = None,
-    recent: list[Photograph] | None = None,
 ) -> HTMLResponse:
     _ = gettext(request)
     choices = [(str(choice.id), choice.name) for choice in request.state.municipalities]
@@ -99,7 +108,6 @@ def _form(
             "selected": current_municipality_id(request),
             "town": town,
             "replace": replace,
-            "recent": recent,
             "edge": settings.max_image_edge,
             "max_bytes": settings.max_image_bytes,
             "resize": _(RESIZE),
@@ -109,17 +117,44 @@ def _form(
 
 
 @router.get("")
-async def new_photo(request: Request, db: Database, user: Editor, settings: Config) -> HTMLResponse:
-    town_id = current_municipality_id(request)
-    statement = select(Photograph).join(ImageAsset).where(ImageAsset.kind == ImageKind.ORIGINAL)
-    if town_id:
-        statement = statement.where(Photograph.municipality_id == town_id)
-    recent = await db.scalars(
-        scope_to_user(statement, user, Photograph.municipality_id)
-        .order_by(Photograph.created_at.desc())
-        .limit(6)
+async def photos(request: Request, db: Database, user: Editor) -> HTMLResponse:
+    return await photo_list.page(request, db, user)
+
+
+@router.get("/new")
+async def new_photo(request: Request, user: Editor, settings: Config) -> HTMLResponse:
+    return _form(request, settings)
+
+
+@router.get("/{photo_id}/preview", dependencies=[Depends(require_admin)])
+async def preview(request: Request, original: Original, db: Database) -> HTMLResponse:
+    photo, asset, town = original
+    if photo.status != PhotoStatus.DRAFT:
+        raise HTTPException(404)
+    source = await db.scalar(
+        select(ArchivalSource.name).where(
+            ArchivalSource.id == photo.archival_source_id,
+            or_(
+                ArchivalSource.municipality_id.is_(None), ArchivalSource.municipality_id == town.id
+            ),
+        )
     )
-    return _form(request, settings, recent=list(recent))
+    _ = gettext(request)
+    return templates.TemplateResponse(
+        request,
+        "admin/photo_preview.html",
+        {
+            "photo": photo,
+            "asset": asset,
+            "town": town,
+            "date": date_label(request, photo),
+            "source": source,
+            "rights": _(RIGHTS[photo.rights_status]) if photo.rights_status else None,
+            "text": await anyio.to_thread.run_sync(render_markdown, photo.text or ""),
+            "image_url": f"/photos/{photo.id}/original",
+        },
+        headers={"Cache-Control": PRIVATE_DEFAULT, "X-Robots-Tag": "noindex"},
+    )
 
 
 @router.get("/{photo_id}")
@@ -143,6 +178,7 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "warning": warning,
             "moving": await db.get(PhotoMove, photo.id) is not None,
             "transitions": photo.status.admin_transitions,
+            "is_admin": request.state.user.role is UserRole.ADMIN,
         },
         headers={"Cache-Control": PRIVATE_DEFAULT},
     )

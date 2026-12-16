@@ -1,0 +1,74 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import input, select, button, sort_header, pagination with context %}
+{% set heading = _("Photos in %(name)s", name=town.name) if town else _("Photos") %}
+{% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<div class="page-actions">
+  <a class="button" href="/photos/new">{{ _("New photo") }}</a>
+  {% if town %}<a href="?status=draft&amp;located=no">{{ _("Unlocated drafts") }}</a>{% endif %}
+</div>
+{% if town %}
+<form class="filter-form" method="get" action="/photos" aria-label="{{ _('Filter photos') }}">
+  {{ input("q", _("Title or address"), filters.get("q", ""), type="search") }}
+  {% for key, label in [("status", _("Status")), ("located", _("Location")),
+                        ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
+  {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
+  {% endfor %}
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <input type="hidden" name="dir" value="{{ direction }}">
+  <div class="filter-form__actions">
+    {{ button(_("Filter")) }}
+    <a href="/photos">{{ _("Clear filters") }}</a>
+  </div>
+</form>
+<p role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
+{% if rows %}
+<table class="data-table photo-list">
+  <thead>
+    <tr>
+      {{ sort_header(_("Title"), "title", sort, direction, query=filters) }}
+      {{ sort_header(_("Date"), "date", sort, direction, query=filters) }}
+      {{ sort_header(_("Status"), "status", sort, direction, query=filters) }}
+      {{ sort_header(_("Location"), "located", sort, direction, query=filters) }}
+      {{ sort_header(_("AR-ready"), "ar_ready", sort, direction, query=filters) }}
+      <th scope="col">{{ _("Missing requirements") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    {% set photo = row.photo %}
+    {% set title = photo.title or _("Untitled photo") %}
+    {% set path = "/photos/" ~ photo.id %}
+    <tr>
+      <th scope="row">
+        {% if row.original %}
+        <a href="{{ path }}"><img src="{{ path }}/thumbnail" alt="" loading="lazy">{{ title }}</a>
+        {% if is_admin and photo.status == "draft" %}
+        <a class="photo-list__preview" href="{{ path }}/preview">{{ _("Preview") }}<span class="visually-hidden"> {{ title }}</span></a>
+        {% endif %}
+        {% else %}{{ title }}{% endif %}
+      </th>
+      <td>{{ row.date }}</td>
+      <td>{{ options.status[photo.status] }}</td>
+      <td>{{ _("Located") if row.located else _("Unlocated") }}</td>
+      <td>{{ _("AR-ready") if row.ready else _("Not AR-ready") }}</td>
+      <td>
+        {% if row.missing %}
+        <span class="photo-list__badge">{{ _("Missing") }}</span> {{ row.missing|join(", ") }}
+        {% else %}{{ _("None missing") }}{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{{ pagination(page, pages, query=paging) }}
+{% else %}
+<p>{{ _("No photos match these filters.") if filters else _("There are no photos yet.") }}</p>
+{% endif %}
+{% elif request.state.municipalities %}
+<p>{{ _("Choose a municipality above to see its photos.") }}</p>
+{% else %}
+<p>{{ _("Create a municipality before uploading a photo.") }}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Preview, not public") }} – {{ photo.title or _("Untitled photo") }}{% endblock %}
+{% block content %}
+<p><a href="/photos/{{ photo.id }}">{{ _("Back to photo") }}</a></p>
+<p class="flash flash--info"><strong>{{ _("Preview, not public") }}</strong></p>
+{% include "public/photo.html" %}
+{% endblock %}

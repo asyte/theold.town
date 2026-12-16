@@ -1,0 +1,16 @@
+{# Photo content for the draft preview until the public page arrives in M3.001. #}
+<article>
+  <h1>{{ photo.title or _("Untitled photo") }}</h1>
+  <p>{{ town.name }} · {{ date }}</p>
+  <img class="photo-original" src="{{ image_url }}" width="{{ asset.stored_width }}"
+       height="{{ asset.stored_height }}" alt="{{ photo.alt_text or _('Uploaded original') }}">
+  {{ text }}
+  <dl>
+    {% if photo.historical_address %}<dt>{{ _("Historical address") }}</dt><dd>{{ photo.historical_address }}</dd>{% endif %}
+    {% if photo.current_address %}<dt>{{ _("Current address") }}</dt><dd>{{ photo.current_address }}</dd>{% endif %}
+    {% if photo.photographer %}<dt>{{ _("Photographer") }}</dt><dd>{{ photo.photographer }}</dd>{% endif %}
+    {% if source %}<dt>{{ _("Source") }}</dt><dd>{{ source }}</dd>{% endif %}
+    {% if rights %}<dt>{{ _("Rights") }}</dt><dd>{{ photo.license or rights }}</dd>{% endif %}
+    {% if photo.credit %}<dt>{{ _("Credit") }}</dt><dd>{{ photo.credit }}</dd>{% endif %}
+  </dl>
+</article>
