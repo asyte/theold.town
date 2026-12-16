@@ -20,10 +20,12 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    and_,
     event,
     false,
     func,
     inspect,
+    or_,
     select,
     text,
 )
@@ -33,6 +35,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.config import get_settings
 from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
+from app.models.user import User
 from app.rights import RIGHTS_URIS, CreativeCommons, RightsStatus
 from app.storage.keys import MAX_KEY_LENGTH
 
@@ -244,6 +247,8 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     kind: Mapped[ImageKind] = mapped_column(_enum(ImageKind))
     storage_key: Mapped[str] = mapped_column(String(MAX_KEY_LENGTH), unique=True)
     checksum: Mapped[str] = mapped_column(String(64), index=True)  # SHA-256 before resizing
+    # Also recognize a private WebP downloaded and uploaded again as an original.
+    stored_checksum: Mapped[str | None] = mapped_column(String(64))
     received_width: Mapped[int]
     received_height: Mapped[int]
     stored_width: Mapped[int]
@@ -257,12 +262,41 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     checked_against_original_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     made_by_project: Mapped[bool] = mapped_column(server_default=false())
     capture_date: Mapped[date | None]
+    sharing_confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("app_user.id", ondelete="SET NULL")
+    )
+    sharing_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sort_order: Mapped[int] = mapped_column(server_default="0")
     derivative_status: Mapped[DerivativeStatus] = mapped_column(
         _enum(DerivativeStatus), server_default="absent"
     )
     # Actual WebP widths, "thumb" and "og" mapped to namespace-relative keys.
     derivative_keys: Mapped[dict[str, str]] = mapped_column(JSONB, server_default="{}")
+
+    @property
+    def needs_review(self) -> bool:
+        return self.kind == ImageKind.COLORIZED or (
+            self.kind == ImageKind.RESTORED and self.is_ai_generated is True
+        )
+
+    @classmethod
+    def review_allows_publication(cls) -> ColumnElement[bool]:
+        """Also applies to versions added or invalidated after publication."""
+        named_reviewer = (
+            select(User.id)
+            .where(User.id == cls.checked_against_original_by, User.display_name.op("~")(r"\S"))
+            .correlate(cls)
+            .exists()
+        )
+        return or_(
+            cls.kind.in_([ImageKind.ORIGINAL, ImageKind.PRESENT_DAY]),
+            and_(cls.kind == ImageKind.RESTORED, cls.is_ai_generated.is_not(True)),
+            and_(
+                cls.is_ai_generated.is_not(None),
+                cls.checked_against_original_at.is_not(None),
+                named_reviewer,
+            ),
+        )
 
     @property
     def web_widths(self) -> list[int]:
@@ -340,13 +374,26 @@ def _publication_changes(session: Session, context: object, instances: object) -
         if version in session.deleted:
             if version.derivative_status != DerivativeStatus.ABSENT:
                 affected.add(version.id)
-        elif version in session.new or inspect(version).attrs.storage_key.history.has_changes():
+        elif version in session.new or any(
+            inspect(version).attrs[field].history.has_changes()
+            for field in (
+                "storage_key",
+                "checked_against_original_at",
+                "checked_against_original_by",
+                "is_ai_generated",
+            )
+        ):
             parent = new_photos.get(version.photograph_id) or session.get(
                 Photograph, version.photograph_id
             )
             if parent is not None and parent.is_public:
                 version.derivative_keys = {}
-                version.derivative_status = DerivativeStatus.PENDING
+                if version.needs_review and version.checked_against_original_at is None:
+                    version.derivative_status = DerivativeStatus.ABSENT
+                    if version in session.new:
+                        continue
+                else:
+                    version.derivative_status = DerivativeStatus.PENDING
                 affected.add(version.id)
     if affected:
         from app.images.jobs import update_web_images

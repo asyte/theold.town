@@ -10,7 +10,7 @@ import pyvips
 
 from app.config import get_settings
 from app.images import ImageError, prepare_image, web_images
-from app.images.upload import FileTooLarge, store_original
+from app.images.upload import FileTooLarge, store_image
 from app.storage import get_storage
 
 
@@ -131,12 +131,12 @@ async def test_stream_limits_and_cleanup() -> None:
     files = get_storage(settings).namespace("town")
     settings.max_image_bytes = len(data) - 1
     with pytest.raises(FileTooLarge):
-        async with store_original(chunks(), uuid.uuid4(), files, settings):
+        async with store_image(chunks(), uuid.uuid4(), files, settings):
             pytest.fail("size limit ignored")
 
     settings.max_image_bytes = len(data)
     with pytest.raises(RuntimeError, match="rollback"):
-        async with store_original(chunks(), uuid.uuid4(), files, settings) as asset:
+        async with store_image(chunks(), uuid.uuid4(), files, settings) as asset:
             assert asset.checksum == hashlib.sha256(data).hexdigest()
             assert await files.exists(asset.storage_key)
             assert await files.exists(asset.thumbnail_key)

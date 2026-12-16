@@ -21,7 +21,7 @@
   {% if is_admin %}<a class="button button--secondary" href="/photos/{{ photo.id }}/preview">{{ _("Preview") }}</a>{% endif %}
   {% endif %}
   <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
-  {% if warning and not moving %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
+  {% if not moving %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
   {% if "published" in transitions %}
   <form action="/photos/{{ photo.id }}/publish" method="post">
     {{ csrf_field() }}
@@ -46,6 +46,64 @@
   {% endif %}
 </form>
 {% endif %}
+{% set path = "/photos/" ~ photo.id %}
+<h2 id="versions">{{ _("Versions") }}</h2>
+{% if blocked %}<p>{{ blocked }}</p>{% endif %}
+{% if not moving %}
+<div class="page-actions">
+  {% if not blocked %}
+  <a class="button button--secondary" href="{{ path }}/versions/new?kind=restored">{{ _("Add restoration") }}</a>
+  <a class="button button--secondary" href="{{ path }}/versions/new?kind=colorized">{{ _("Add colorization") }}</a>
+  {% endif %}
+  <a class="button button--secondary" href="{{ path }}/versions/new?kind=present_day">{{ _("Add present-day photo") }}</a>
+</div>
+{% endif %}
+{% for version, reviewer in versions %}
+{% set url = path ~ "/versions/" ~ version.id %}
+<section class="photo-version" id="version-{{ version.id }}">
+  <a href="{{ path }}/original?version={{ version.id }}">
+    <img loading="lazy" src="{{ path }}/thumbnail?version={{ version.id }}"
+         alt="{{ _('View full image for version %(number)s', number=loop.index) }}">
+  </a>
+  <div>
+    <h3>{{ kinds[version.kind] }}</h3>
+    <p>
+      {% if version.capture_date %}{{ version.capture_date }} · {% endif %}
+      {% if version.is_ai_generated %}{{ _("AI-generated") }} ·
+      {% elif version.kind == "colorized" and version.is_ai_generated is not none %}{{ _("Interpretation") }} · {% endif %}
+      {{ version.credit or "" }}
+    </p>
+    <p>
+      {% if version.made_by_project %}{{ _("Made by the project") }} · {% endif %}
+      {{ version.license or rights.get(version.rights_status, "") }}
+    </p>
+    {% if version.checked_against_original_at and reviewer and reviewer.strip() %}
+    <p>{{ _("Checked against the original by %(name)s on %(date)s", name=reviewer, date=version.checked_against_original_at.strftime("%Y-%m-%d %H:%M %Z")) }}</p>
+    {% elif version.needs_review %}
+    <p class="photo-list__badge">{{ _("Private until checked against the original") }}</p>
+    {% endif %}
+    <div class="page-actions">
+      {% if not blocked and version.kind != "present_day" %}
+      <a href="{{ url }}/review">{{ _("Compare with original") }}</a>
+      {% endif %}
+      {% if not moving %}
+      {% if not blocked or version.kind == "present_day" %}
+      <a href="{{ path }}/replace?version={{ version.id }}">{{ _("Replace version") }}</a>
+      {% endif %}
+      <a href="{{ url }}/delete">{{ _("Delete version") }}</a>
+      {% endif %}
+      {% if versions|length > 1 %}
+      <form method="post" action="{{ url }}/move">
+        {{ csrf_field() }}
+        {% if not loop.first %}{{ button(_("Move up"), kind="secondary", name="direction", value="up") }}{% endif %}
+        {% if not loop.last %}{{ button(_("Move down"), kind="secondary", name="direction", value="down") }}{% endif %}
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+<h3>{{ _("Original") }}</h3>
 <img class="photo-original" src="/photos/{{ photo.id }}/original"
      width="{{ asset.stored_width }}" height="{{ asset.stored_height }}"
      alt="{{ photo.alt_text or _('Uploaded original') }}">

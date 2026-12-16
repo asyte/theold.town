@@ -550,8 +550,43 @@
   flex: 1 1 9rem;
 }
 
-/* Private draft images */
-#photo-upload input[type="file"] {
+/* Private images and version review */
+.photo-version,
+.photo-comparison {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.photo-version {
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  border-top: 1px solid var(--color-border);
+  padding-block-start: var(--space-3);
+}
+
+.photo-version h3,
+.photo-comparison figure {
+  margin: 0;
+}
+
+.photo-version img,
+.photo-comparison img {
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 40rem) {
+  .photo-version {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#photo-upload .form__field[hidden] {
+  display: none;
+}
+
+#photo-upload .form__field > :is(input, select) {
   min-width: 0;
   max-width: 100%;
 }

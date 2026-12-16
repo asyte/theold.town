@@ -56,17 +56,49 @@ def test_publish(
     expect(page.get_by_text("Placement saved.")).to_be_visible()
     page.get_by_role("link", name="Back to photo").click()
     page.set_viewport_size({"width": 375, "height": 800})
+    page.get_by_role("link", name="Add colorization").click()
+    page.get_by_label("Colorized", exact=True).set_input_files(
+        {
+            "name": "color.png",
+            "mimeType": "image/png",
+            "buffer": pyvips.Image.black(800, 400, bands=3).pngsave_buffer(),
+        }
+    )
+    page.get_by_label("Version label").select_option("manual")
+    page.get_by_label("Made by the project").check()
+    expect(page.get_by_label("Rights status")).to_be_hidden()
+    expect(page.get_by_label("Creative Commons license")).to_have_value("CC0")
+    page.get_by_label("Tool or artist credit").fill("River & Rail")
+    page.get_by_label("I have the right").check()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("button", name="Add version").click()
+    expect(page.locator(".photo-version")).to_contain_text("River & Rail")
+    expect(page.locator(".photo-version img")).to_have_js_property("naturalWidth", 320)
+    publish.click()
+    page.get_by_role("link", name="A named reviewer").click()
+    expect(page.locator(".photo-comparison img")).to_have_count(2)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("button", name="Mark checked against original").click()
+    expect(page.get_by_text("Version checked against the original.")).to_be_visible()
     publish.click()
     expect(page.get_by_text("Photo published.")).to_be_visible()
-    assert len(queued) == 1
+    assert len(set(queued)) == 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     results = Axe().run(page)
     assert results.violations_count == 0, results.generate_report()
     page.get_by_role("link", name="Unpublish photo").click()
     page.get_by_role("button", name="Unpublish photo").click()
     expect(page.get_by_text("Photo unpublished.")).to_be_visible()
-    assert len(queued) == 2 and queued[0] == queued[1]
+    assert len(queued) == 4 and set(queued[:2]) == set(queued[2:])
     page.get_by_role("link", name="Archive photo").click()
     page.get_by_role("button", name="Archive photo").click()
     expect(page.get_by_text("Photo archived.")).to_be_visible()
     expect(publish).to_have_count(0)
+    page.get_by_role("link", name="Delete version").click()
+    page.get_by_role("button", name="Delete version").click()
+    expect(page.get_by_text("Version deleted.")).to_be_visible()
+    expect(page.locator(".photo-version")).to_have_count(0)

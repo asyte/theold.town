@@ -116,27 +116,43 @@ async def publication_problems(
                 (
                     _("The private copy of image %(number)s is missing or incomplete.")
                     % {"number": number},
-                    "",
+                    f"replace?version={asset.id}",
                 )
             )
         colorized = asset.kind == ImageKind.COLORIZED
+        if asset.kind == ImageKind.PRESENT_DAY and (
+            not asset.capture_date
+            or not (asset.credit or "").strip()
+            or asset.rights_status is None
+            or asset.sharing_confirmed_by is None
+            or asset.sharing_confirmed_at is None
+        ):
+            problems.append(
+                (
+                    _(
+                        "Record the date, credit, rights and sharing confirmation "
+                        "for image %(number)s."
+                    )
+                    % {"number": number},
+                    f"replace?version={asset.id}",
+                )
+            )
         if colorized and asset.is_ai_generated is None:
             problems.append(
                 (
                     _("Label image %(number)s as an AI or non-AI color interpretation.")
                     % {"number": number},
-                    "",
+                    f"replace?version={asset.id}",
                 )
             )
-        needs_review = colorized or (asset.kind == ImageKind.RESTORED and asset.is_ai_generated)
-        if needs_review and (
+        if asset.needs_review and (
             not (reviewer or "").strip() or asset.checked_against_original_at is None
         ):
             problems.append(
                 (
                     _("A named reviewer must check image %(number)s against the original.")
                     % {"number": number},
-                    "",
+                    f"versions/{asset.id}/review",
                 )
             )
     return problems

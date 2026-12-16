@@ -79,6 +79,26 @@ function setUpUpload(form) {
   const status = document.getElementById("upload-status");
   const text = form.dataset;
   const edge = Number(text.edge);
+  const { made_by_project: project, rights_status: rights, license } = form.elements;
+
+  function showRights() {
+    if (!rights) return;
+    const own = project?.checked;
+    rights.closest(".form__field").hidden = !!own;
+    rights.disabled = !!own;
+    rights.required = !own;
+    const licensed = own || rights.value === "creative_commons";
+    license.closest(".form__field").hidden = !licensed;
+    license.disabled = !licensed;
+    license.required = licensed;
+    if (own && !license.value) license.value = license.dataset.default;
+  }
+  project?.addEventListener("change", () => {
+    license.value = project.checked ? license.dataset.default : "";
+    showRights();
+  });
+  rights?.addEventListener("change", showRights);
+  showRights();
 
   input.addEventListener("change", async () => {
     const file = input.files[0];
@@ -106,6 +126,11 @@ function setUpUpload(form) {
     const fields = new FormData(form);
     const url = new URL(form.action);
     url.searchParams.set("municipality", fields.get("municipality"));
+    // Keep credits out of URLs and send the scan unchanged.
+    const details = new URLSearchParams();
+    for (const key of ["credit", "label", "capture_date", "made_by_project", "rights_status", "license"]) {
+      if (fields.has(key)) details.set(key, fields.get(key));
+    }
     for (const control of form.elements) control.disabled = true;
     status.textContent = text.busy;
     error.textContent = "";
@@ -117,6 +142,7 @@ function setUpUpload(form) {
           "Content-Type": "application/octet-stream",
           "X-CSRF-Token": fields.get("csrf_token"),
           "X-Sharing-Confirmed": fields.get("confirmed") || "",
+          "X-Version-Details": details.toString(),
         },
         body: fields.get("image"),
       });
@@ -135,6 +161,7 @@ function setUpUpload(form) {
     }
     status.textContent = "";
     for (const control of form.elements) control.disabled = false;
+    showRights();
     error.focus();
   });
 }

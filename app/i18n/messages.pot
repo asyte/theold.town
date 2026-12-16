@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 08:44+0000\n"
+"POT-Creation-Date: 2026-12-16 10:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -476,7 +476,7 @@ msgstr ""
 msgid "Not recorded"
 msgstr ""
 
-#: app/admin/photo_edit.py
+#: app/admin/photo_edit.py app/admin/photos.py
 msgid "Choose a license"
 msgstr ""
 
@@ -602,7 +602,7 @@ msgstr ""
 msgid "Choose one of the listed options."
 msgstr ""
 
-#: app/admin/photo_form.py
+#: app/admin/photo_form.py app/admin/version_form.py
 msgid "Choose the Creative Commons license."
 msgstr ""
 
@@ -627,6 +627,7 @@ msgid "Source"
 msgstr ""
 
 #: app/admin/photo_list.py app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_upload.html
 msgid "Rights status"
 msgstr ""
 
@@ -734,7 +735,7 @@ msgstr ""
 msgid "Choose an archival source."
 msgstr ""
 
-#: app/admin/photo_publication.py
+#: app/admin/photo_publication.py app/admin/version_form.py
 msgid "Choose a rights status."
 msgstr ""
 
@@ -781,6 +782,13 @@ msgstr ""
 
 #: app/admin/photo_publication.py
 #, python-format
+msgid ""
+"Record the date, credit, rights and sharing confirmation for image "
+"%(number)s."
+msgstr ""
+
+#: app/admin/photo_publication.py
+#, python-format
 msgid "Label image %(number)s as an AI or non-AI color interpretation."
 msgstr ""
 
@@ -817,6 +825,24 @@ msgstr ""
 msgid "Archive photo"
 msgstr ""
 
+#: app/admin/photo_versions.py
+msgid "Version checked against the original."
+msgstr ""
+
+#: app/admin/photo_versions.py
+msgid "Delete version?"
+msgstr ""
+
+#: app/admin/photo_versions.py
+msgid ""
+"This permanently deletes the selected version. The original stays "
+"unchanged."
+msgstr ""
+
+#: app/admin/photo_versions.py app/templates/admin/photo_detail.html
+msgid "Delete version"
+msgstr ""
+
 #: app/admin/photos.py app/templates/admin/municipalities.html
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
 #: app/templates/admin/photos.html
@@ -836,7 +862,23 @@ msgid "Choose a municipality"
 msgstr ""
 
 #: app/admin/photos.py
+msgid "Choose a rights status"
+msgstr ""
+
+#: app/admin/photos.py
 msgid "Web copies queued for regeneration."
+msgstr ""
+
+#: app/admin/photos.py
+msgid ""
+"Uploading a new original deletes the current file and clears all "
+"restoration and colorization checks. Only upload an unaltered original."
+msgstr ""
+
+#: app/admin/photos.py
+msgid ""
+"Uploading a replacement deletes this file and clears its review. The "
+"original stays unchanged."
 msgstr ""
 
 #: app/admin/photos.py
@@ -844,11 +886,15 @@ msgid "Replace image?"
 msgstr ""
 
 #: app/admin/photos.py
-msgid "Uploading a new original will delete the current image from this draft."
+msgid "Choose replacement"
 msgstr ""
 
 #: app/admin/photos.py
-msgid "Choose replacement"
+msgid "This photo has moved or is moving. Reload it and try again."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "A restored or colorized image cannot replace the original."
 msgstr ""
 
 #: app/admin/photos.py
@@ -856,11 +902,15 @@ msgid "Confirm that you have the right to share this photo."
 msgstr ""
 
 #: app/admin/photos.py
-msgid "Image replaced."
+msgid "Version added."
 msgstr ""
 
 #: app/admin/photos.py
 msgid "Photo saved as a draft."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Image replaced."
 msgstr ""
 
 #: app/admin/photos.py
@@ -873,6 +923,36 @@ msgstr ""
 
 #: app/admin/routes.py app/templates/admin/home.html
 msgid "Dashboard"
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Restored"
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Colorized"
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Present-day"
+msgstr ""
+
+#: app/admin/version_form.py
+msgid ""
+"The owner’s permission or the photo’s license does not allow altered "
+"versions."
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Enter a credit of up to 400 characters."
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Enter a valid capture date."
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Choose whether this version was AI-generated."
 msgstr ""
 
 #: app/auth/password_policy.py
@@ -930,8 +1010,9 @@ msgstr ""
 #: app/templates/admin/municipality_map.html
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 #: app/templates/admin/photo_placement.html
-#: app/templates/admin/photo_publish.html app/templates/admin/photo_upload.html
-#: app/templates/admin/photos.html app/templates/admin/sign_in.html
+#: app/templates/admin/photo_publish.html app/templates/admin/photo_review.html
+#: app/templates/admin/photo_upload.html app/templates/admin/photos.html
+#: app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -1737,6 +1818,70 @@ msgstr ""
 msgid "Preparing web copies…"
 msgstr ""
 
+#: app/templates/admin/photo_detail.html
+msgid "Versions"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Add restoration"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Add colorization"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Add present-day photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+#, python-format
+msgid "View full image for version %(number)s"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
+#: app/templates/admin/photo_upload.html
+msgid "AI-generated"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
+#: app/templates/admin/photo_upload.html
+msgid "Interpretation"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+msgid "Made by the project"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+#, python-format
+msgid "Checked against the original by %(name)s on %(date)s"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Private until checked against the original"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
+msgid "Compare with original"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
+msgid "Replace version"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Move up"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Move down"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
+msgid "Original"
+msgstr ""
+
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 #: app/templates/admin/photo_placement.html app/templates/public/photo.html
 msgid "Uploaded original"
@@ -1744,7 +1889,7 @@ msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
 #: app/templates/admin/photo_preview.html
-#: app/templates/admin/photo_publish.html
+#: app/templates/admin/photo_publish.html app/templates/admin/photo_review.html
 msgid "Back to photo"
 msgstr ""
 
@@ -1872,7 +2017,7 @@ msgid ""
 "separately below."
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_edit.html app/templates/admin/photo_upload.html
 msgid "Creative Commons license"
 msgstr ""
 
@@ -2135,6 +2280,28 @@ msgstr ""
 msgid "Before you can publish"
 msgstr ""
 
+#: app/templates/admin/photo_review.html
+msgid ""
+"Check that the composition, buildings, signs and people are unchanged and"
+" the colors look natural. Select either image to see it at full size."
+msgstr ""
+
+#: app/templates/admin/photo_review.html
+msgid "Choose a colorization label before checking this version."
+msgstr ""
+
+#: app/templates/admin/photo_review.html
+msgid "Add a display name to your account before checking versions."
+msgstr ""
+
+#: app/templates/admin/photo_review.html
+msgid "Mark checked against original"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Add version"
+msgstr ""
+
 #: app/templates/admin/photo_upload.html
 #, python-format
 msgid ""
@@ -2164,6 +2331,37 @@ msgstr ""
 msgid ""
 "Choose a JPEG, PNG, TIFF or WebP file. HEIC requires a decoder on the "
 "server."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Capture date"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Manual restoration"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Version label"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Choose a label"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+#, python-format
+msgid ""
+"Project versions use %(license)s by default. You can choose a different "
+"license below."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Photographer or credit"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Tool or artist credit"
 msgstr ""
 
 #: app/templates/admin/photo_upload.html

@@ -73,7 +73,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     expect(page.get_by_role("img", name="Uploaded original")).to_have_js_property(
         "naturalWidth", 1200
     )
-    expect(page.get_by_role("link", name="Replace image")).to_have_count(0)
+    expect(page.get_by_role("link", name="Replace image")).to_be_visible()
 
     page.get_by_role("link", name="Edit photo").click()
     page.get_by_label("Title", exact=True).fill("The old station")
