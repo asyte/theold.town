@@ -197,6 +197,52 @@ async def test_invalid_version_actions(
     assert color.checked_against_original_at is None
 
 
+@pytest.mark.parametrize("kind", ["colorized", "restored"])
+async def test_altered_web_copies_cannot_replace_original(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str], kind: str
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    files = get_storage().namespace("pontiac")
+    original_data = await files.get(original.storage_key)
+    assert (await upload(client, photo, kind, PROJECT, width=1024)).status_code == 303
+    asset = await get_version(db_session, kind)
+    review = f"{path}/versions/{asset.id}/review"
+    assert (await client.post(review, data={"original_id": str(original.id)})).status_code == 303
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    checked_at = asset.checked_against_original_at
+    assert checked_at is not None
+
+    private = await files.get(asset.storage_key)
+    initial_size = await files.size()
+    for label in ("1024", "640", "320", "thumb", "og"):
+        downloaded = await files.get(asset.derivative_keys[label])
+        assert downloaded != private
+        result = await client.post(
+            f"/photos?replace={original.id}", headers=CONFIRMED, content=downloaded
+        )
+        assert result.status_code == 422
+        assert "A restored or colorized image cannot replace the original." in result.text
+
+    assert await files.size() == initial_size
+    assert photo.is_public and not queue
+
+    # A previously downloaded copy still belongs to the same altered version.
+    saved = await files.get(asset.derivative_keys["1024"])
+    assert (await client.post(path + "/unpublish")).status_code == 303
+    await run_jobs(queue)
+    assert not asset.derivative_keys and (await files.size()).public == 0
+    result = await client.post(f"/photos?replace={original.id}", headers=CONFIRMED, content=saved)
+    assert result.status_code == 422 and "cannot replace" in result.text
+    assert (await get_version(db_session, "original")).id == original.id
+    assert await files.get(original.storage_key) == original_data
+    await db_session.refresh(asset)
+    assert asset.checked_against_original_at == checked_at
+    assert asset.checked_against_original_by == photo.created_by
+    assert not queue
+
+
 async def test_live_replacements_and_review(
     client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
 ) -> None:
