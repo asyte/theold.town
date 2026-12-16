@@ -18,7 +18,6 @@ from app.models.photo import (
     PermissionDocument,
     Photograph,
     PhotoMove,
-    PhotoStatus,
     WebFileSet,
 )
 from app.storage import IMMUTABLE, NamespaceStorage, get_storage
@@ -74,7 +73,7 @@ async def _published(db: AsyncSession, asset_id: uuid.UUID) -> tuple[ImageAsset,
     """Lock in the same order as a status change, then re-read the version."""
     row = (
         await db.execute(
-            select(Photograph.status, Municipality.storage_key)
+            select(Photograph.is_public.label("published"), Municipality.storage_key)
             .select_from(Photograph)
             .join(Municipality, Municipality.id == Photograph.municipality_id)
             .join(ImageAsset, ImageAsset.photograph_id == Photograph.id)
@@ -82,7 +81,7 @@ async def _published(db: AsyncSession, asset_id: uuid.UUID) -> tuple[ImageAsset,
             .with_for_update(of=Photograph)
         )
     ).one_or_none()
-    if row is None or row.status != PhotoStatus.PUBLISHED:
+    if row is None or not row.published:
         return None
     asset = await db.get(ImageAsset, asset_id, with_for_update=True, populate_existing=True)
     if asset is None:
@@ -188,7 +187,6 @@ async def update_web_images(asset_id: str) -> None:
 @job(name="app.images.reconcile_web_images")
 async def reconcile_web_images() -> None:
     """Recover a lost enqueue, a dead worker, or a deletion that outlived its retries."""
-    published = Photograph.status == PhotoStatus.PUBLISHED
     async with job_session() as db:
         for photo_id in await db.scalars(select(PhotoMove.photograph_id)):
             enqueue(move_photo, str(photo_id), dedupe_key=str(photo_id))
@@ -196,7 +194,7 @@ async def reconcile_web_images() -> None:
             select(ImageAsset.id)
             .join(Photograph)
             .where(
-                published,
+                Photograph.is_public,
                 or_(
                     ImageAsset.derivative_status.in_(
                         [DerivativeStatus.ABSENT, DerivativeStatus.PENDING]
@@ -212,7 +210,7 @@ async def reconcile_web_images() -> None:
             select(WebFileSet.asset_id)
             .outerjoin(ImageAsset, ImageAsset.id == WebFileSet.asset_id)
             .outerjoin(Photograph, Photograph.id == ImageAsset.photograph_id)
-            .where(or_(Photograph.id.is_(None), ~published))
+            .where(or_(Photograph.id.is_(None), ~Photograph.is_public))
         )
         for key in [*retired, *unfinished]:
             enqueue(update_web_images, str(key), dedupe_key=str(key))

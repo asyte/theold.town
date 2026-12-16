@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ _("Cannot publish photo") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="{{ path }}">{{ _("Back to photo") }}</a></p>
+<h1>{{ _("Cannot publish photo") }}</h1>
+<div class="error-summary" role="alert" aria-labelledby="publish-errors" tabindex="-1" data-focus-on-load>
+  <h2 class="error-summary__title" id="publish-errors">{{ _("Before you can publish") }}</h2>
+  <ul class="error-summary__list">
+  {% for message, target in problems %}
+    <li>{% if target %}<a href="{{ path }}/{{ target }}">{{ message }}</a>{% else %}{{ message }}{% endif %}</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endblock %}

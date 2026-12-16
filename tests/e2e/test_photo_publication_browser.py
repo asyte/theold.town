@@ -1,0 +1,71 @@
+"""Fix a blocked publication from its checklist and take the photo back down."""
+
+import pytest
+import pyvips
+from axe_playwright_python.sync_playwright import Axe
+from conftest import run_db
+from dbsupport import add_municipality
+from playwright.sync_api import Page, expect
+from sqlalchemy.ext.asyncio import AsyncSession
+from test_map_settings_browser import signed_in
+
+from app.images.jobs import update_web_images
+
+__all__ = ["signed_in"]
+
+
+def test_publish(
+    signed_in: Page, live_server: str, database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def add(db: AsyncSession) -> None:
+        await add_municipality(db, "pontiac")
+
+    run_db(database_url, add)
+    queued: list[str] = []
+    monkeypatch.setattr(update_web_images, "apply_async", lambda args: queued.extend(args))
+    page = signed_in
+    page.goto(live_server + "/photos")
+    page.get_by_label("Original image").set_input_files(
+        {
+            "name": "station.jpg",
+            "mimeType": "image/jpeg",
+            "buffer": pyvips.Image.black(800, 400).jpegsave_buffer(),
+        }
+    )
+    page.get_by_label("I have the right").check()
+    page.get_by_role("button", name="Upload original").click()
+    publish = page.get_by_role("button", name="Publish photo", exact=True)
+    publish.click()
+    expect(page.locator(".error-summary")).to_be_focused()
+    expect(page.locator(".error-summary li")).to_have_count(5)
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("link", name="Add alt text").click()
+    page.get_by_label("Alt text").fill("Passengers board a train.")
+    page.get_by_label("Archival source").select_option("new")
+    page.get_by_label("Source name").fill("Town library")
+    page.get_by_label("Rights status").select_option("public_domain")
+    page.get_by_label("Basis", exact=True).select_option("public_domain")
+    page.get_by_role("button", name="Save draft").last.click()
+    expect(page.get_by_text("Draft saved.")).to_be_visible()
+    page.get_by_role("link", name="Place photo").click()
+    page.get_by_label("Subject latitude").fill("42.64")
+    page.get_by_label("Subject longitude").fill("-83.29")
+    page.get_by_role("button", name="Save placement").first.click()
+    expect(page.get_by_text("Placement saved.")).to_be_visible()
+    page.get_by_role("link", name="Back to photo").click()
+    page.set_viewport_size({"width": 375, "height": 800})
+    publish.click()
+    expect(page.get_by_text("Photo published.")).to_be_visible()
+    assert len(queued) == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("link", name="Unpublish photo").click()
+    page.get_by_role("button", name="Unpublish photo").click()
+    expect(page.get_by_text("Photo unpublished.")).to_be_visible()
+    assert len(queued) == 2 and queued[0] == queued[1]
+    page.get_by_role("link", name="Archive photo").click()
+    page.get_by_role("button", name="Archive photo").click()
+    expect(page.get_by_text("Photo archived.")).to_be_visible()
+    expect(publish).to_have_count(0)

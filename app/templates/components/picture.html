@@ -8,7 +8,7 @@
 {%- endmacro %}
 
 {% macro picture(photo, asset, files, alt, sizes="100vw") -%}
-  {% if photo.status == "published" and asset.photograph_id == photo.id and asset.web_widths %}
+  {% if photo.is_public and asset.photograph_id == photo.id and asset.web_widths %}
     <picture>
       <source type="image/webp" srcset="{{ srcset(asset, files) }}" sizes="{{ sizes }}">
       <img src="{{ files.public_url(asset.derivative_keys[asset.web_widths[0]|string]) }}"

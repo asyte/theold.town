@@ -556,7 +556,7 @@
   max-width: 100%;
 }
 
-.photo-original {
+.site-main > .photo-original {
   max-width: 100%;
   height: auto;
 }

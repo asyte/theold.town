@@ -142,6 +142,7 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "town": town,
             "warning": warning,
             "moving": await db.get(PhotoMove, photo.id) is not None,
+            "transitions": photo.status.admin_transitions,
         },
         headers={"Cache-Control": PRIVATE_DEFAULT},
     )
@@ -152,9 +153,7 @@ async def regenerate(
     request: Request, photo_id: uuid.UUID, db: Database, user: Editor
 ) -> RedirectResponse:
     statement = (
-        select(Photograph)
-        .where(Photograph.id == photo_id, Photograph.status == PhotoStatus.PUBLISHED)
-        .with_for_update()
+        select(Photograph).where(Photograph.id == photo_id, Photograph.is_public).with_for_update()
     )
     photo = await db.scalar(scope_to_user(statement, user, Photograph.municipality_id))
     if photo is None:

@@ -5,18 +5,35 @@
 {% block content %}
 <p><a href="/photos">{{ _("New photo") }}</a></p>
 <h1>{{ heading }}</h1>
+{% if photo.is_public %}<p>{{ _("Published") }}</p>
+{% elif photo.status == "unpublished" %}<p>{{ _("Unpublished") }}</p>
+{% elif photo.status == "archived" %}<p>{{ _("Archived") }}</p>
+{% elif photo.status == "hidden_by_claim" %}<p>{{ _("Hidden by a copyright claim") }}</p>
+{% endif %}
 <p>{{ town.name }} · {{ _("Stored as WebP, %(width)s×%(height)s px", width=asset.stored_width, height=asset.stored_height) }}</p>
 {% if warning %}<p class="flash flash--info">{{ warning }}</p>{% endif %}
 {% if moving %}<p role="status">{{ _("Moving private files. You can replace the image once the move finishes.") }}</p>{% endif %}
-<p class="page-actions">
+<div class="page-actions">
   {% if photo.status == "draft" %}
   <a class="button" href="/photos/{{ photo.id }}/edit">{{ _("Edit photo") }}</a>
   <a class="button button--secondary" href="/photos/{{ photo.id }}/placement">{{ _("Place photo") }}</a>
   {% endif %}
   <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
   {% if warning and not moving %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
-</p>
-{% if photo.status == "published" %}
+  {% if "published" in transitions %}
+  <form action="/photos/{{ photo.id }}/publish" method="post">
+    {{ csrf_field() }}
+    {{ button(_("Publish photo")) }}
+  </form>
+  {% endif %}
+  {% if "unpublished" in transitions %}
+  <a class="button button--secondary" href="/photos/{{ photo.id }}/unpublish">{{ _("Unpublish photo") }}</a>
+  {% endif %}
+  {% if "archived" in transitions %}
+  <a href="/photos/{{ photo.id }}/archive">{{ _("Archive photo") }}</a>
+  {% endif %}
+</div>
+{% if photo.is_public %}
 <form action="/photos/{{ photo.id }}/regenerate" method="post" class="page-actions">
   {{ csrf_field() }}
   {{ button(_("Regenerate web copies"), kind="secondary") }}
