@@ -903,9 +903,9 @@ async def _change_status(
     elif status is MunicipalityStatus.ARCHIVED:
         municipality.archived_at = utc_now()
     await record_activity(db, action, municipality, actor=user, before=before)
+    flash(request, message % {"name": municipality.name})
     await db.commit()
     forget_municipality_hosts(request)
-    flash(request, message % {"name": municipality.name})
     return RedirectResponse(edit_path(municipality.id), status_code=303)
 
 
