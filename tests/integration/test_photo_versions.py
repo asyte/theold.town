@@ -172,6 +172,31 @@ async def test_defaults_order_and_delete(
     )
 
 
+async def test_invalid_version_actions(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}/versions"
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    today = await get_version(db_session, "present_day")
+    review = f"{path}/{today.id}/review"
+    data = {"original_id": str(original.id)}
+    assert (await client.get(review)).status_code == 404
+    assert (await client.post(review, data=data)).status_code == 404
+    for asset, code in [(original, 404), (today, 409)]:
+        response = await client.post(f"{path}/{asset.id}/move", data={"direction": "down"})
+        assert response.status_code == code
+    assert (await upload(client, photo, "colorized", PROJECT)).status_code == 303
+    color = await get_version(db_session, "colorized")
+    review = f"{path}/{color.id}/review"
+    fake = await client.post(review, data={"original_id": str(today.id)})
+    assert fake.status_code == 409
+    photo.use_permission.scope = PermissionScope.DISPLAY_ONLY
+    await db_session.commit()
+    assert (await client.post(review, data=data)).status_code == 403
+    assert color.checked_against_original_at is None
+
+
 async def test_live_replacements_and_review(
     client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
 ) -> None:
