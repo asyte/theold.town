@@ -9,7 +9,7 @@ import pytest
 import pyvips
 
 from app.config import get_settings
-from app.images import ImageError, prepare_image
+from app.images import ImageError, prepare_image, web_images
 from app.images.upload import FileTooLarge, store_original
 from app.storage import get_storage
 
@@ -52,6 +52,60 @@ def test_orientation(tmp_path: Path) -> None:
     image = prepare_image(path, max_pixels=200_000, edge=400)
     assert (image.received_width, image.received_height) == (600, 300)
     assert (image.width, image.height) == (200, 400)
+
+
+def test_web_copies_are_upright_and_anonymous(tmp_path: Path) -> None:
+    # Left half white, right half black. Orientation 6 puts white at the top.
+    scan = pyvips.Image.black(900, 450, bands=3).draw_rect(
+        [255, 255, 255], 0, 0, 450, 450, fill=True
+    )
+    scan.set_type(pyvips.GValue.gint_type, "orientation", 6)
+    scan.set_type(pyvips.GValue.gstr_type, "exif-ifd3-GPSLatitude", "42/1 38/1 0/1")
+    scan.set_type(pyvips.GValue.gstr_type, "exif-ifd3-GPSLatitudeRef", "N")
+    scan.set_type(pyvips.GValue.gstr_type, "exif-ifd0-Model", "Private camera")
+    scan.set_type(pyvips.GValue.blob_type, "xmp-data", b"<x:xmpmeta>Private</x:xmpmeta>")
+    jpeg = scan.jpegsave_buffer()
+    source = pyvips.Image.new_from_buffer(jpeg, "")
+    assert source.get("exif-ifd3-GPSLatitude").startswith("42/1")
+    assert source.get("orientation") == 6 and source.get("xmp-data")
+    path = tmp_path / "scan"
+    path.write_bytes(jpeg)
+    private = prepare_image(path, max_pixels=500_000, edge=2400).original.read_bytes()
+    for data in (jpeg, private):
+        copies = web_images(data)
+        assert copies.keys() == {"320", "450", "thumb", "og"}
+        for label, encoded in copies.items():
+            output = pyvips.Image.new_from_buffer(encoded, "")
+            assert output.interpretation == "srgb"
+            assert output.get("vips-loader").startswith("jpeg" if label == "og" else "webp")
+            assert not any(
+                name.startswith(("exif", "xmp", "iptc", "orientation", "icc-profile", "comment"))
+                for name in output.get_fields()
+            )
+            assert b"Private" not in encoded
+            if label == "og":
+                assert (output.width, output.height) == (1200, 630)
+            elif label == "thumb":
+                assert (output.width, output.height) == (320, 320)
+            else:
+                assert (output.width, output.height) == (int(label), 2 * int(label))
+            assert output(output.width // 2, output.height // 4)[0] > 240
+            assert output(output.width // 2, output.height * 3 // 4)[0] < 15
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected"),
+    [(99, 47, [99]), (640, 960, [320, 640]), (2600, 400, [320, 640, 1024, 1600, 2400])],
+)
+def test_web_widths(width: int, height: int, expected: list[int]) -> None:
+    copies = web_images(pyvips.Image.black(width, height, bands=4).webpsave_buffer())
+    assert [int(key) for key in copies if key.isdecimal()] == expected
+    for key, data in copies.items():
+        image = pyvips.Image.new_from_buffer(data, "")
+        if key == "thumb":
+            assert image.width == image.height == min(320, width, height)
+        elif key != "og":
+            assert image.width == int(key) <= width
 
 
 @pytest.mark.parametrize(

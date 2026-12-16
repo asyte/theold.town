@@ -1,14 +1,27 @@
 {% extends "admin/base.html" %}
-{% block title %}{{ _("Draft photo") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% from "admin/macros.html" import button with context %}
+{% set heading = _("Draft photo") if photo.status == "draft" else (photo.title or _("Photo")) %}
+{% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <p><a href="/photos">{{ _("New photo") }}</a></p>
-<h1>{{ _("Draft photo") }}</h1>
+<h1>{{ heading }}</h1>
 <p>{{ town.name }} · {{ _("Stored as WebP, %(width)s×%(height)s px", width=asset.stored_width, height=asset.stored_height) }}</p>
 {% if warning %}<p class="flash flash--info">{{ warning }}</p>{% endif %}
 <p class="page-actions">
   <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
   {% if warning %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
 </p>
+{% if photo.status == "published" %}
+<form action="/photos/{{ photo.id }}/regenerate" method="post" class="page-actions">
+  {{ csrf_field() }}
+  {{ button(_("Regenerate web copies"), kind="secondary") }}
+  {% if asset.derivative_status == "failed" %}
+  <span role="alert">{{ _("Could not generate web copies of the original.") }}</span>
+  {% elif asset.derivative_status != "ready" %}
+  <span role="status">{{ _("Preparing web copies…") }}</span>
+  {% endif %}
+</form>
+{% endif %}
 <img class="photo-original" src="/photos/{{ photo.id }}/original"
      width="{{ asset.stored_width }}" height="{{ asset.stored_height }}"
      alt="{{ photo.alt_text or _('Uploaded original') }}">

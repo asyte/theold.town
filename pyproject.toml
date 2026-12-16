@@ -12,6 +12,8 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi",
+    # HTTP requests to external services, including CDN cache purges.
+    "httpx",
     # uvicorn[standard] without uvloop, which has no Windows build: listing the
     # extras one by one keeps the pins the same whether pip-compile runs on
     # Windows (developers) or Linux (Dependabot).
@@ -52,7 +54,6 @@ theoldtown = "app.cli:main"
 dev = [
     "pytest",
     "pytest-asyncio",
-    "httpx",
     "ruff",
     "mypy",
     "pre-commit",

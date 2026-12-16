@@ -4,6 +4,10 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterable, AsyncIterator, Iterable
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import batched
+
+import httpx
+from pydantic import SecretStr
 
 from app.storage.keys import Area, Key, check_namespace, make_key, parse_key
 
@@ -129,9 +133,21 @@ class Storage(ABC):
     @abstractmethod
     async def _signed_url(self, key: Key, seconds: int) -> str: ...
 
-    async def purge(self, urls: Iterable[str]) -> None:  # noqa: B027 (optional hook)
-        """Ask the CDN to drop its copies of these public URLs (after a delete or
-        unpublish). Without a CDN there is nothing to do; M1.031 adds the CDN's API."""
+    cloudflare: tuple[str, SecretStr] | None = None
+
+    async def purge(self, urls: Iterable[str]) -> None:
+        """Purge by URL after origin deletion. Propagate failures for job retry."""
+        if self.cloudflare is None:
+            return
+        zone, token = self.cloudflare
+        endpoint = f"https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache"
+        headers = {"Authorization": f"Bearer {token.get_secret_value()}"}
+        async with httpx.AsyncClient(timeout=10) as client:
+            for batch in batched(urls, 100):
+                response = await client.post(endpoint, headers=headers, json={"files": batch})
+                response.raise_for_status()
+                if response.json().get("success") is not True:
+                    raise StorageError("Cloudflare did not accept the purge")
 
     async def close(self) -> None:  # noqa: B027 (optional hook)
         """Release connections. Called when the app or worker stops."""

@@ -105,6 +105,8 @@ class Settings(BaseSettings):
     s3_private_bucket: str | None = None
     s3_public_bucket: str | None = None
     cdn_base_url: str | None = None
+    cloudflare_zone_id: str | None = Field(default=None, pattern=r"^[a-fA-F0-9]{32}$")
+    cloudflare_purge_token: SecretStr | None = None
 
     # --- Map tiles -----------------------------------------------------------
     # The `pmtiles` program (scripts/install-pmtiles.py puts it in .venv), and the
@@ -191,6 +193,13 @@ class Settings(BaseSettings):
             missing = [n.upper() for n in required if getattr(self, n) is None]
             if missing:
                 problems.append(f"STORAGE_BACKEND=s3 also needs {', '.join(missing)}")
+
+        if (self.cloudflare_zone_id or self.cloudflare_purge_token) and not (
+            self.cdn_base_url and self.cloudflare_zone_id and self.cloudflare_purge_token
+        ):
+            problems.append(
+                "Cloudflare purge needs CDN_BASE_URL, CLOUDFLARE_ZONE_ID and CLOUDFLARE_PURGE_TOKEN"
+            )
 
         if self.smtp_host is not None and self.smtp_from is None:
             problems.append("SMTP_HOST is set, so SMTP_FROM is needed too")
