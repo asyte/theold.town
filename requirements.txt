@@ -118,7 +118,9 @@ kombu==5.7.0
 mako==1.4.3
     # via alembic
 markdown-it-py==4.3.0
-    # via rich
+    # via
+    #   rich
+    #   theold-town (pyproject.toml)
 markupsafe==3.0.4
     # via
     #   jinja2
@@ -130,6 +132,8 @@ multidict==6.9.1
     #   aiobotocore
     #   aiohttp
     #   yarl
+nh3==0.3.8
+    # via theold-town (pyproject.toml)
 opentelemetry-api==1.46.1
     # via fastapi
 packaging==26.3

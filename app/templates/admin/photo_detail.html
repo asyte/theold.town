@@ -7,9 +7,11 @@
 <h1>{{ heading }}</h1>
 <p>{{ town.name }} · {{ _("Stored as WebP, %(width)s×%(height)s px", width=asset.stored_width, height=asset.stored_height) }}</p>
 {% if warning %}<p class="flash flash--info">{{ warning }}</p>{% endif %}
+{% if moving %}<p role="status">{{ _("Moving private files. You can replace the image once the move finishes.") }}</p>{% endif %}
 <p class="page-actions">
+  {% if photo.status == "draft" %}<a class="button" href="/photos/{{ photo.id }}/edit">{{ _("Edit photo") }}</a>{% endif %}
   <a class="button button--secondary" href="/photos/{{ photo.id }}/original?download=true">{{ _("Download original") }}</a>
-  {% if warning %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
+  {% if warning and not moving %}<a class="button button--secondary" href="/photos/{{ photo.id }}/replace">{{ _("Replace image") }}</a>{% endif %}
 </p>
 {% if photo.status == "published" %}
 <form action="/photos/{{ photo.id }}/regenerate" method="post" class="page-actions">

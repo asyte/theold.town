@@ -258,6 +258,17 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
             self.rights_status = RightsStatus.CREATIVE_COMMONS
 
 
+class PhotoMove(Base):
+    """Previous private storage location until the worker finishes the transfer."""
+
+    __tablename__ = "photo_move"
+
+    photograph_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("photograph.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[str]
+
+
 class WebFileSet(Base):
     """Everything a worker might have written, including interrupted uploads.
 
@@ -330,7 +341,8 @@ class UsePermission(Base):
     photograph_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("photograph.id", ondelete="CASCADE"), primary_key=True
     )
-    basis: Mapped[PermissionBasis] = mapped_column(_enum(PermissionBasis))
+    # A draft may have evidence before the basis has been established.
+    basis: Mapped[PermissionBasis | None] = mapped_column(_enum(PermissionBasis))
     granted_by: Mapped[str | None]
     granted_on: Mapped[date | None]
     scope: Mapped[PermissionScope | None] = mapped_column(_enum(PermissionScope))

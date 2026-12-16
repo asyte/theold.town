@@ -29,9 +29,16 @@ from app.images.upload import WEBP, FileTooLarge, discard, store_original
 from app.jobs import enqueue
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
-from app.models.photo import DerivativeStatus, ImageAsset, ImageKind, Photograph, PhotoStatus
+from app.models.photo import (
+    DerivativeStatus,
+    ImageAsset,
+    ImageKind,
+    Photograph,
+    PhotoMove,
+    PhotoStatus,
+)
 from app.models.user import User
-from app.storage import PRIVATE_DEFAULT, StorageDep
+from app.storage import PRIVATE_DEFAULT, NamespaceStorage, Storage, StorageDep
 from app.templating import templates
 
 router = APIRouter(prefix="/photos", route_class=site_route(SiteKind.ADMIN))
@@ -116,7 +123,7 @@ async def new_photo(request: Request, db: Database, user: Editor, settings: Conf
 
 
 @router.get("/{photo_id}")
-async def photo_detail(request: Request, original: Original) -> HTMLResponse:
+async def photo_detail(request: Request, original: Original, db: Database) -> HTMLResponse:
     photo, asset, town = original
     _ = gettext(request)
     warning = None
@@ -129,7 +136,13 @@ async def photo_detail(request: Request, original: Original) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "admin/photo_detail.html",
-        {"photo": photo, "asset": asset, "town": town, "warning": warning},
+        {
+            "photo": photo,
+            "asset": asset,
+            "town": town,
+            "warning": warning,
+            "moving": await db.get(PhotoMove, photo.id) is not None,
+        },
         headers={"Cache-Control": PRIVATE_DEFAULT},
     )
 
@@ -156,6 +169,24 @@ async def regenerate(
     return RedirectResponse(f"/photos/{photo.id}", status_code=303)
 
 
+async def private_files(
+    db: AsyncSession, storage: Storage, photo_id: uuid.UUID, namespace: str, key: str
+) -> NamespaceStorage:
+    """The caller checks current ownership, even while files are in the previous folder."""
+    files = storage.namespace(namespace)
+    if await files.exists(key):
+        return files
+    move = await db.get(PhotoMove, photo_id)
+    if move:
+        previous = storage.namespace(move.source)
+        if await previous.exists(key):
+            return previous
+    # A worker can finish between checking the target and reading the move.
+    if await files.exists(key):
+        return files
+    raise HTTPException(404)
+
+
 @router.get("/{photo_id}/original")
 @router.get("/{photo_id}/thumbnail")
 async def private_image(
@@ -174,10 +205,8 @@ async def private_image(
         if selected is None:
             raise HTTPException(404)
         asset = selected
-    files = storage.namespace(town.storage_key)
     key = asset.thumbnail_key if request.url.path.endswith("/thumbnail") else asset.storage_key
-    if not await files.exists(key):
-        raise HTTPException(404)
+    files = await private_files(db, storage, photo.id, town.storage_key, key)
     headers = {"Cache-Control": PRIVATE_DEFAULT, "X-Robots-Tag": "noindex"}
     if download:
         headers["Content-Disposition"] = f'attachment; filename="{asset.id}.webp"'
@@ -264,6 +293,8 @@ async def upload(
                     select(ImageAsset.id).where(ImageAsset.photograph_id == photo.id)
                 )
                 if current is None or list(versions) != [old.id]:
+                    raise HTTPException(409)
+                if await db.get(PhotoMove, photo.id):
                     raise HTTPException(409)
                 await db.delete(old)
                 await db.flush()

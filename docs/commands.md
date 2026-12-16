@@ -33,7 +33,8 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 | List the jobs the worker knows | `python -m app.jobs list` |
 | Queue the sample job (the worker logs `ping: hello`) | `python -m app.jobs ping hello` |
 | Queue a job by name (arguments as JSON) | `python -m app.jobs enqueue app.jobs.purge_old_failed_jobs` |
-| Recover missed web image jobs and retry outstanding removals (also runs every five minutes) | `python -m app.jobs enqueue app.images.reconcile_web_images` |
+| Recover missed web image jobs, draft moves and outstanding removals (also runs every five minutes) | `python -m app.jobs enqueue app.images.reconcile_web_images` |
+| Retry a pending private file move for one draft (use its photograph UUID) | `python -m app.jobs enqueue app.images.move_photo PHOTO_ID` |
 | Retry one failed image or remove its retired files (use the image asset UUID) | `python -m app.jobs enqueue app.images.update_web_images ASSET_ID` |
 | Run only a worker (as `Procfile.dev` does) | `celery -A app.jobs worker --pool=solo` |
 | Run only beat | `celery -A app.jobs beat` |

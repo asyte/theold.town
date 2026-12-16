@@ -12,10 +12,54 @@ from app.db import utc_now
 from app.images import web_images
 from app.jobs import enqueue, job, job_session
 from app.models.municipality import Municipality
-from app.models.photo import DerivativeStatus, ImageAsset, Photograph, PhotoStatus, WebFileSet
+from app.models.photo import (
+    DerivativeStatus,
+    ImageAsset,
+    PermissionDocument,
+    Photograph,
+    PhotoMove,
+    PhotoStatus,
+    WebFileSet,
+)
 from app.storage import IMMUTABLE, NamespaceStorage, get_storage
 
 STALE_AFTER = timedelta(minutes=15)
+
+
+@job(name="app.images.move_photo")
+async def move_photo(photo_id: str) -> None:
+    """Only committed moves count. A redelivery resumes at the first missing file."""
+    key = uuid.UUID(photo_id)
+    storage = get_storage()
+    async with job_session() as db:
+        namespace = await db.scalar(
+            select(Municipality.storage_key)
+            .join(Photograph, Photograph.municipality_id == Municipality.id)
+            .where(Photograph.id == key)
+            .with_for_update(of=Photograph)
+        )
+        move = await db.get(PhotoMove, key)
+        if move is None or namespace is None:
+            return
+        source = storage.namespace(move.source)
+        target = storage.namespace(namespace)
+        assets = await db.scalars(select(ImageAsset).where(ImageAsset.photograph_id == key))
+        documents = await db.scalars(
+            select(PermissionDocument).where(PermissionDocument.photograph_id == key)
+        )
+        paths = [doc.storage_key for doc in documents]
+        for asset in assets:
+            paths.append(asset.storage_key)
+            if await source.exists(asset.thumbnail_key):
+                paths.append(asset.thumbnail_key)
+        for path in paths:
+            if not await target.exists(path):
+                info = await source.head(path)
+                await target.put(path, source.stream(path), content_type=info.content_type)
+        for path in paths:
+            await source.delete(path)
+        await db.delete(move)
+        await db.commit()
 
 
 async def _remove(files: NamespaceStorage, paths: set[str]) -> None:
@@ -146,6 +190,8 @@ async def reconcile_web_images() -> None:
     """Recover a lost enqueue, a dead worker, or a deletion that outlived its retries."""
     published = Photograph.status == PhotoStatus.PUBLISHED
     async with job_session() as db:
+        for photo_id in await db.scalars(select(PhotoMove.photograph_id)):
+            enqueue(move_photo, str(photo_id), dedupe_key=str(photo_id))
         unfinished = await db.scalars(
             select(ImageAsset.id)
             .join(Photograph)

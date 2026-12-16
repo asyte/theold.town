@@ -73,3 +73,33 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
         "naturalWidth", 1200
     )
     expect(page.get_by_role("link", name="Replace image")).to_have_count(0)
+
+    page.get_by_role("link", name="Edit photo").click()
+    page.get_by_label("Title", exact=True).fill("The old station")
+    page.get_by_label("Text", exact=True).fill("A **steam train** arrives.")
+    page.get_by_text("Live preview").click()
+    expect(page.locator("#rendered-text strong")).to_have_text("steam train")
+    page.get_by_label("Date precision").select_option("range")
+    page.get_by_label("Date or start").fill("1910")
+    page.get_by_label("End of range").fill("1900")
+    page.get_by_label("Archival source").select_option("new")
+    page.get_by_label("Source name").fill("Station archive")
+    page.get_by_label("Basis", exact=True).select_option("permission_granted")
+    expect(page.get_by_text("The owner said", exact=False)).to_be_visible()
+    page.get_by_label("Permission documents").set_input_files(
+        {"name": "letter.txt", "mimeType": "text/plain", "buffer": b"Granted"}
+    )
+    save = page.get_by_role("button", name="Save draft").last
+    save.click()
+    expect(page.locator(".error-summary")).to_be_focused()
+    expect(page.locator("#date-end-error")).to_contain_text("on or after")
+    page.get_by_label("End of range").fill("1920")
+    save.click()
+    expect(page.get_by_text("Draft saved.")).to_be_visible()
+    expect(page.get_by_role("link", name="Download letter.txt")).to_be_visible()
+    expect(page.locator("#date-end")).to_have_value("1920")
+    expect(page.get_by_label("Title", exact=True)).to_have_value("The old station")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.set_viewport_size({"width": 375, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

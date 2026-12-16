@@ -578,3 +578,63 @@
 #upload-error:empty {
   display: none;
 }
+
+/* Keep the original beside the fields while describing it. */
+.photo-edit {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.photo-reference img {
+  display: block;
+  max-height: 45vh;
+  object-fit: contain;
+}
+
+.photo-reference nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-block: var(--space-3);
+}
+
+.photo-edit h2:first-child {
+  margin-block-start: 0;
+}
+
+.photo-edit .form__field > :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.photo-edit details,
+.private-permission,
+#new-source {
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-inline-start: 3px solid var(--color-accent);
+  margin-block-end: var(--space-3);
+}
+
+.photo-edit summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+#rendered-text pre {
+  white-space: pre-wrap;
+}
+
+@media (min-width: 48rem) {
+  .photo-edit {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--space-5);
+  }
+
+  .photo-reference {
+    position: sticky;
+    top: var(--space-3);
+  }
+}
