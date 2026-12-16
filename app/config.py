@@ -87,6 +87,11 @@ class Settings(BaseSettings):
     outline_buffer_metres: int = Field(default=200, ge=0, le=5000)
     outline_max_km2: int = Field(default=10_000, gt=0)
 
+    # WebP's largest dimension is 16,383 pixels.
+    max_image_edge: int = Field(default=2400, gt=0, le=16_383)
+    max_image_bytes: int = Field(default=512 * 1024 * 1024, gt=0)
+    max_image_pixels: int = Field(default=150_000_000, gt=0)
+
     # Only for new restorations and colorizations made by the project.
     derivative_license: CreativeCommons = CreativeCommons.CC0
 

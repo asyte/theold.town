@@ -55,7 +55,10 @@ botocore==1.40.61
 celery==5.7.0
     # via theold-town (pyproject.toml)
 cffi==2.1.1
-    # via argon2-cffi-bindings
+    # via
+    #   argon2-cffi-bindings
+    #   pyvips
+    #   pyvips-binary
 click==8.5.1
     # via
     #   celery
@@ -151,6 +154,10 @@ python-dotenv==1.2.4
     #   theold-town (pyproject.toml)
 python-multipart==0.0.34
     # via theold-town (pyproject.toml)
+pyvips==3.2.0
+    # via theold-town (pyproject.toml)
+pyvips-binary==8.18.8
+    # via pyvips
 pyyaml==6.0.4
     # via theold-town (pyproject.toml)
 redis==8.2.0

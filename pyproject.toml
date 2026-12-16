@@ -36,6 +36,8 @@ dependencies = [
     "argon2-cffi",
     # Form fields in routes (FastAPI's Form); the sign-in form first.
     "python-multipart",
+    # Image processing, including libvips on Windows and Linux.
+    "pyvips[binary]",
     # The setup and recovery command line (app/cli.py, `theoldtown`).
     "typer",
     # Needed by typer (and by pytest and build) on Windows only; listed so the pins
@@ -129,6 +131,10 @@ warn_unreachable = true
 # asyncpg ships no type hints; it is used directly only by scripts/devdb.py
 # (the app reaches it through SQLAlchemy).
 module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pyvips"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

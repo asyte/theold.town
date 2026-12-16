@@ -103,7 +103,7 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M1.029](M1/closed/M1.029-photo-data-model.md) | Photograph, image asset, location and source models | M1.022 |
-| [M1.030](M1/M1.030-image-upload.md) | Image upload and original storage | M1.029 M1.021 M1.012 |
+| [M1.030](M1/closed/M1.030-image-upload.md) | Image upload and original storage | M1.029 M1.021 M1.012 |
 | [M1.031](M1/M1.031-web-derivatives.md) | Web image copies with EXIF removed | M1.030 M1.011 |
 | [M1.032](M1/M1.032-photo-metadata-editing.md) | Photo metadata editing | M1.029 M1.021 M1.020 |
 | [M1.033](M1/M1.033-photo-placement-editor.md) | Photo placement editor (subject, camera cone, viewing spot) | M1.032 M1.026 |

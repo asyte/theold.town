@@ -87,6 +87,8 @@ cffi==2.1.1
     # via
     #   argon2-cffi-bindings
     #   cryptography
+    #   pyvips
+    #   pyvips-binary
 cfgv==3.5.0
     # via pre-commit
 charset-normalizer==3.5.3
@@ -302,6 +304,10 @@ python-dotenv==1.2.4
     #   theold-town (pyproject.toml)
 python-multipart==0.0.34
     # via theold-town (pyproject.toml)
+pyvips==3.2.0
+    # via theold-town (pyproject.toml)
+pyvips-binary==8.18.8
+    # via pyvips
 pyyaml==6.0.4
     # via
     #   moto

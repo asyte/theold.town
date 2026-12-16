@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-15 15:21+0000\n"
+"POT-Creation-Date: 2026-12-16 00:08+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -448,6 +448,58 @@ msgstr ""
 msgid "%(name)s is unarchived. It is a draft until it is published again."
 msgstr ""
 
+#: app/admin/photos.py app/templates/admin/municipalities.html
+msgid "Photos"
+msgstr ""
+
+#: app/admin/photos.py
+#, python-format
+msgid ""
+"This image is %(width)s×%(height)s px. It will be resized automatically "
+"to %(limit)s px on its longest side and may lose some detail. If the "
+"result looks bad, resize the image yourself and upload it again."
+msgstr ""
+
+#: app/admin/photos.py app/templates/admin/base.html
+msgid "Choose a municipality"
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Replace image?"
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Uploading a new original will delete the current image from this draft."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Choose replacement"
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Confirm that you have the right to share this photo."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Choose a municipality."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Image replaced."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "Photo saved as a draft."
+msgstr ""
+
+#: app/admin/photos.py
+msgid "This exact file is already in this municipality."
+msgstr ""
+
+#: app/admin/photos.py app/templates/admin/photo_upload.html
+msgid "This file is too large. Choose a smaller file."
+msgstr ""
+
 #: app/admin/routes.py app/templates/admin/home.html
 msgid "Dashboard"
 msgstr ""
@@ -469,6 +521,22 @@ msgstr ""
 msgid "Do not repeat the same character or short pattern."
 msgstr ""
 
+#: app/images/__init__.py
+msgid "Choose a JPEG, PNG, TIFF or WebP image."
+msgstr ""
+
+#: app/images/__init__.py
+msgid "This image has too many pixels. Choose a smaller scan."
+msgstr ""
+
+#: app/images/__init__.py
+msgid "This server cannot read this HEIC image. Convert it to JPEG or PNG first."
+msgstr ""
+
+#: app/images/__init__.py
+msgid "This image could not be read. Check the file and try again."
+msgstr ""
+
 #: app/templates/base.html
 msgid "Skip to main content"
 msgstr ""
@@ -488,7 +556,9 @@ msgstr ""
 #: app/templates/admin/municipalities.html
 #: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html
-#: app/templates/admin/municipality_map.html app/templates/admin/sign_in.html
+#: app/templates/admin/municipality_map.html
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+#: app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -606,7 +676,7 @@ msgid "Filter the activity log"
 msgstr ""
 
 #: app/templates/admin/activity.html app/templates/admin/activity_entry.html
-#: app/templates/admin/base.html
+#: app/templates/admin/base.html app/templates/admin/photo_upload.html
 msgid "Municipality"
 msgstr ""
 
@@ -722,10 +792,6 @@ msgid "Sign out"
 msgstr ""
 
 #: app/templates/admin/base.html
-msgid "Choose a municipality"
-msgstr ""
-
-#: app/templates/admin/base.html
 msgid "Switch"
 msgstr ""
 
@@ -733,7 +799,7 @@ msgstr ""
 msgid "The Old Town admin panel"
 msgstr ""
 
-#: app/templates/admin/confirm.html
+#: app/templates/admin/confirm.html app/templates/admin/photo_upload.html
 msgid "Cancel"
 msgstr ""
 
@@ -823,10 +889,6 @@ msgstr ""
 
 #: app/templates/admin/municipalities.html
 msgid "Status"
-msgstr ""
-
-#: app/templates/admin/municipalities.html
-msgid "Photos"
 msgstr ""
 
 #: app/templates/admin/municipalities.html
@@ -1232,6 +1294,93 @@ msgstr ""
 
 #: app/templates/admin/municipality_map.html
 msgid "Save map settings"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Draft photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+msgid "New photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+#, python-format
+msgid "Stored as WebP, %(width)s×%(height)s px"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Download original"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
+msgid "Replace image"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Uploaded original"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+#, python-format
+msgid ""
+"Keep your full-resolution scan. The Old Town keeps a WebP copy up to "
+"%(edge)s px on its longest side."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Uploading and processing the image…"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Upload failed. Check your connection or reload the page and try again."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid ""
+"The browser could not read this image’s dimensions. The server will check"
+" the file and resize it if necessary."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Municipality for this photo"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Original image"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid ""
+"Choose a JPEG, PNG, TIFF or WebP file. HEIC requires a decoder on the "
+"server."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid ""
+"I have the right to share this photo on The Old Town. This lets The Old "
+"Town display it and does not change who owns it or its license."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Upload original"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Turn on JavaScript to upload an image."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Create a municipality before uploading a photo."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+msgid "Recent photos"
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+#, python-format
+msgid "Open photo %(number)s"
 msgstr ""
 
 #: app/templates/admin/sign_in.html
