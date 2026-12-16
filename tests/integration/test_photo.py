@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 import pytest_asyncio
-from dbsupport import add_municipality
+from dbsupport import add_municipality, downgrade, upgrade
 from geoalchemy2 import WKTElement
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
@@ -28,6 +28,7 @@ from app.models.photo import (
     Photograph,
     PhotoStatus,
     UsePermission,
+    WebFileSet,
     derivatives_allowed,
 )
 from app.models.user import User, UserRole
@@ -95,6 +96,23 @@ def _asset(photo: Photograph, kind: ImageKind, **fields: object) -> ImageAsset:
         file_size=123456,
         **fields,
     )
+
+
+async def test_migrate_altered_web_checksums(db_session: AsyncSession, photo: Photograph) -> None:
+    version = _asset(photo, ImageKind.RESTORED)
+    version.derivative_keys = {"320": f"web/{version.id}/320-{'b' * 24}.webp"}
+    pending = WebFileSet(
+        asset_id=version.id, namespace="pontiac", paths=[f"web/{version.id}/og-{'c' * 24}.jpg"]
+    )
+    db_session.add_all([version, pending])
+    await db_session.flush()
+    connection = await db_session.connection()
+    await connection.run_sync(downgrade, "59a756dc1fe3")
+    await connection.run_sync(upgrade)
+    await db_session.refresh(version)
+    assert version.matches_upload("b" * 64)
+    assert version.matches_upload("c" * 64)
+    assert not version.matches_upload("d" * 64)
 
 
 async def test_unique_original_and_multiple_versions(

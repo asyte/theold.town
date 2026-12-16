@@ -13,6 +13,7 @@ from app.images import web_images
 from app.jobs import enqueue, job, job_session
 from app.models.municipality import Municipality
 from app.models.photo import (
+    ALTERED,
     DerivativeStatus,
     ImageAsset,
     PermissionDocument,
@@ -107,12 +108,11 @@ async def _running(
     return asset
 
 
-def _names(asset_id: uuid.UUID, images: dict[str, bytes]) -> dict[str, str]:
+def _names(asset_id: uuid.UUID, checksums: dict[str, str]) -> dict[str, str]:
     keys = {}
-    for label, data in images.items():
-        digest = hashlib.sha256(data).hexdigest()[:24]
+    for label, digest in checksums.items():
         suffix = "jpg" if label == "og" else "webp"
-        keys[label] = f"web/{asset_id}/{label}-{digest}.{suffix}"
+        keys[label] = f"web/{asset_id}/{label}-{digest[:24]}.{suffix}"
     return keys
 
 
@@ -156,8 +156,10 @@ async def update_web_images(asset_id: str) -> None:
 
             # Read and encode without holding a lock that would delay a takedown.
             images = await asyncio.to_thread(web_images, await files.get(source))
-            keys = _names(key, images)
-            if await _running(db, key, namespace, source) is None:
+            checksums = {label: hashlib.sha256(data).hexdigest() for label, data in images.items()}
+            keys = _names(key, checksums)
+            active = await _running(db, key, namespace, source)
+            if active is None:
                 return
             record = await db.get(WebFileSet, key, populate_existing=True)
             if record is None:
@@ -166,6 +168,8 @@ async def update_web_images(asset_id: str) -> None:
             # Register candidates before the first write. Even a killed worker
             # leaves all the paths a later takedown needs, including old sizes.
             record.paths = sorted(set(record.paths).union(keys.values()))
+            if active.kind in ALTERED:
+                active.web_checksums = sorted(set(active.web_checksums).union(checksums.values()))
             await db.commit()
 
             active = await _running(db, key, namespace, source)

@@ -16,7 +16,6 @@ KINDS = {
     ImageKind.COLORIZED: N_("Colorized"),
     ImageKind.PRESENT_DAY: N_("Present-day"),
 }
-ALTERED = (ImageKind.RESTORED, ImageKind.COLORIZED)
 NO_ALTERATIONS = N_(
     "The owner\u2019s permission or the photo\u2019s license does not allow altered versions."
 )

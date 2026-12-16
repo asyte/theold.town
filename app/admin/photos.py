@@ -21,7 +21,7 @@ from app.admin import photo_list
 from app.admin.nav import NavItem, navigation
 from app.admin.photo_form import RIGHTS, date_label
 from app.admin.shell import confirmation_page, current_municipality_id, flash
-from app.admin.version_form import ALTERED, KINDS, NO_ALTERATIONS, describe_version
+from app.admin.version_form import KINDS, NO_ALTERATIONS, describe_version
 from app.auth.authorization import (
     can_access_municipality,
     require_admin,
@@ -40,6 +40,7 @@ from app.markdown import render_markdown
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
 from app.models.photo import (
+    ALTERED,
     ArchivalSource,
     DerivativeStatus,
     ImageAsset,
@@ -367,10 +368,7 @@ async def _attach_version(
         raise HTTPException(409)
     asset.sort_order = old.sort_order
     if asset.kind == ImageKind.ORIGINAL:
-        if any(
-            v.kind in ALTERED and asset.checksum in (v.checksum, v.stored_checksum)
-            for v in versions
-        ):
+        if any(v.kind in ALTERED and v.matches_upload(asset.checksum) for v in versions):
             raise ImageError(N_("A restored or colorized image cannot replace the original."))
         for version in versions:
             if version.kind in ALTERED and version.checked_against_original_at:

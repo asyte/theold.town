@@ -76,6 +76,9 @@ class ImageKind(enum.StrEnum):
     PRESENT_DAY = "present_day"
 
 
+ALTERED = (ImageKind.RESTORED, ImageKind.COLORIZED)
+
+
 class DerivativeStatus(enum.StrEnum):
     ABSENT = "absent"  # Drafts have no public copies.
     PENDING = "pending"
@@ -216,6 +219,7 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "image_asset"
+    __activity_exclude__ = ("web_checksums",)
     __table_args__ = (
         Index(
             "uq_image_asset_original",
@@ -272,6 +276,15 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     # Actual WebP widths, "thumb" and "og" mapped to namespace-relative keys.
     derivative_keys: Mapped[dict[str, str]] = mapped_column(JSONB, server_default="{}")
+    # A downloaded copy of an altered version can outlive its public URL.
+    web_checksums: Mapped[list[str]] = mapped_column(ARRAY(String(64)), server_default="{}")
+
+    def matches_upload(self, checksum: str) -> bool:
+        """Recognize the source, private WebP and generated web copies."""
+        # For older copies only the first 24 hex digits survived in the filename.
+        return checksum in (self.checksum, self.stored_checksum) or checksum.startswith(
+            tuple(self.web_checksums)
+        )
 
     @property
     def needs_review(self) -> bool:

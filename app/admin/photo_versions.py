@@ -12,14 +12,21 @@ from app.activity import record_activity, snapshot
 from app.admin.photo_publication import LockedPhoto
 from app.admin.photos import Database, Editor, Original, version_for_photo
 from app.admin.shell import confirmation_page, flash
-from app.admin.version_form import ALTERED, KINDS, NO_ALTERATIONS
+from app.admin.version_form import KINDS, NO_ALTERATIONS
 from app.db import utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import gettext
 from app.images.upload import discard
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
-from app.models.photo import ImageAsset, ImageKind, Photograph, PhotoMove, derivatives_allowed
+from app.models.photo import (
+    ALTERED,
+    ImageAsset,
+    ImageKind,
+    Photograph,
+    PhotoMove,
+    derivatives_allowed,
+)
 from app.storage import PRIVATE_DEFAULT, StorageDep
 from app.templating import templates
 
