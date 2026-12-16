@@ -52,6 +52,19 @@ class PhotoStatus(enum.StrEnum):
     ARCHIVED = "archived"
     HIDDEN_BY_CLAIM = "hidden_by_claim"
 
+    @property
+    def admin_transitions(self) -> tuple["PhotoStatus", ...]:
+        """Only the copyright process may enter or leave HIDDEN_BY_CLAIM."""
+        match self:
+            case PhotoStatus.DRAFT:
+                return PhotoStatus.PUBLISHED, PhotoStatus.ARCHIVED
+            case PhotoStatus.PUBLISHED:
+                return PhotoStatus.UNPUBLISHED, PhotoStatus.ARCHIVED
+            case PhotoStatus.UNPUBLISHED:
+                return (PhotoStatus.ARCHIVED,)
+            case PhotoStatus.ARCHIVED | PhotoStatus.HIDDEN_BY_CLAIM:
+                return ()
+
 
 class ImageKind(enum.StrEnum):
     ORIGINAL = "original"
@@ -188,6 +201,15 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
         lazy="raise", cascade="all, delete-orphan", passive_deletes=True
     )
 
+    @hybrid_property
+    def is_public(self) -> bool:
+        return self.status == PhotoStatus.PUBLISHED
+
+    @is_public.inplace.expression
+    @classmethod
+    def _is_public_expression(cls) -> ColumnElement[bool]:
+        return cls.status == PhotoStatus.PUBLISHED
+
 
 class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "image_asset"
@@ -228,7 +250,9 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     stored_height: Mapped[int]
     mime_type: Mapped[str]
     file_size: Mapped[int] = mapped_column(BigInteger)
-    is_ai_generated: Mapped[bool] = mapped_column(server_default=false())
+    # For colorizations, False explicitly labels a non-AI interpretation.
+    # None means the editor has not chosen a label yet.
+    is_ai_generated: Mapped[bool | None]
     checked_against_original_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
     checked_against_original_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     made_by_project: Mapped[bool] = mapped_column(server_default=false())
@@ -298,7 +322,7 @@ def _publication_changes(session: Session, context: object, instances: object) -
             continue
         # Serialize with publication workers before touching any asset rows.
         session.scalar(select(Photograph.id).where(Photograph.id == photo.id).with_for_update())
-        published = photo not in session.deleted and photo.status == PhotoStatus.PUBLISHED
+        published = photo not in session.deleted and photo.is_public
         for asset in session.scalars(
             select(ImageAsset).where(ImageAsset.photograph_id == photo.id)
         ):
@@ -320,7 +344,7 @@ def _publication_changes(session: Session, context: object, instances: object) -
             parent = new_photos.get(version.photograph_id) or session.get(
                 Photograph, version.photograph_id
             )
-            if parent is not None and parent.status == PhotoStatus.PUBLISHED:
+            if parent is not None and parent.is_public:
                 version.derivative_keys = {}
                 version.derivative_status = DerivativeStatus.PENDING
                 affected.add(version.id)

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 03:12+0000\n"
+"POT-Creation-Date: 2026-12-16 07:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -150,14 +150,16 @@ msgid "Uploaded"
 msgstr ""
 
 #: app/admin/activity.py app/admin/municipalities.py
+#: app/templates/admin/photo_detail.html
 msgid "Published"
 msgstr ""
 
-#: app/admin/activity.py
+#: app/admin/activity.py app/templates/admin/photo_detail.html
 msgid "Unpublished"
 msgstr ""
 
 #: app/admin/activity.py app/admin/municipalities.py
+#: app/templates/admin/photo_detail.html
 msgid "Archived"
 msgstr ""
 
@@ -624,6 +626,105 @@ msgstr ""
 msgid "Placement saved."
 msgstr ""
 
+#: app/admin/photo_publication.py
+msgid "Photo published."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Photo unpublished."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Photo archived."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Choose an archival source."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Choose a rights status."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Record the basis for showing this photo."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Enter who granted permission."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Enter the date permission was granted."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "The uploader must confirm the right to share this photo."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Add alt text describing the photo."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Place the subject on the map."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Wait for the private files to finish moving."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "This photo needs an original image."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "The rights or permission do not allow restored or colorized versions."
+msgstr ""
+
+#: app/admin/photo_publication.py
+#, python-format
+msgid "The private copy of image %(number)s is missing or incomplete."
+msgstr ""
+
+#: app/admin/photo_publication.py
+#, python-format
+msgid "Label image %(number)s as an AI or non-AI color interpretation."
+msgstr ""
+
+#: app/admin/photo_publication.py
+#, python-format
+msgid "A named reviewer must check image %(number)s against the original."
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Unpublish photo?"
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid ""
+"Visitors will lose access to this photo. Its private files and history "
+"will be kept."
+msgstr ""
+
+#: app/admin/photo_publication.py app/templates/admin/photo_detail.html
+msgid "Unpublish photo"
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid "Archive photo?"
+msgstr ""
+
+#: app/admin/photo_publication.py
+msgid ""
+"Archived photos cannot be published. The private files and history will "
+"be kept."
+msgstr ""
+
+#: app/admin/photo_publication.py app/templates/admin/photo_detail.html
+msgid "Archive photo"
+msgstr ""
+
 #: app/admin/photos.py app/templates/admin/municipalities.html
 msgid "Photos"
 msgstr ""
@@ -735,7 +836,8 @@ msgstr ""
 #: app/templates/admin/municipality_map.html
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 #: app/templates/admin/photo_placement.html
-#: app/templates/admin/photo_upload.html app/templates/admin/sign_in.html
+#: app/templates/admin/photo_publish.html app/templates/admin/photo_upload.html
+#: app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -1487,6 +1589,10 @@ msgid "New photo"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
+msgid "Hidden by a copyright claim"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
 #, python-format
 msgid "Stored as WebP, %(width)s×%(height)s px"
 msgstr ""
@@ -1513,6 +1619,10 @@ msgid "Replace image"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
+msgid "Publish photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
 msgid "Regenerate web copies"
 msgstr ""
 
@@ -1530,6 +1640,7 @@ msgid "Uploaded original"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
+#: app/templates/admin/photo_publish.html
 msgid "Back to photo"
 msgstr ""
 
@@ -1918,6 +2029,14 @@ msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid "Direction is estimated"
+msgstr ""
+
+#: app/templates/admin/photo_publish.html
+msgid "Cannot publish photo"
+msgstr ""
+
+#: app/templates/admin/photo_publish.html
+msgid "Before you can publish"
 msgstr ""
 
 #: app/templates/admin/photo_upload.html
