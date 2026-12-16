@@ -74,8 +74,16 @@ async def app_clients(
     db_session: AsyncSession, settings: Settings
 ) -> AsyncIterator[tuple[AsyncClient, AsyncClient]]:
     """A client on the admin host, and one for the public sites (any host)."""
+
+    async def request_session() -> AsyncIterator[AsyncSession]:
+        # Share the test transaction, but discard uncommitted changes after each request.
+        async with AsyncSession(
+            bind=db_session.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        ) as session:
+            yield session
+
     app = create_app(settings)
-    app.dependency_overrides[get_session] = lambda: db_session
+    app.dependency_overrides[get_session] = request_session
     transport = ASGITransport(app=app)
     async with (
         AsyncClient(transport=transport, base_url=ADMIN_ORIGIN) as admin_client,
@@ -497,6 +505,17 @@ async def test_publish_rechecks_tiles_after_the_page_was_opened(
     assert await entries(db_session, ready_draft.id) == []
 
 
+async def status_page(client: AsyncClient, page: str, message: str) -> str:
+    """The redirected page shows the confirmation once. Refreshing clears it from view."""
+    first = await client.get(page)
+    assert first.status_code == 200
+    assert first.text.count(message) == 1
+    refreshed = await client.get(page)
+    assert refreshed.status_code == 200
+    assert message not in refreshed.text
+    return first.text
+
+
 async def test_publish_and_unpublish_change_the_public_site_at_once(
     client: AsyncClient,
     public: AsyncClient,
@@ -513,11 +532,10 @@ async def test_publish_and_unpublish_change_the_public_site_at_once(
     await db_session.refresh(ready_draft)
     published_at = ready_draft.published_at
     assert published_at is not None and ready_draft.status is MunicipalityStatus.PUBLISHED
-    published = await client.get(page)
-    assert "Pontiac is published." in published.text
-    assert f'<a href="{site}">{site}</a>' in published.text
-    assert f'href="{page}/unpublish"' in published.text
-    assert f'action="{page}/publish"' not in published.text
+    published = await status_page(client, page, "Pontiac is published.")
+    assert f'<a href="{site}">{site}</a>' in published
+    assert f'href="{page}/unpublish"' in published
+    assert f'action="{page}/publish"' not in published
 
     confirm = await client.get(f"{page}/unpublish")
     assert confirm.status_code == 200
@@ -532,7 +550,8 @@ async def test_publish_and_unpublish_change_the_public_site_at_once(
     await db_session.refresh(ready_draft)
     assert ready_draft.status is MunicipalityStatus.DRAFT
     assert ready_draft.published_at == published_at
-    assert "Changing the subdomain breaks links" in (await client.get(page)).text
+    draft = await status_page(client, page, "Pontiac is now a draft.")
+    assert "Changing the subdomain breaks links" in draft
     first, second = await entries(db_session, ready_draft.id)
     assert [first.action, second.action] == [ActivityAction.PUBLISHED, ActivityAction.UNPUBLISHED]
     assert first.actor_id == second.actor_id == admin.id
@@ -552,6 +571,7 @@ async def test_stale_publication_actions_leave_status_and_activity_alone(
     for action in ("unpublish", "publish", "publish", "archive", "publish", "unpublish"):
         response = await post_form(client, page, f"{page}/{action}", {})
         assert (response.status_code, response.headers["location"]) == (303, page)
+    await db_session.refresh(ready_draft)
     assert ready_draft.status is MunicipalityStatus.ARCHIVED
     assert [entry.action for entry in await entries(db_session, ready_draft.id)] == [
         ActivityAction.PUBLISHED,
@@ -583,12 +603,14 @@ async def test_archiving_asks_first_and_is_recorded(
     [entry] = await entries(db_session, pontiac.id)
     assert entry.action is ActivityAction.ARCHIVED
     assert entry.after is not None and entry.after["status"] == "archived"
-    edit_page = (await client.get(page)).text
-    assert "Pontiac is archived." in edit_page
+    edit_page = await status_page(client, page, "Pontiac is archived.")
     assert "Status: Archived" in edit_page
 
     response = await post_form(client, page, f"{page}/unarchive", {})
-    assert response.status_code == 303
+    assert (response.status_code, response.headers["location"]) == (303, page)
+    await status_page(
+        client, page, "Pontiac is unarchived. It is a draft until it is published again."
+    )
     await db_session.refresh(pontiac)
     assert pontiac.status is MunicipalityStatus.DRAFT
     assert [entry.action for entry in await entries(db_session, pontiac.id)] == [
