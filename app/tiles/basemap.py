@@ -166,7 +166,7 @@ def extract(
 ) -> None:
     """Cut the area (`bbox` or `region`; the whole world if neither) from zoom
     `min_zoom` (default 0) to `max_zoom` out of `source`, a build's URL or a local
-    PMTiles file, into `output`, and check the result. Raises `BasemapError`.
+    PMTiles file. Replace `output` only after verification succeeds. Raises `BasemapError`.
 
     Blocks while `pmtiles` runs: from async code use `asyncio.to_thread`."""
     if bbox is not None and region is not None:
@@ -174,8 +174,10 @@ def extract(
     if not 0 <= max_zoom <= 15 or (min_zoom is not None and not 0 <= min_zoom <= max_zoom):
         raise ValueError(f"bad zoom levels: {min_zoom} to {max_zoom}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as folder:
-        command = [settings.pmtiles_bin, "extract", source, str(output), "--quiet"]
+    # Keep the temporary archive on the same filesystem for an atomic replacement.
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        archive = Path(folder) / "extract.pmtiles"
+        command = [settings.pmtiles_bin, "extract", source, str(archive), "--quiet"]
         command.append(f"--maxzoom={max_zoom}")
         if min_zoom is not None:
             command.append(f"--minzoom={min_zoom}")
@@ -184,10 +186,13 @@ def extract(
         if region is not None:
             command.append(f"--region={_region_file(region, Path(folder))}")
         result = _run(command, timeout)
-    if result.returncode != 0:
-        output.unlink(missing_ok=True)
-        raise BasemapError(f"pmtiles extract failed: {_failure(result)}")
-    verify(output, settings)
+        if result.returncode != 0:
+            raise BasemapError(f"pmtiles extract failed: {_failure(result)}")
+        verify(archive, settings)
+        try:
+            archive.replace(output)
+        except OSError as exc:
+            raise BasemapError(f"cannot replace {output}: {exc}") from exc
 
 
 def verify(path: Path, settings: Settings) -> None:
