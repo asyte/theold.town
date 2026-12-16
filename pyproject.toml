@@ -24,6 +24,9 @@ dependencies = [
     "watchfiles",
     "websockets",
     "jinja2",
+    # Render editor Markdown, then sanitize the HTML against an allowlist.
+    "markdown-it-py",
+    "nh3",
     "pydantic-settings",
     "asyncpg",
     "sqlalchemy[asyncio]>=2.0",

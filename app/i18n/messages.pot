@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 00:49+0000\n"
+"POT-Creation-Date: 2026-12-16 01:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -448,6 +448,150 @@ msgstr ""
 msgid "%(name)s is unarchived. It is a draft until it is published again."
 msgstr ""
 
+#: app/admin/photo_edit.py
+msgid "No source selected"
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Add a new source"
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Not recorded"
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Choose a license"
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Remove invalid characters from this field."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Choose a source from this municipality or a shared source."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Choose a nonempty document with a valid filename."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Choose documents totaling at most 10 MiB."
+msgstr ""
+
+#: app/admin/photo_edit.py app/admin/photos.py
+msgid "Choose a municipality."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Wait for the previous move to finish."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid "Draft saved."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Unknown"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Exact date"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Month"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Year"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Decade"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Range"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Public domain"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Probably public domain"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Creative Commons"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "In copyright with permission"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Owned by the municipality"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Open license"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Permission granted"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Unknown, risk accepted"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Display only"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Display and altered versions"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Enter a valid end date."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Use the same date format for both ends."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "The end must be on or after the start."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Enter a valid date in the selected format."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Choose one of the listed options."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Choose the Creative Commons license."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Enter a valid permission date."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Enter the name of the new source."
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Enter a full web address starting with https:// or http://."
+msgstr ""
+
 #: app/admin/photos.py app/templates/admin/municipalities.html
 msgid "Photos"
 msgstr ""
@@ -482,10 +626,6 @@ msgstr ""
 
 #: app/admin/photos.py
 msgid "Confirm that you have the right to share this photo."
-msgstr ""
-
-#: app/admin/photos.py
-msgid "Choose a municipality."
 msgstr ""
 
 #: app/admin/photos.py
@@ -561,8 +701,8 @@ msgstr ""
 #: app/templates/admin/municipality_find.html
 #: app/templates/admin/municipality_form.html
 #: app/templates/admin/municipality_map.html
-#: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
-#: app/templates/admin/sign_in.html
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_upload.html app/templates/admin/sign_in.html
 msgid "The Old Town admin"
 msgstr ""
 
@@ -1062,6 +1202,7 @@ msgid "Change the subdomain anyway"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
+#: app/templates/admin/photo_edit.html
 msgid "Description"
 msgstr ""
 
@@ -1318,6 +1459,14 @@ msgid "Stored as WebP, %(width)s×%(height)s px"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
+msgid "Moving private files. You can replace the image once the move finishes."
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Edit photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
 msgid "Download original"
 msgstr ""
 
@@ -1337,8 +1486,269 @@ msgstr ""
 msgid "Preparing web copies…"
 msgstr ""
 
-#: app/templates/admin/photo_detail.html
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
 msgid "Uploaded original"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Back to photo"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Save a draft at any time. Leave unknown details blank and mark estimates."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Could not save the draft. Check your connection and try again."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Photo details"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Date and addresses"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Source and rights"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Permission"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Save draft"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Title"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Text"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Write a caption or a longer story. Markdown supports *italics*, **bold**,"
+" lists and links. HTML appears as text."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Could not load the preview."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Live preview"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Alt text"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Describe what a person can see, including the main subject and its "
+"surroundings. Aim for one or two sentences, about 125 characters."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Date precision"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Date or start of range"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Use 1924-05-17 for a day, 1924-05 for a month, 1924 for a year or 1920s "
+"for a decade."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "End of range"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Use the same precision as the start. Both dates are included."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "This date is an estimate"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Historical address"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Current address"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Photographer"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Archival source"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Source name"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Collection"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Call number or catalog ID"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Source URL"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Source attribution"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Source notes"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Rights status"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Use the photo’s own rights statement. Record permission to show it "
+"separately below."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Creative Commons license"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Rights holder"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Rights note"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Credit line"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Include any credit required by the license."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Permission to show this photo"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Private"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Only the admin and this municipality’s representatives can see these "
+"details and documents."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Basis"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Public domain means no copyright limits display. Record how you "
+"established this."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"An open license allows display under its terms. Check the license and "
+"include any required credit."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"The owner said we may show the photo. It stays theirs, so keep the rights"
+" status they set."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"The municipality holds the copyright. Owning a print alone does not "
+"establish this."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"The rights remain uncertain. Explain what you checked and why you accept "
+"the risk of display."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Granted by"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Date granted"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Scope"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Private notes"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+#, python-format
+msgid "Download %(name)s"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+#, python-format
+msgid "Delete %(name)s when I save this draft"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Permission documents"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Attach up to 10 letters or emails per save, totaling at most 10 MiB."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Choose up to 10 nonempty files totaling at most 10 MiB."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Turn on JavaScript to attach documents and preview Markdown."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Photo municipality"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid ""
+"Changing the municipality transfers this photo and its private documents "
+"to the new municipality. Its representatives will have access "
+"immediately."
 msgstr ""
 
 #: app/templates/admin/photo_upload.html

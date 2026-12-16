@@ -1,0 +1,110 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import input, textarea, select, checkbox, error_summary, button with context %}
+{% set path = "/photos/" ~ photo.id %}
+{% block title %}{{ _("Edit photo") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block content %}
+<p><a href="{{ path }}">{{ _("Back to photo") }}</a></p>
+<h1>{{ _("Edit photo") }}</h1>
+<p>{{ _("Save a draft at any time. Leave unknown details blank and mark estimates.") }}</p>
+{{ error_summary(errors) }}
+<form id="photo-edit" class="form photo-edit" action="{{ path }}/edit" method="post" novalidate
+      data-failed="{{ _('Could not save the draft. Check your connection and try again.') }}">
+  {{ csrf_field() }}
+  <div class="photo-reference">
+    <img src="{{ path }}/original" alt="{{ photo.alt_text or _('Uploaded original') }}">
+    <nav aria-label="{{ _('Photo details') }}">
+      <a href="#description">{{ _("Description") }}</a>
+      <a href="#history">{{ _("Date and addresses") }}</a>
+      <a href="#provenance">{{ _("Source and rights") }}</a>
+      <a href="#permission">{{ _("Permission") }}</a>
+    </nav>
+    {{ button(_("Save draft")) }}
+    <p class="field-error" role="alert" id="save-error"></p>
+  </div>
+  <div>
+    <h2 id="description">{{ _("Description") }}</h2>
+    {{ input("title", _("Title"), form.title, errors=errors) }}
+    {{ textarea("text", _("Text"), form.text, errors=errors, attrs={"rows": 6},
+        hint=_("Write a caption or a longer story. Markdown supports *italics*, **bold**, lists and links. HTML appears as text.")) }}
+    <details id="preview" data-url="{{ path }}/preview" data-error="{{ _('Could not load the preview.') }}">
+      <summary>{{ _("Live preview") }}</summary>
+      <div id="rendered-text" aria-live="polite"></div>
+    </details>
+    {{ textarea("alt_text", _("Alt text"), form.alt_text, errors=errors, attrs={"rows": 3},
+        hint=_("Describe what a person can see, including the main subject and its surroundings. Aim for one or two sentences, about 125 characters.")) }}
+
+    <h2 id="history">{{ _("Date and addresses") }}</h2>
+    {{ select("date_mode", _("Date precision"), dates, form.date_mode, errors=errors) }}
+    <div id="known-date">
+      {{ input("date_start", _("Date or start of range"), form.date_start, errors=errors,
+          hint=_("Use 1924-05-17 for a day, 1924-05 for a month, 1924 for a year or 1920s for a decade.")) }}
+      <div id="range-end">
+        {{ input("date_end", _("End of range"), form.date_end, errors=errors,
+            hint=_("Use the same precision as the start. Both dates are included.")) }}
+      </div>
+      {{ checkbox("date_is_estimate", _("This date is an estimate"), checked=form.date_is_estimate) }}
+    </div>
+    {{ input("historical_address", _("Historical address"), form.historical_address, errors=errors) }}
+    {{ input("current_address", _("Current address"), form.current_address, errors=errors) }}
+
+    <h2 id="provenance">{{ _("Source and rights") }}</h2>
+    {{ input("photographer", _("Photographer"), form.photographer, errors=errors) }}
+    {{ select("source", _("Archival source"), sources, form.source, errors=errors) }}
+    <div id="new-source">
+      {{ input("source_name", _("Source name"), form.source_name, errors=errors) }}
+      {{ input("source_collection", _("Collection"), form.source_collection, errors=errors) }}
+      {{ input("source_identifier", _("Call number or catalog ID"), form.source_identifier, errors=errors) }}
+      {{ input("source_url", _("Source URL"), form.source_url, type="url", errors=errors) }}
+      {{ textarea("source_attribution", _("Source attribution"), form.source_attribution, errors=errors) }}
+      {{ textarea("source_notes", _("Source notes"), form.source_notes, errors=errors) }}
+    </div>
+    {{ select("rights_status", _("Rights status"), rights, form.rights_status, errors=errors,
+        hint=_("Use the photo’s own rights statement. Record permission to show it separately below.")) }}
+    <div id="cc-license">
+      {{ select("license", _("Creative Commons license"), licenses, form.license, errors=errors) }}
+    </div>
+    {{ input("rights_holder", _("Rights holder"), form.rights_holder, errors=errors) }}
+    {{ textarea("rights_note", _("Rights note"), form.rights_note, errors=errors) }}
+    {{ input("credit", _("Credit line"), form.credit, errors=errors,
+        hint=_("Include any credit required by the license.")) }}
+
+    <section class="private-permission" aria-labelledby="permission">
+      <h2 id="permission">{{ _("Permission to show this photo") }}</h2>
+      <p><strong>{{ _("Private") }}</strong> · {{ _("Only the admin and this municipality’s representatives can see these details and documents.") }}</p>
+      {{ select("basis", _("Basis"), bases, form.basis, errors=errors) }}
+      <div id="basis-help" aria-live="polite">
+        <p data-basis="public_domain">{{ _("Public domain means no copyright limits display. Record how you established this.") }}</p>
+        <p data-basis="open_license">{{ _("An open license allows display under its terms. Check the license and include any required credit.") }}</p>
+        <p data-basis="permission_granted">{{ _("The owner said we may show the photo. It stays theirs, so keep the rights status they set.") }}</p>
+        <p data-basis="owned_by_municipality">{{ _("The municipality holds the copyright. Owning a print alone does not establish this.") }}</p>
+        <p data-basis="unknown_risk_accepted">{{ _("The rights remain uncertain. Explain what you checked and why you accept the risk of display.") }}</p>
+      </div>
+      {{ input("granted_by", _("Granted by"), form.granted_by, errors=errors) }}
+      {{ input("granted_on", _("Date granted"), form.granted_on, type="date", errors=errors) }}
+      {{ select("scope", _("Scope"), scopes, form.scope, errors=errors) }}
+      {{ textarea("notes", _("Private notes"), form.notes, errors=errors, attrs={"rows": 4}) }}
+      {% for doc in documents %}
+        <a href="{{ path }}/documents/{{ doc.id }}">{{ _("Download %(name)s", name=doc.filename) }}</a>
+        {{ checkbox("remove_document", _("Delete %(name)s when I save this draft", name=doc.filename),
+            value=doc.id, id="remove-" ~ doc.id, checked=doc.id|string in removed) }}
+      {% endfor %}
+      <div id="attachments" hidden>
+        {{ input("documents", _("Permission documents"), type="file", errors=errors,
+            hint=_("Attach up to 10 letters or emails per save, totaling at most 10 MiB."),
+            attrs={"multiple": true, "data-limit": limit, "data-error": _("Choose up to 10 nonempty files totaling at most 10 MiB.")}) }}
+      </div>
+      <noscript>{{ _("Turn on JavaScript to attach documents and preview Markdown.") }}</noscript>
+    </section>
+
+    {% if is_admin %}
+      {{ select("municipality_id", _("Photo municipality"), towns, form.municipality_id, errors=errors,
+          hint=_("Changing the municipality transfers this photo and its private documents to the new municipality. Its representatives will have access immediately.")) }}
+    {% endif %}
+    {{ button(_("Save draft")) }}
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ static_url('js/photo-edit.js') }}" defer></script>
+{% endblock %}
