@@ -112,7 +112,11 @@ def e2e_app(e2e_settings: Settings) -> FastAPI:
 def live_server(e2e_app: FastAPI) -> Iterator[str]:
     """The admin panel's URL, served by uvicorn in a thread."""
     port = free_port()
-    config = uvicorn.Config(e2e_app, host="127.0.0.1", port=port, log_level="warning")
+    # B002: Chromium can reset a map download on navigation. Bound the wait
+    # for connections so lifespan cleanup can run before the 10-second join.
+    config = uvicorn.Config(
+        e2e_app, host="127.0.0.1", port=port, log_level="warning", timeout_graceful_shutdown=5
+    )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
