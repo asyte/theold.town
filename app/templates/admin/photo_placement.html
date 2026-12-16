@@ -1,0 +1,98 @@
+{% extends "admin/base.html" %}
+{% from "admin/macros.html" import button, checkbox, error_summary, input with context %}
+{% from "components/map.html" import map, map_head, map_scripts with context %}
+{% set path = "/photos/" ~ photo.id %}
+{% set points = [
+  ("subject", _("Subject"), _("Clear subject")),
+  ("camera", _("Camera"), _("Clear camera")),
+  ("viewing_spot", _("Viewing spot"), _("Clear viewing spot"))
+] %}
+{% block title %}{{ _("Place photo") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block head %}
+{{ super() }}
+{% if tiles_url %}{{ map_head() }}{% endif %}
+{% endblock %}
+
+{% macro number(name, label, hint=none) %}
+{{ input(name, label, form.get(name, ""), type="number", hint=hint, errors=errors,
+         attrs={"step": "any", "autocomplete": "off"}) }}
+{% endmacro %}
+
+{% block content %}
+<p><a href="{{ path }}">{{ _("Back to photo") }}</a></p>
+<h1>{{ _("Place photo in %(name)s", name=town.name) }}</h1>
+{{ error_summary(errors) }}
+<form id="placement" method="post" action="{{ path }}/placement">
+  {{ csrf_field() }}
+  <div class="placement-overview">
+    <div class="photo-reference">
+      <img src="{{ path }}/thumbnail" alt="{{ photo.alt_text or _('Uploaded original') }}">
+      {% if photo.title %}<p><strong>{{ photo.title }}</strong></p>{% endif %}
+      <p>{{ _("Mark the subject, where the photographer stood and a safe public viewing spot. Leave unknown values blank.") }}</p>
+      <p data-help hidden>{{ _("Choose a point and click the map, or drag a marker. Drag the round handle to turn the camera and the square handle to change the width.") }}</p>
+      {{ button(_("Save placement")) }}
+    </div>
+    {% if tiles_url %}
+    <div>
+      <div data-tools hidden>
+        <div class="map-tools">
+          {% for name, label, clear in points %}
+          <button class="button button--secondary" type="button" data-place="{{ name }}" aria-pressed="false">
+            <span class="point-key point-key--{{ name }}"></span>{{ label }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+      {% if town.default_zoom is not none %}
+      {{ map(tiles_url, _("Photo placement map"), zoom=town.default_zoom, lat=latitude, lng=longitude, fit=false) }}
+      {% else %}
+      {{ map(tiles_url, _("Photo placement map")) }}
+      {% endif %}
+      <p class="form__hint" data-map-wait>{{ _("If the map is unavailable, enter coordinates below.") }}</p>
+      <div data-cone-info hidden>
+        <strong data-angles data-format="{{ _('Bearing %(bearing)s° · Field of view %(width)s°', bearing='{bearing}', width='{width}') }}"></strong>
+        <span data-preview>{{ _("The dashed preview uses north or 60° for missing angles. Only angles you set are saved.") }}</span>
+      </div>
+      <template id="cone">
+        <svg class="view-cone" viewBox="-130 -130 260 260" aria-hidden="true">
+          <path></path>
+          <line x1="0" y1="0" x2="0" y2="-120"></line>
+        </svg>
+      </template>
+    </div>
+    {% else %}
+    <p class="form-warning">{{ _("No map is available yet. Enter coordinates below.") }}</p>
+    {% endif %}
+  </div>
+  <div class="placement-points">
+    {% for name, label, clear in points %}
+    <section>
+      <h2><span class="point-key point-key--{{ name }}"></span>{{ label }}</h2>
+      {{ number(name ~ "_lat", _("%(point)s latitude", point=label)) }}
+      {{ number(name ~ "_lng", _("%(point)s longitude", point=label)) }}
+      {{ button(clear, kind="secondary", type="button", attrs={"data-clear": name, "hidden": true}) }}
+      {% if name == "viewing_spot" %}
+      {{ checkbox("same_as_camera", _("Same as camera"), checked=form.same_as_camera,
+                  hint=_("Uncheck to set a separate spot or leave it unknown.")) }}
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  <h2>{{ _("Camera angles") }}</h2>
+  <div class="map-view-fields">
+    {{ number("bearing", _("Bearing (°)"), _("Clockwise from north. East is 90°.")) }}
+    {{ number("field_of_view", _("Field of view (°)"), _("From 10° to 120°.")) }}
+    {{ number("tilt", _("Tilt (°)"), _("From −90° to 90°. Level is 0°.")) }}
+  </div>
+  <h2>{{ _("Accuracy") }}</h2>
+  {{ number("accuracy_metres", _("Location accuracy (metres)")) }}
+  {{ checkbox("location_is_estimate", _("Location is estimated"), checked=form.location_is_estimate) }}
+  {{ checkbox("direction_is_estimate", _("Direction is estimated"), checked=form.direction_is_estimate) }}
+  {{ button(_("Save placement")) }}
+</form>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script type="module" src="{{ static_url('js/photo-placement.js') }}"></script>
+{% if tiles_url %}{{ map_scripts() }}{% endif %}
+{% endblock %}

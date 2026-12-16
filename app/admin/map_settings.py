@@ -213,7 +213,7 @@ def _page(
     )
 
 
-async def _tiles_url(storage: Storage, municipality: Municipality) -> str | None:
+async def editor_tiles_url(storage: Storage, municipality: Municipality) -> str | None:
     """Use the active tiles if present, even while a replacement is being made."""
     if url := municipality_tiles_url(storage, municipality):
         return url
@@ -250,7 +250,7 @@ async def map_settings(
         municipality,
         saved,
         MapForm.of(saved),
-        await _tiles_url(storage, municipality),
+        await editor_tiles_url(storage, municipality),
     )
 
 
@@ -373,7 +373,7 @@ async def save_map_settings(
     if checked is None:
         if _parse(form.tile_areas) is None:
             form.tile_areas = saved.tile_areas  # the map cannot show what it cannot read
-        tiles_url = await _tiles_url(storage, municipality)
+        tiles_url = await editor_tiles_url(storage, municipality)
         return _page(request, settings, municipality, saved, form, tiles_url, status_code=400)
 
     before = snapshot(municipality)
