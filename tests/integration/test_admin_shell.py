@@ -9,6 +9,7 @@ confirmation.
 import re
 import uuid
 from collections.abc import AsyncIterator
+from html import unescape
 from html.parser import HTMLParser
 from typing import Annotated
 
@@ -20,6 +21,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from test_photo import _asset
 
 from app.admin.shell import (
     MunicipalityChoice,
@@ -31,6 +33,7 @@ from app.auth import passwords
 from app.config import get_settings
 from app.db import get_session
 from app.main import create_app
+from app.models.photo import ImageKind, Photograph
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 
@@ -259,6 +262,17 @@ async def test_the_status_region_is_there_without_messages(
 # Municipality switcher
 
 
+def switch_form(page: str, choice: MunicipalityChoice) -> dict[str, str]:
+    form = page.split('action="/municipality"', 1)[1].split("</form>", 1)[0]
+    target = re.search(r'name="next" value="([^"]+)"', form)
+    assert target is not None
+    return {
+        "csrf_token": csrf_token(form),
+        "municipality": str(choice.id),
+        "next": unescape(target.group(1)),
+    }
+
+
 async def test_no_switcher_without_municipalities(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
     assert "municipality-switcher" not in (await client.get("/")).text
@@ -301,14 +315,7 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     assert f'<option value="{DWIGHT.id}">Dwight</option>' in page
     assert (await client.get("/test/current")).text == "None"
 
-    response = await client.post(
-        "/municipality",
-        data={
-            "csrf_token": csrf_token(page),
-            "municipality": str(PONTIAC.id),
-            "next": "/activity?action=published",
-        },
-    )
+    response = await client.post("/municipality", data=switch_form(page, PONTIAC))
     assert (response.status_code, response.headers["location"]) == (
         303,
         "/activity?action=published",
@@ -318,6 +325,58 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     assert f'<option value="{PONTIAC.id}" selected>Pontiac</option>' in page
     assert "Choose a municipality" not in page
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
+
+
+async def switch_after_error(client: AsyncClient, page: str, expected: str) -> None:
+    response = await client.post(
+        "/municipality", data=switch_form(page, DWIGHT), follow_redirects=True
+    )
+    assert [r.status_code for r in response.history] == [303]
+    assert response.status_code == 200
+    assert response.url.path == expected
+    assert f'<option value="{DWIGHT.id}" selected>Dwight</option>' in response.text
+
+
+@pytest.mark.usefixtures("municipalities")
+@pytest.mark.parametrize("section", ["profile", "password"])
+async def test_switch_after_account_error(client: AsyncClient, admin: User, section: str) -> None:
+    await sign_in(client, admin)
+    token = csrf_token((await client.get("/account")).text)
+    fields = (
+        {"name": "   ", "email": admin.email}
+        if section == "profile"
+        else {"current_password": "wrong"}
+    )
+    error = await client.post(f"/account/{section}", data={"csrf_token": token, **fields})
+    assert error.status_code == 400
+    await switch_after_error(client, error.text, "/account")
+
+
+@pytest.mark.usefixtures("municipalities")
+async def test_switch_after_municipality_publish_error(client: AsyncClient, admin: User) -> None:
+    await sign_in(client, admin)
+    path = f"/municipalities/{PONTIAC.id}"
+    token = csrf_token((await client.get(path)).text)
+    error = await client.post(f"{path}/publish", data={"csrf_token": token})
+    assert error.status_code == 400
+    await switch_after_error(client, error.text, path)
+
+
+@pytest.mark.usefixtures("municipalities")
+async def test_switch_after_photo_publish_error(
+    client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    photo = Photograph(municipality_id=PONTIAC.id)
+    db_session.add(photo)
+    await db_session.flush()
+    db_session.add(_asset(photo, ImageKind.ORIGINAL))
+    await db_session.commit()
+    await sign_in(client, admin)
+    path = f"/photos/{photo.id}"
+    token = csrf_token((await client.get(path)).text)
+    error = await client.post(f"{path}/publish", data={"csrf_token": token})
+    assert error.status_code == 422
+    await switch_after_error(client, error.text, path)
 
 
 @pytest.mark.usefixtures("municipalities")

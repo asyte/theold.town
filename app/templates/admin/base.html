@@ -45,7 +45,7 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
     <option value="{{ choice.id }}"{% if choice.id == chosen %} selected{% endif %}>{{ choice.name }}</option>
     {% endfor %}
   </select>
-  <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+  <input type="hidden" name="next" value="{{ switch_url }}">
   <button class="button button--secondary" type="submit">{{ _("Switch") }}</button>
 </form>
 {% endif %}

@@ -8,6 +8,7 @@ Password managers: the password form carries the account's email in a hidden
 `username` field, so the manager knows which login to update; the current password
 is `current-password`, the new ones `new-password`, so it offers to generate one. -#}
 {% extends "admin/base.html" %}
+{% set post_return_url = "/account" %}
 {% from "admin/macros.html" import input, button, error_summary with context %}
 {% block title %}{{ _("Account settings") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
