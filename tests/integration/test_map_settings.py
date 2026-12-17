@@ -392,6 +392,56 @@ async def test_one_polygon_is_saved_as_a_multipolygon(
     assert (found["kind"], found["parts"]) == ("ST_MultiPolygon", 1)
 
 
+async def test_overlapping_areas_are_saved_as_their_union(
+    signed_in: AsyncClient, db_session: AsyncSession, pontiac: Municipality, queued: list[Any]
+) -> None:
+    northeast = {
+        "type": "Polygon",
+        "coordinates": [
+            [[-88.63, 40.88], [-88.61, 40.88], [-88.61, 40.90], [-88.63, 40.90], [-88.63, 40.88]]
+        ],
+    }
+    expected = {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [-88.64, 40.87],
+                [-88.62, 40.87],
+                [-88.62, 40.88],
+                [-88.61, 40.88],
+                [-88.61, 40.90],
+                [-88.63, 40.90],
+                [-88.63, 40.886],
+                [-88.64, 40.886],
+                [-88.64, 40.87],
+            ]
+        ],
+    }
+    assert (await save(signed_in, pontiac, multi(DOWNTOWN, northeast))).status_code == 303
+    assert await same_shape(db_session, pontiac.id, expected)
+    page = await signed_in.get(page_of(pontiac))
+    assert "A tile area crossed itself" not in page.text
+
+
+async def test_only_an_explicit_interior_ring_leaves_a_hole(
+    signed_in: AsyncClient, db_session: AsyncSession, pontiac: Municipality, queued: list[Any]
+) -> None:
+    inner = [
+        [-88.635, 40.875],
+        [-88.635, 40.88],
+        [-88.625, 40.88],
+        [-88.625, 40.875],
+        [-88.635, 40.875],
+    ]
+    nested = multi(DOWNTOWN, {"type": "Polygon", "coordinates": [inner]})
+    assert (await save(signed_in, pontiac, nested)).status_code == 303
+    assert await same_shape(db_session, pontiac.id, DOWNTOWN)
+
+    with_hole = {"type": "Polygon", "coordinates": [*DOWNTOWN["coordinates"], inner]}
+    assert (await save(signed_in, pontiac, with_hole)).status_code == 303
+    assert await same_shape(db_session, pontiac.id, with_hole)
+
+
 async def test_an_area_that_crosses_itself_is_split_where_it_crosses(
     signed_in: AsyncClient, db_session: AsyncSession, pontiac: Municipality, queued: list[Any]
 ) -> None:
