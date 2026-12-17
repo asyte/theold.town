@@ -1,8 +1,8 @@
 """Redis keys the job runner keeps beside Celery's queue.
 
-- Dedupe keys (`enqueue(..., dedupe_key=...)`): set with `SET NX` when a job is
-  queued, deleted when it starts, so a second request for the same work while the
-  first is still waiting is dropped.
+- Dedupe keys (`enqueue(..., dedupe_key=...)`): set with `SET NX` before sending,
+  cleared if the send fails or when the job starts. Each send owns its claim
+  so a late delivery cannot clear a later job's key.
 - Start counters: how many times a job has started, retries and redeliveries
   included, so a job that kills its worker every time stops being redelivered.
 
@@ -12,6 +12,7 @@ or ends are best effort: a Redis hiccup is logged and the job goes on.
 """
 
 import logging
+from uuid import uuid4
 
 import redis
 
@@ -40,15 +41,24 @@ def dedupe_key(task_name: str, key: str) -> str:
     return f"{KEY_PREFIX}dedupe:{task_name}:{key}"
 
 
-def claim(key: str, ttl: int) -> bool:
-    """Set `key` if it is not set yet; whether this call set it."""
-    return bool(redis_client().set(key, "1", nx=True, ex=ttl))
+def claim(key: str, ttl: int) -> str | None:
+    """Return the token for this send, or None if a job is already queued."""
+    token = uuid4().hex
+    return token if redis_client().set(key, token, nx=True, ex=ttl) else None
 
 
-def release(key: str) -> None:
-    """Delete a dedupe key (best effort)."""
+_RELEASE = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+end
+return 0
+"""
+
+
+def release(key: str, token: str) -> None:
+    """Atomically delete the key only if this send still owns it (best effort)."""
     try:
-        redis_client().delete(key)
+        redis_client().eval(_RELEASE, 1, key, token)
     except redis.RedisError:
         logger.warning("Could not clear dedupe key %s", key, exc_info=True)
 

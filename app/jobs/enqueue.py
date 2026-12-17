@@ -47,7 +47,7 @@ def enqueue(
     - `countdown`: seconds to wait before running it, at most `MAX_COUNTDOWN`.
     - `dedupe_key`: while a job of this task with the same key is waiting to start,
       queue nothing (two tile-area edits in a row queue one regeneration). The key
-      is cleared when the job starts.
+      is cleared when the job starts or the send fails.
     - `session`: wait for the outer commit. Rolling back the enclosing savepoint
       or transaction drops the job. Starts a transaction if none is open.
 
@@ -101,10 +101,18 @@ def _send(pending: _Pending) -> None:
     options: dict[str, Any] = {}
     if pending.countdown is not None:
         options["countdown"] = pending.countdown
-    if pending.dedupe_key is not None:
-        key = broker.dedupe_key(pending.task.name, pending.dedupe_key)
-        if not broker.claim(key, int(pending.countdown or 0) + DEDUPE_TTL):
-            logger.debug("Job %s already queued for %r", pending.task.name, pending.dedupe_key)
-            return
-        options["headers"] = {"dedupe_key": key}
-    pending.task.apply_async(pending.args, **options)
+    if pending.dedupe_key is None:
+        pending.task.apply_async(pending.args, **options)
+        return
+
+    key = broker.dedupe_key(pending.task.name, pending.dedupe_key)
+    token = broker.claim(key, int(pending.countdown or 0) + DEDUPE_TTL)
+    if token is None:
+        logger.debug("Job %s already queued for %r", pending.task.name, pending.dedupe_key)
+        return
+    headers = {"dedupe_key": key, "dedupe_token": token}
+    try:
+        pending.task.apply_async(pending.args, headers=headers, **options)
+    except Exception:
+        broker.release(key, token)
+        raise

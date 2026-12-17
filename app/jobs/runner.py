@@ -83,7 +83,8 @@ class JobTask[**P, R](Task[P, R]):
         if key := _header(request, "dedupe_key"):
             # From now on an identical enqueue queues a new run: whatever this one
             # reads has already been read by the time a later change is made.
-            broker.release(key)
+            # Messages queued before tokens were introduced used "1" in Redis.
+            broker.release(key, _header(request, "dedupe_token") or "1")
         if not request.is_eager and request.id:
             starts = broker.count_start(request.id)
             if starts is not None and starts > (self.max_retries or 0) + 1 + REDELIVERY_ALLOWANCE:
