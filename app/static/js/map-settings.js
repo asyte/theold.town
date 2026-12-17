@@ -148,6 +148,9 @@ async function setUp(container, map) {
   draw.start();
 
   let loading = false;
+  // Selection also fires change events for properties and handles. Compare only
+  // completed outer rings, since the original field can contain holes and more digits.
+  let lastDrawing;
   // Rings Terra Draw refused to load (it checks shapes): kept as they are, so a
   // change elsewhere does not drop them.
   let kept = [];
@@ -172,6 +175,8 @@ async function setUp(container, map) {
     }));
     const results = draw.addFeatures(features);
     kept = features.filter((_feature, index) => !results[index]?.valid).map((feature) => feature.geometry.coordinates[0]);
+    lastDrawing = serialize(drawnRings());
+    deleteButton.disabled = true;
     loading = false;
     showEstimate(outerRings(text));
   }
@@ -184,12 +189,18 @@ async function setUp(container, map) {
     return [...kept, ...drawn];
   }
 
+  function serialize(rings) {
+    return rings.length ? JSON.stringify({ type: "MultiPolygon", coordinates: rings.map((ring) => [ring]) }) : "";
+  }
+
   function save() {
     if (loading) return;
     const rings = drawnRings();
-    field.value = rings.length ? JSON.stringify({ type: "MultiPolygon", coordinates: rings.map((ring) => [ring]) }) : "";
+    const current = serialize(rings);
+    if (current === lastDrawing) return;
+    lastDrawing = current;
+    field.value = current;
     showEstimate(rings);
-    deleteButton.disabled = !draw.getSnapshot().some((feature) => feature.properties.selected);
   }
 
   function setMode(mode) {
@@ -204,8 +215,8 @@ async function setUp(container, map) {
     if (type !== "styling") save();
   });
   draw.on("finish", save);
-  draw.on("select", save);
-  draw.on("deselect", save);
+  draw.on("select", () => { deleteButton.disabled = false; });
+  draw.on("deselect", () => { deleteButton.disabled = true; });
 
   for (const button of modeButtons) {
     button.addEventListener("click", () => {
