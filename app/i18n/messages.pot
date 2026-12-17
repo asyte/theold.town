@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 10:46+0000\n"
+"POT-Creation-Date: 2026-12-17 13:11+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -84,10 +84,6 @@ msgstr ""
 
 #: app/admin/account.py
 msgid "There were no other sessions to end."
-msgstr ""
-
-#: app/admin/account.py
-msgid "Unknown browser"
 msgstr ""
 
 #: app/admin/account.py
@@ -843,6 +839,10 @@ msgstr ""
 msgid "Delete version"
 msgstr ""
 
+#: app/admin/photo_versions.py
+msgid "Version deleted."
+msgstr ""
+
 #: app/admin/photos.py app/templates/admin/municipalities.html
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
 #: app/templates/admin/photos.html
@@ -970,6 +970,20 @@ msgstr ""
 
 #: app/auth/password_policy.py
 msgid "Do not repeat the same character or short pattern."
+msgstr ""
+
+#: app/auth/useragent.py
+msgid "Unknown browser"
+msgstr ""
+
+#: app/auth/useragent.py
+msgid "unknown system"
+msgstr ""
+
+#. A signed-in device, for example "Firefox on Windows".
+#: app/auth/useragent.py
+#, python-format
+msgid "%(browser)s on %(system)s"
 msgstr ""
 
 #: app/images/__init__.py

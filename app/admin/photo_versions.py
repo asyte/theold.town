@@ -130,13 +130,14 @@ async def delete_version(
     asset_id: uuid.UUID,
     storage: StorageDep,
 ) -> RedirectResponse:
+    _ = gettext(request)
     asset = await _version(db, photo, asset_id)
     if await db.get(PhotoMove, photo.id):
         raise HTTPException(409)
     town = await db.get_one(Municipality, photo.municipality_id)
     await record_activity(db, ActivityAction.DELETED, asset, actor=user, municipality_id=town.id)
     await db.delete(asset)
-    flash(request, gettext(request)("Version deleted."))
+    flash(request, _("Version deleted."))
     await db.commit()
     await discard(storage.namespace(town.storage_key), asset)
     return RedirectResponse(f"/photos/{photo.id}#versions", status_code=303)
