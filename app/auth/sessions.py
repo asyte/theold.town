@@ -48,7 +48,7 @@ logger = logging.getLogger("app.auth")
 
 TOKEN_BYTES = 32
 LAST_SEEN_RESOLUTION = timedelta(minutes=1)
-"""`last_seen_at` is written at most this often, not on every request."""
+"""Minimum time between activity writes for idle timeouts longer than a minute."""
 
 
 def new_token() -> str:
@@ -188,7 +188,8 @@ async def _load(
         cookies.queue_cookie(request.scope, _session_cookie(request), None)
         return None
     changed = False
-    if now - session.last_seen_at >= LAST_SEEN_RESOLUTION:
+    # With a one-minute timeout the session would expire before the first refresh.
+    if settings.session_idle_minutes == 1 or now - session.last_seen_at >= LAST_SEEN_RESOLUTION:
         session.last_seen_at = now
         changed = True
     if session.flashes and request.method == "GET":

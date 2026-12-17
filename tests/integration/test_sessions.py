@@ -227,17 +227,57 @@ async def test_idle_or_expired_session_is_rejected_and_deleted(
     assert await sessions(db_session) == []
 
 
-async def test_activity_keeps_a_session_alive(
-    client: AsyncClient, db_session: AsyncSession, user: User
+async def test_default_timeout_refreshes_activity_at_most_once_a_minute(
+    client: AsyncClient, db_session: AsyncSession, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    start = now = utc_now()
+    monkeypatch.setattr("app.auth.sessions.utc_now", lambda: now)
     await sign_in(client, user)
-    [stored] = await sessions(db_session)
-    stored.last_seen_at = utc_now() - timedelta(minutes=59)
-    await db_session.commit()
 
+    now = start + timedelta(seconds=59)
     assert (await client.get("/test/me")).status_code == 200
     [stored] = await sessions(db_session)
-    assert utc_now() - stored.last_seen_at < timedelta(minutes=1)
+    assert stored.last_seen_at == start
+
+    now = start + timedelta(minutes=1)
+    assert (await client.get("/test/me")).status_code == 200
+    [stored] = await sessions(db_session)
+    assert stored.last_seen_at == now
+
+
+async def test_one_minute_timeout_counts_from_last_request(
+    client: AsyncClient, db_session: AsyncSession, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "session_idle_minutes", 1)
+    start = now = utc_now()
+    monkeypatch.setattr("app.auth.sessions.utc_now", lambda: now)
+    await sign_in(client, user)
+
+    for seconds in (30, 59, 61, 120):
+        now = start + timedelta(seconds=seconds)
+        assert (await client.get("/test/me")).status_code == 200
+
+    now += timedelta(minutes=1)
+    assert (await client.get("/test/me")).status_code == 303
+    assert await sessions(db_session) == []
+
+
+async def test_activity_cannot_extend_absolute_lifetime(
+    client: AsyncClient, db_session: AsyncSession, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "session_idle_minutes", 1)
+    await sign_in(client, user)
+    [stored] = await sessions(db_session)
+    deadline = stored.expires_at
+    stored.last_seen_at = deadline - timedelta(seconds=30)
+    await db_session.commit()
+
+    now = deadline - timedelta(seconds=1)
+    monkeypatch.setattr("app.auth.sessions.utc_now", lambda: now)
+    assert (await client.get("/test/me")).status_code == 200
+    now = deadline
+    assert (await client.get("/test/me")).status_code == 303
+    assert await sessions(db_session) == []
 
 
 async def test_deactivated_user_is_signed_out(
