@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
 from app.admin.nav import NavItem, navigation
-from app.auth import throttle
+from app.auth import throttle, useragent
 from app.auth.authorization import require_user
 from app.auth.password_policy import MAX_LENGTH, describe, password_problems
 from app.auth.passwords import hash_password, verify_password
@@ -121,7 +121,7 @@ async def _page(
         {
             "id": found.id,
             "current": session is not None and found.id == session.id,
-            "device": found.user_agent or _("Unknown browser"),
+            "device": useragent.describe(found.user_agent, _),
             "ip": found.ip,
             "created_iso": found.created_at.isoformat(),
             "created_ago": _ago(request, found.created_at, now),
