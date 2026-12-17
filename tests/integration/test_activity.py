@@ -294,6 +294,25 @@ async def test_filters(
     assert shown(response.text) == {logged[name] for name in expected}
 
 
+async def test_end_date_includes_the_last_microsecond_even_at_the_maximum_date(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    midnight = datetime(2026, 12, 1, tzinfo=UTC)
+    last = add_entry(db_session, actor=admin, created_at=midnight - timedelta(microseconds=1))
+    following = add_entry(db_session, actor=admin, created_at=midnight)
+    maximum = add_entry(db_session, actor=admin, created_at=datetime.max.replace(tzinfo=UTC))
+    await db_session.commit()
+    await sign_in(client, admin)
+
+    response = await client.get("/activity?to=2026-11-30")
+    assert response.status_code == 200
+    assert shown(response.text) == {str(last.id)}
+
+    response = await client.get("/activity?to=9999-12-31")
+    assert response.status_code == 200
+    assert shown(response.text) == {str(last.id), str(following.id), str(maximum.id)}
+
+
 async def test_the_actor_filter(
     client: AsyncClient, admin: User, representative: User, logged: dict[str, str]
 ) -> None:

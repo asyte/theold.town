@@ -16,7 +16,7 @@ import json
 import math
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Any
 
 from babel import Locale, UnknownLocaleError
@@ -89,8 +89,8 @@ class Filters:
             start = datetime.combine(self.date_from, time.min, UTC)
             statement = statement.where(ActivityEntry.created_at >= start)
         if self.date_to is not None:
-            end = datetime.combine(self.date_to + timedelta(days=1), time.min, UTC)
-            statement = statement.where(ActivityEntry.created_at < end)
+            end = datetime.combine(self.date_to, time.max, UTC)
+            statement = statement.where(ActivityEntry.created_at <= end)
         return statement
 
     def params(self) -> dict[str, str]:
