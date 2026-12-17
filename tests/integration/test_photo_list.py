@@ -14,6 +14,7 @@ from test_photo import _asset
 from test_photo_placement import CAMERA, SUBJECT
 from test_photo_publication import Draft, ready
 from test_photo_upload import TOWN, client
+from test_photo_versions import TODAY, get_version, upload
 from test_web_images import draft, queue
 
 from app.admin import photo_list
@@ -96,6 +97,44 @@ async def test_filters_and_search(
         result = await listing(client, **params)
         assert path in result and str(market.id) not in result
     assert "No photos match" in await listing(client, status="draft", located="yes")
+
+
+@pytest.mark.parametrize(
+    ("field", "missing"),
+    [
+        ("capture_date", None),
+        ("credit", None),
+        ("credit", " \t "),
+        ("credit", "\x1f\u00a0"),
+        ("rights_status", None),
+        ("sharing_confirmed_by", None),
+        ("sharing_confirmed_at", None),
+    ],
+)
+async def test_present_day_requirements(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, field: str, missing: str | None
+) -> None:
+    photo, _ = ready
+    path = f"/photos/{photo.id}"
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    asset = await get_version(db_session, "present_day")
+    # Simulate an older version that predates the upload form's checks.
+    value = getattr(asset, field)
+    setattr(asset, field, missing)
+    await db_session.commit()
+
+    result = await client.post(path + "/publish")
+    assert result.status_code == 422 and "sharing confirmation for image 2" in result.text
+    assert "Missing</span> Present-day photo details" in await listing(client)
+    for key in ("any", "present_day"):
+        assert path in await listing(client, missing=key)
+
+    setattr(asset, field, value)
+    await db_session.commit()
+    assert "None missing" in await listing(client)
+    for key in ("any", "present_day"):
+        assert path not in await listing(client, missing=key)
+    assert (await client.post(path + "/publish")).status_code == 303
 
 
 async def test_scope_and_page_links(

@@ -33,6 +33,12 @@ from app.storage import PRIVATE_DEFAULT
 from app.templating import templates
 
 PAGE_SIZE = 25
+# Match str.strip() in publication_problems regardless of the database locale.
+STRIP_CHARS = (
+    " \t\n\r\v\f\x1c\x1d\x1e\x1f\x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
 STATUSES = {
     PhotoStatus.DRAFT: N_("Draft"),
     PhotoStatus.PUBLISHED: N_("Published"),
@@ -116,6 +122,19 @@ def _requirements() -> dict[str, tuple[str, ColumnElement[bool]]]:
             select(PhotoMove.photograph_id)
             .where(PhotoMove.photograph_id == Photograph.id)
             .exists(),
+        ),
+        "present_day": (
+            N_("Present-day photo details"),
+            _has_image(
+                (ImageAsset.kind == ImageKind.PRESENT_DAY)
+                & (
+                    ImageAsset.capture_date.is_(None)
+                    | (func.btrim(func.coalesce(ImageAsset.credit, ""), STRIP_CHARS) == "")
+                    | ImageAsset.rights_status.is_(None)
+                    | ImageAsset.sharing_confirmed_by.is_(None)
+                    | ImageAsset.sharing_confirmed_at.is_(None)
+                )
+            ),
         ),
         "derivatives": (
             N_("Permission for alterations"),
