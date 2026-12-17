@@ -3,8 +3,16 @@
 Blocks: title, head (extra <link>/<meta>), body_class, brand, nav, messages (above
 the content, in <main>), content, footer, scripts (load JavaScript only on pages that use it, from /static with defer).
 
+Pages rendered by a POST-only action set post_return_url to the page the
+municipality and language switchers can return to with GET.
+
 Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
 "The Old Town" is the site's name and stays as it is. -#}
+{% if request.method == "POST" and post_return_url is defined %}
+{% set switch_url = post_return_url %}
+{% else %}
+{% set switch_url = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}
+{% endif %}
 <!DOCTYPE html>
 <html lang="{{ lang }}" dir="{{ text_dir }}">
 <head>

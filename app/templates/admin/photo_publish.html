@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% set post_return_url = path %}
 {% block title %}{{ _("Cannot publish photo") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <p><a href="{{ path }}">{{ _("Back to photo") }}</a></p>

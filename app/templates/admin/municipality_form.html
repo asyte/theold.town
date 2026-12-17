@@ -10,6 +10,7 @@ A new municipality picked in the search step (admin/municipality_find.html) show
 the place, and its outline on the overview map with its area (`outline`), or why
 there is none (`outline_problem`). The place and outline go back in hidden fields. -#}
 {% extends "admin/base.html" %}
+{% if municipality %}{% set post_return_url = action %}{% endif %}
 {% from "admin/macros.html" import input, textarea, select, checkbox, checkboxes, error_summary, button with context %}
 {% from "components/map.html" import map_head, map, map_scripts with context %}
 {% macro publish_check(problem, href, passed) %}

@@ -13,7 +13,7 @@ language and marked with `lang`, so screen readers pronounce it correctly. -#}
     <option value="{{ language.code }}" lang="{{ language.code }}"{% if language.code == lang %} selected{% endif %}>{{ language.name }}</option>
     {% endfor %}
   </select>
-  <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+  <input type="hidden" name="next" value="{{ switch_url }}">
   <button type="submit">{{ _("Change language") }}</button>
 </form>
 {% endif %}
