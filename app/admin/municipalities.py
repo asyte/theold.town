@@ -76,6 +76,7 @@ from app.auth.authorization import (
     require_user,
     scope_to_user,
 )
+from app.auth.middleware import MAX_FORM_BYTES
 from app.config import Settings, get_settings
 from app.db import get_session, utc_now
 from app.hosts import (
@@ -111,7 +112,7 @@ from app.models.photo import Photograph
 from app.models.place import Place
 from app.models.user import User, UserRole
 from app.places import outlines
-from app.places.boundary import CleanOutline, clean_outline, fit_view
+from app.places.boundary import MAX_OUTLINE_LENGTH, CleanOutline, clean_outline, fit_view
 from app.places.gazetteer import fold
 from app.places.search import MAX_QUERY_LENGTH, search_places
 from app.security_headers import map_page_headers
@@ -124,6 +125,10 @@ router = APIRouter(route_class=site_route(SiteKind.ADMIN))
 
 MUNICIPALITIES_PATH = "/municipalities"
 NEW_PATH = MUNICIPALITIES_PATH + "/new"
+
+# GeoJSON from PostGIS is ASCII. Each byte can become a three-byte %XX escape.
+MAX_ENCODED_OUTLINE_BYTES = 3 * MAX_OUTLINE_LENGTH
+MAX_OUTLINE_FORM_BYTES = MAX_FORM_BYTES + MAX_ENCODED_OUTLINE_BYTES
 
 navigation.register(NavItem("municipalities", N_("Municipalities"), MUNICIPALITIES_PATH))
 
@@ -487,8 +492,12 @@ async def _outline_view(request: Request, storage: Storage, cleaned: CleanOutlin
 
 
 def _usable(settings: Settings, cleaned: CleanOutline | None) -> CleanOutline | None:
-    """`cleaned` if it is small enough to be a town (`OUTLINE_MAX_KM2`)."""
-    if cleaned is None or cleaned.area_m2 > settings.outline_max_km2 * 1e6:
+    """An outline small enough to be a town and to be saved on both forms."""
+    if (
+        cleaned is None
+        or not cleaned.fits_forms
+        or cleaned.area_m2 > settings.outline_max_km2 * 1e6
+    ):
         return None
     return cleaned
 
@@ -615,7 +624,13 @@ async def _picked_page(
     outline_problem: str | None = None
     if outline is not None:
         cleaned = await clean_outline(db, outline.geometry, settings.outline_buffer_metres)
-        if cleaned is not None and _usable(settings, cleaned) is None:
+        if cleaned is not None and not cleaned.fits_forms:
+            outline_problem = _(
+                "The outline for %(place)s is too detailed to use. Create the municipality "
+                "anyway, then draw its tile area by hand on its map settings page."
+            ) % {"place": form.place_label}
+            cleaned = None
+        elif cleaned is not None and _usable(settings, cleaned) is None:
             outline_problem = _(
                 "The outline found for %(place)s is larger than %(max)s km², so it is "
                 "probably not the municipality's. Create it anyway, then draw its tile "
@@ -645,7 +660,12 @@ async def _picked_page(
     return _page(request, settings, user, form, None, outline_problem=outline_problem)
 
 
-@router.post(NEW_PATH, response_class=HTMLResponse)
+@router.post(
+    NEW_PATH,
+    response_class=HTMLResponse,
+    max_body_size=MAX_OUTLINE_FORM_BYTES,
+    form_limits={"max_part_size": MAX_OUTLINE_FORM_BYTES},
+)
 async def create_municipality(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_session)],

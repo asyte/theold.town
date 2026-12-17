@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
 from app.activity import record_activity, snapshot
-from app.admin.municipalities import edit_path, page_locale
+from app.admin.municipalities import MAX_OUTLINE_FORM_BYTES, edit_path, page_locale
 from app.admin.shell import flash
 from app.auth.authorization import require_admin
 from app.config import Settings, get_settings
@@ -68,6 +68,8 @@ from app.tiles.jobs import generate_municipality_tiles
 from app.tiles.municipality import municipality_tiles_url
 
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
+
+MAP_PATH = "/municipalities/{municipality_id}/map"
 
 MAX_LATITUDE = 85.0511
 """The map's edge (Web Mercator's), north and south."""
@@ -233,7 +235,7 @@ async def _find(
     return municipality
 
 
-@router.get("/municipalities/{municipality_id}/map", response_class=HTMLResponse)
+@router.get(MAP_PATH, response_class=HTMLResponse)
 async def map_settings(
     request: Request,
     municipality_id: uuid.UUID,
@@ -307,7 +309,7 @@ async def check_map_form(
     else:
         cleaned = await clean_outline(db, form.tile_areas, 0)
         locale = page_locale(request)
-        if cleaned is None:
+        if cleaned is None or not cleaned.fits_forms:
             form.add(
                 "tile_areas",
                 _(
@@ -353,7 +355,12 @@ async def check_map_form(
     )
 
 
-@router.post("/municipalities/{municipality_id}/map", response_class=HTMLResponse)
+@router.post(
+    MAP_PATH,
+    response_class=HTMLResponse,
+    max_body_size=MAX_OUTLINE_FORM_BYTES,
+    form_limits={"max_part_size": MAX_OUTLINE_FORM_BYTES},
+)
 async def save_map_settings(
     request: Request,
     municipality_id: uuid.UUID,
