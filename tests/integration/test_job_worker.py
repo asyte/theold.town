@@ -201,11 +201,14 @@ async def test_job_queued_in_a_rolled_back_transaction_never_runs(
 
 
 @pytest.mark.asyncio
-async def test_rolled_back_savepoint_keeps_the_job(
+async def test_rolled_back_savepoint_keeps_only_the_outer_job(
     session: AsyncSession, sent: list[tuple[Any, ...]]
 ) -> None:
     enqueue(rename_landmark, "x", "y", session=session)
     async with session.begin_nested() as savepoint:
+        session.add(_landmark("savepoint"))
+        await session.flush()
+        enqueue(rename_landmark, "x", "discarded", session=session)
         await savepoint.rollback()
     await session.commit()
     assert sent == [("x", "y")]

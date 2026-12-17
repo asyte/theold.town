@@ -1,9 +1,8 @@
 """`enqueue`: how features queue a job. Nothing else should call Celery directly.
 
 A job queued from code that is changing the database is sent only once that
-change is committed: pass the session, and the job waits for the session's next
-commit. Otherwise a worker could look for a row before it is visible, or for one
-that was rolled back. If the session rolls back instead, the job is dropped.
+change is committed. A savepoint release passes its jobs to the parent
+transaction. Only the outer commit sends them to the worker.
 """
 
 import json
@@ -24,10 +23,8 @@ logger = logging.getLogger("app.jobs")
 DEDUPE_TTL = 3600
 """Seconds a dedupe key outlives the job's countdown, in case the job is lost."""
 
-# Keys in Session.info: the jobs waiting for a commit, and whether the session's
-# listeners are in place (added once per session, left until it is gone).
+# Session.info keeps one queue per transaction for the lifetime of that transaction.
 _PENDING = "app.jobs.pending"
-_LISTENING = "app.jobs.listening"
 
 
 @dataclass(frozen=True)
@@ -51,8 +48,8 @@ def enqueue(
     - `dedupe_key`: while a job of this task with the same key is waiting to start,
       queue nothing (two tile-area edits in a row queue one regeneration). The key
       is cleared when the job starts.
-    - `session`: send the job only after this session's next commit, and not at all
-      if it rolls back. Pass it whenever the job reads what the caller is writing.
+    - `session`: wait for the outer commit. Rolling back the enclosing savepoint
+      or transaction drops the job. Starts a transaction if none is open.
 
     Arguments must be JSON values; this raises `TypeError` now rather than in the
     worker if they are not.
@@ -65,15 +62,27 @@ def enqueue(
         _send(pending)
         return
     sync_session = session.sync_session if isinstance(session, AsyncSession) else session
-    if not sync_session.info.get(_LISTENING):
+    transaction = sync_session.get_nested_transaction() or sync_session.get_transaction()
+    if transaction is None:
+        transaction = sync_session.begin()
+    if _PENDING not in sync_session.info:
         event.listen(sync_session, "after_commit", _after_commit)
-        event.listen(sync_session, "after_soft_rollback", _after_soft_rollback)
-        sync_session.info[_LISTENING] = True
-    sync_session.info.setdefault(_PENDING, []).append(pending)
+        event.listen(sync_session, "after_transaction_end", _after_transaction_end)
+        sync_session.info[_PENDING] = {}
+    sync_session.info[_PENDING].setdefault(transaction, []).append(pending)
 
 
 def _after_commit(session: Session) -> None:
-    for pending in session.info.pop(_PENDING, []):
+    # SQLAlchemy fires after_commit for a savepoint while it is still current.
+    queues: dict[SessionTransaction, list[_Pending]] = session.info[_PENDING]
+    transaction = session.get_nested_transaction() or session.get_transaction()
+    if transaction is None or transaction not in queues:
+        return
+    jobs = queues.pop(transaction)
+    if transaction.parent is not None:
+        queues.setdefault(transaction.parent, []).extend(jobs)
+        return
+    for pending in jobs:
         try:
             _send(pending)
         except Exception:
@@ -83,10 +92,9 @@ def _after_commit(session: Session) -> None:
             logger.exception("Could not queue job %s after commit", pending.task.name)
 
 
-def _after_soft_rollback(session: Session, previous_transaction: SessionTransaction) -> None:
-    # Only the outermost transaction: rolling back a savepoint keeps the jobs.
-    if previous_transaction.parent is None:
-        session.info.pop(_PENDING, None)
+def _after_transaction_end(session: Session, transaction: SessionTransaction) -> None:
+    # A commit already moved or sent these jobs. Rollback and close discard them.
+    session.info[_PENDING].pop(transaction, None)
 
 
 def _send(pending: _Pending) -> None:

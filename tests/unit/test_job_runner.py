@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import Session
 
 import app.jobs.failures
 from app.jobs import PermanentJobError, celery_app, enqueue, job
@@ -221,6 +222,47 @@ def test_enqueue_passes_countdown(monkeypatch: pytest.MonkeyPatch) -> None:
     enqueue(add, 1, 2, countdown=30)
     enqueue(add, 3, 4)
     assert sent == [((1, 2), {"countdown": 30}), ((3, 4), {})]
+
+
+def test_released_savepoint_waits_for_outer_commit(eager_jobs: None, calls: list[Any]) -> None:
+    with Session() as session, session.begin():
+        enqueue(add, 1, 2, session=session)
+        with session.begin_nested():
+            enqueue(add, 3, 4, session=session)
+        assert calls == []
+        enqueue(add, 5, 6, session=session)
+    assert calls == [("add", 1, 2), ("add", 3, 4), ("add", 5, 6)]
+
+
+def test_outer_rollback_discards_released_jobs(eager_jobs: None, calls: list[Any]) -> None:
+    with Session() as session:
+        enqueue(add, 1, 2, session=session)
+        with session.begin_nested():
+            enqueue(add, 3, 4, session=session)
+        session.rollback()
+        session.commit()
+    assert calls == []
+
+
+def test_savepoint_rollback_discards_only_its_jobs(eager_jobs: None, calls: list[Any]) -> None:
+    with Session() as session, session.begin():
+        enqueue(add, 1, 2, session=session)
+        with session.begin_nested() as savepoint:
+            enqueue(add, 3, 4, session=session)
+            with session.begin_nested():
+                enqueue(add, 5, 6, session=session)
+            savepoint.rollback()
+        enqueue(add, 7, 8, session=session)
+    assert calls == [("add", 1, 2), ("add", 7, 8)]
+
+
+def test_closed_session_drops_jobs_before_reuse(eager_jobs: None, calls: list[Any]) -> None:
+    session = Session()
+    with session:
+        enqueue(add, 1, 2, session=session)
+    with session, session.begin():
+        enqueue(add, 3, 4, session=session)
+    assert calls == [("add", 3, 4)]
 
 
 # --- Command line -------------------------------------------------------------------
