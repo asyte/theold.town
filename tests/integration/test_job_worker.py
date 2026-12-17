@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import timedelta
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 import pytest_asyncio
@@ -23,7 +24,7 @@ from sqlalchemy import NullPool, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db import SRID, utc_now
-from app.jobs import PermanentJobError, enqueue, job, job_session
+from app.jobs import PermanentJobError, broker, enqueue, job, job_session
 from app.jobs.asyncio_support import get_worker_loop
 from app.jobs.failures import purge_failures
 from app.models.job import FailedJob
@@ -217,6 +218,55 @@ async def test_rolled_back_savepoint_keeps_only_the_outer_job(
 # --- Dedupe keys (Redis) --------------------------------------------------------------
 
 
+def test_failed_publish_allows_retry_and_late_delivery_keeps_its_claim(
+    redis_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish = Mock(side_effect=[ConnectionError("send failed"), None])
+    monkeypatch.setattr(record_run, "apply_async", publish)
+    with pytest.raises(ConnectionError, match="send failed"):
+        enqueue(record_run, "first", dedupe_key="m1")
+    enqueue(record_run, "retry", dedupe_key="m1")
+    assert publish.call_count == 2
+
+    # The broker may have received the first message despite the error.
+    first, retry = publish.call_args_list
+    record_run.apply(("first",), headers=first.kwargs["headers"]).get()
+    assert runs() == ["first"]
+    enqueue(record_run, "duplicate", dedupe_key="m1")
+    assert publish.call_count == 2
+    record_run.apply(("retry",), headers=retry.kwargs["headers"]).get()
+    assert runs() == ["first", "retry"]
+    assert not broker.redis_client().exists(broker.dedupe_key(record_run.name, "m1"))
+
+
+def test_failed_publish_leaves_a_replacement_claim_alone(
+    redis_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = broker.dedupe_key(record_run.name, "m1")
+
+    def fail(*args: Any, **options: Any) -> None:
+        # Another sender claimed the key before the original send returned.
+        broker.redis_client().set(key, "newer", ex=60)
+        raise ConnectionError("send failed")
+
+    monkeypatch.setattr(record_run, "apply_async", fail)
+    with pytest.raises(ConnectionError, match="send failed"):
+        enqueue(record_run, "first", dedupe_key="m1")
+    assert broker.redis_client().get(key) == b"newer"
+
+
+def test_job_queued_before_tokens_only_releases_a_legacy_claim(redis_url: str) -> None:
+    key = broker.dedupe_key(record_run.name, "m1")
+    client = broker.redis_client()
+    client.set(key, "1", ex=60)
+    record_run.apply(("first",), headers={"dedupe_key": key}).get()
+    assert not client.exists(key)
+
+    client.set(key, "newer", ex=60)
+    record_run.apply(("redelivery",), headers={"dedupe_key": key}).get()
+    assert client.get(key) == b"newer"
+
+
 def test_dedupe_key_collapses_duplicate_pending_jobs(
     redis_url: str, sent: list[tuple[Any, ...]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -232,13 +282,12 @@ def test_dedupe_key_collapses_duplicate_pending_jobs(
     assert sent == [("m1", "first"), ("m2", "other")]
 
     # When the job starts, its key is cleared and the next edit queues a new run.
-    from app.jobs import broker
     from app.jobs.runner import JobTask
 
     key = headers[0]["dedupe_key"]
     assert broker.redis_client().exists(key)
     task: JobTask[..., Any] = rename_landmark
-    task.push_request(dedupe_key=key, is_eager=True, id="t1")
+    task.push_request(**headers[0], is_eager=True, id="t1")
     try:
         with pytest.raises(PermanentJobError):  # no such landmark: the body still ran
             task("00000000-0000-0000-0000-000000000000", "x")
@@ -254,8 +303,9 @@ def test_dedupe_key_collapses_duplicate_pending_jobs(
 
 def test_worker_runs_an_enqueued_job_once(redis_url: str) -> None:
     with worker():
-        enqueue(record_run, "once")
+        enqueue(record_run, "once", dedupe_key="once")
         assert wait_for(lambda: runs() == ["once"])
+        assert not broker.redis_client().exists(broker.dedupe_key(record_run.name, "once"))
         # Nothing runs it a second time.
         assert not wait_for(lambda: len(runs()) > 1, timeout=3)
 
@@ -312,7 +362,6 @@ def _start_as_worker(task_id: str) -> Any:
 
 
 def test_job_that_keeps_losing_its_worker_stops(redis_url: str) -> None:
-    from app.jobs import broker
     from app.jobs.runner import DEFAULT_MAX_RETRIES, REDELIVERY_ALLOWANCE
 
     allowed = DEFAULT_MAX_RETRIES + 1 + REDELIVERY_ALLOWANCE
@@ -327,8 +376,6 @@ def test_job_that_keeps_losing_its_worker_stops(redis_url: str) -> None:
 
 
 def test_finished_job_forgets_its_starts(redis_url: str) -> None:
-    from app.jobs import broker
-
     broker.redis_client().set(f"{broker.KEY_PREFIX}starts:done-id", 1)
     task: Any = record_run
     task.push_request(id="done-id", is_eager=False)

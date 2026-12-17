@@ -301,7 +301,7 @@ def test_bookkeeping_survives_redis_trouble(
             raise redis.ConnectionError("Redis is down")
 
     monkeypatch.setattr(broker, "redis_client", Broken)
-    broker.release("key")
+    broker.release("key", "token")
     assert broker.count_start("id") is None
     broker.forget_starts("id")
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 3
