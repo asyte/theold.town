@@ -38,9 +38,11 @@ EMAIL_MAX_LENGTH = 254
 
 DISPLAY_NAME_MAX_LENGTH = 100
 
-# Something@something.something, without spaces: enough to catch a typo. Whether
-# the address works is only known once an email reaches it (M5.003).
-_EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+# Match the sign-in form's HTML email input, with our additional requirement
+# of a dot in the domain. Each domain label is 1-63 ASCII characters.
+_LOCAL_PART = r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+"
+_DOMAIN_LABEL = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+_EMAIL_PATTERN = re.compile(rf"{_LOCAL_PART}@{_DOMAIN_LABEL}(?:\.{_DOMAIN_LABEL})+")
 
 
 def looks_like_email(address: str) -> bool:
@@ -95,7 +97,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
         Uses the `lower(email)` index: `select(User).where(User.email_is(address))`.
         """
-        return func.lower(User.email) == address.lower()
+        # Let PostgreSQL fold both sides, including legacy non-ASCII addresses
+        # being looked up for recovery. Python may fold them differently.
+        return func.lower(User.email) == func.lower(address)
 
     def __repr__(self) -> str:
         # No email or name: reprs end up in logs.

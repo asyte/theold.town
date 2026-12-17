@@ -4,6 +4,7 @@
     theoldtown password reset --email EMAIL             prompts for a new password twice
     theoldtown sessions end --email EMAIL               signs the account out everywhere
     theoldtown user list
+    theoldtown user change-email --email EMAIL --new-email NEW_EMAIL
     theoldtown user deactivate --email EMAIL
     theoldtown user activate --email EMAIL
     theoldtown basemap overview                          a new world overview map
@@ -127,6 +128,11 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def _validate_email(email: str) -> None:
+    if not looks_like_email(email):
+        raise _fail(f"{email!r} is not an email address such as name@example.org.")
+
+
 @admin_cli.command("create")
 def create_admin(
     email: Email,
@@ -134,8 +140,7 @@ def create_admin(
 ) -> None:
     """Create an admin account. Prompts for its password twice."""
     email, name = email.strip(), name.strip()
-    if not looks_like_email(email):
-        raise _fail(f"{email!r} is not an email address such as name@example.org.")
+    _validate_email(email)
     if not name or len(name) > DISPLAY_NAME_MAX_LENGTH:
         raise _fail(f"Give a name of 1 to {DISPLAY_NAME_MAX_LENGTH} characters.")
 
@@ -249,6 +254,33 @@ def list_users() -> None:
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
     for row in [header, *rows]:
         typer.echo("  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)))
+
+
+@user_cli.command("change-email")
+def change_email(
+    email: Email,
+    new_email: Annotated[str, typer.Option("--new-email", help="The new sign-in address.")],
+) -> None:
+    """Replace an account's email, even if the sign-in form refuses the old one."""
+    email, new_email = email.strip(), new_email.strip()
+    _validate_email(new_email)
+
+    async def change(db: AsyncSession) -> bool:
+        user = await _find_user(db, email)
+        if looks_like_email(user.email) and user.email.lower() == new_email.lower():
+            return False
+        taken = await db.scalar(select(User.id).where(User.email_is(new_email), User.id != user.id))
+        if taken is not None:
+            raise _fail(f"An account with the email {new_email} already exists.")
+        user.email = new_email
+        await record_event(db, SecurityEventKind.EMAIL_CHANGED, user=user)
+        await db.commit()
+        return True
+
+    if run_with_session(change):
+        typer.echo(f"Changed the email of {email} to {new_email}.")
+    else:
+        typer.echo(f"{email} already uses that address. Nothing changed.")
 
 
 @user_cli.command("deactivate")

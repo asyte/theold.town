@@ -192,6 +192,8 @@ def test_admin_create_refuses_the_email_as_password(db: Run) -> None:
     [
         ("ADMIN@example.org", "Ada", "already exists"),
         ("not an email", "Ada", "is not an email address"),
+        ("a@exam_ple.org", "Ada", "is not an email address"),
+        ("josé@example.org", "Ada", "is not an email address"),
         ("new@example.org", "  ", "Give a name"),
         ("new@example.org", "x" * 101, "Give a name"),
     ],
@@ -305,6 +307,40 @@ def test_user_list_shows_every_account(db: Run) -> None:
     assert events(db) == []
 
 
+@pytest.mark.parametrize("old", ["a@exam_ple.org", "josé@example.org", "İ@example.org"])
+def test_change_email_recovers_an_existing_account(db: Run, old: str) -> None:
+    user = add_user(db, old, is_active=False)
+    original_hash = user.password_hash
+    result = invoke("user", "change-email", "--email", old, "--new-email", " Ada@Example.org ")
+    assert result.exit_code == 0, result.output
+    [saved] = users(db)
+    assert saved.id == user.id
+    assert saved.email == "Ada@Example.org"
+    assert saved.password_hash == original_hash
+    assert not saved.is_active
+    [event] = events(db)
+    assert_cli_event(event, SecurityEventKind.EMAIL_CHANGED, user)
+
+
+@pytest.mark.parametrize(
+    ("new", "code", "message"),
+    [
+        ("a@exam_ple.org", 1, "is not an email address"),
+        ("josé@example.org", 1, "is not an email address"),
+        ("OTHER@example.org", 1, "already exists"),
+        (EMAIL.upper(), 0, "Nothing changed"),
+    ],
+)
+def test_change_email_leaves_accounts_alone(db: Run, new: str, code: int, message: str) -> None:
+    add_user(db)
+    add_user(db, "other@example.org")
+    result = invoke("user", "change-email", "--email", EMAIL, "--new-email", new)
+    assert result.exit_code == code, result.output
+    assert message in result.output
+    assert {u.email for u in users(db)} == {EMAIL, "other@example.org"}
+    assert events(db) == []
+
+
 def test_deactivate_and_activate(db: Run) -> None:
     user = add_user(db)
     add_sessions(db, user, 2)
@@ -354,7 +390,13 @@ def test_activating_an_account_without_a_password_says_how_to_set_one(db: Run) -
 
 
 @pytest.mark.parametrize(
-    "command", [["sessions", "end"], ["user", "deactivate"], ["user", "activate"]]
+    "command",
+    [
+        ["sessions", "end"],
+        ["user", "deactivate"],
+        ["user", "activate"],
+        ["user", "change-email", "--new-email", EMAIL],
+    ],
 )
 def test_commands_refuse_an_unknown_email(db: Run, command: list[str]) -> None:
     result = invoke(*command, "--email", "nobody@example.org")
