@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -223,6 +224,88 @@ def test_drawing_a_tile_area_and_saving_it(
     expect(page.get_by_text("Status: Draft", exact=True)).to_be_visible()
     response = page.goto(site)
     assert response is not None and response.status == 404
+
+
+def test_selecting_an_area_preserves_holes_and_precision(
+    signed_in: Page, live_server: str, database_url: str, queued: list[tuple[Any, ...]]
+) -> None:
+    town_id = uuid4()
+    # The map shows six decimals. The saved exterior has more, and excludes the centre.
+    areas = (
+        "MULTIPOLYGON(((-88.630000123 40.876,-88.62 40.876,-88.62 40.884,"
+        "-88.630000123 40.884,-88.630000123 40.876),"
+        "(-88.626 40.879,-88.626 40.881,-88.624 40.881,-88.624 40.879,-88.626 40.879)))"
+    )
+
+    async def add(db: AsyncSession) -> None:
+        db.add(
+            Municipality(
+                id=town_id,
+                name="Lake Town",
+                country="US",
+                subdomain="lake-town",
+                languages=["en"],
+                default_language="en",
+                default_center=WKTElement(f"POINT({CENTRE[0]} {CENTRE[1]})", srid=4326),
+                default_zoom=14,
+                tile_areas=WKTElement(areas, srid=4326),
+            )
+        )
+
+    run_db(database_url, add)
+    page = signed_in
+    page.goto(live_server + map_settings.map_path(town_id))
+    expect(page.locator("[data-map-settings]")).to_have_attribute(
+        "data-draw-ready", "true", timeout=30_000
+    )
+    field = page.locator("#tile-areas")
+    original = field.input_value()
+    assert len(json.loads(original)["coordinates"][0]) == 2
+    page.get_by_role("button", name="Change an area").click()
+    delete = page.get_by_role("button", name="Delete the selected area")
+    canvas = page.locator("[data-map] canvas")
+    box = canvas.bounding_box()
+    assert box is not None
+    x, y = box["width"] / 2, box["height"] / 2
+    canvas.click(position={"x": x + 60, "y": y})
+    expect(delete).to_be_enabled()
+    assert field.input_value() == original
+    canvas.click(position={"x": x + 180, "y": y})
+    expect(delete).to_be_disabled()
+    assert field.input_value() == original
+
+    page.get_by_role("button", name="Save map settings").click()
+    expect(page.get_by_text("Nothing was changed.")).to_be_visible()
+    assert queued == []
+
+    async def check_saved(db: AsyncSession) -> None:
+        assert await db.scalar(
+            text(
+                "SELECT ST_OrderingEquals(tile_areas, ST_GeomFromText(:areas, 4326))"
+                " FROM municipality WHERE id = :id"
+            ),
+            {"areas": areas, "id": town_id},
+        )
+
+    run_db(database_url, check_saved)
+
+    # Pasted coordinates can also have more digits than the drawing. Only an
+    # actual edit (here, deleting the area) should replace that text.
+    expect(page.locator("[data-map-settings]")).to_have_attribute(
+        "data-draw-ready", "true", timeout=30_000
+    )
+    page.get_by_text("The tile areas as GeoJSON").click()
+    pasted = original.replace("-88.63", "-88.631234567")
+    assert pasted != original
+    field.fill(pasted)
+    field.blur()
+    page.get_by_role("button", name="Change an area").click()
+    canvas.click(position={"x": x + 60, "y": y})
+    expect(delete).to_be_enabled()
+    assert field.input_value() == pasted
+    delete.click()
+    expect(delete).to_be_disabled()
+    expect(field).to_have_value("")
 
 
 def test_the_map_view_button_fills_in_the_view(signed_in: Page, live_server: str) -> None:
