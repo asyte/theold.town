@@ -179,6 +179,17 @@ async def test_overlong_input_is_refused_the_same_way(client: AsyncClient, user:
     assert_refused(await sign_in(client, "x" * 300 + "@example.org", PASSWORD))
 
 
+async def test_invalid_stored_email_gets_the_generic_failure(
+    client: AsyncClient, user: User, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user.email = "a@exam_ple.org"
+    await db_session.commit()
+    checks = spy_on_checks(monkeypatch)
+    assert_refused(await sign_in(client, user.email, PASSWORD))
+    assert len(checks) == 1
+    assert checks[0] != user.password_hash
+
+
 async def test_a_hash_with_old_parameters_is_replaced(
     client: AsyncClient, db_session: AsyncSession, user: User
 ) -> None:

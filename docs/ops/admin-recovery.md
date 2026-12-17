@@ -18,6 +18,7 @@ In the examples below, `theoldtown` stands for `.venv/bin/theoldtown`, run that 
 | `theoldtown password reset --email EMAIL` | Sets a new password. Asks for it twice. Earlier failed sign-ins no longer delay that email. Sessions stay. |
 | `theoldtown sessions end --email EMAIL` | Ends every session of the account: it is signed out on every device at its next click. |
 | `theoldtown user list` | Lists every account: email, name, role, active or deactivated, whether a password is set, last sign-in and open sessions. |
+| `theoldtown user change-email --email OLD_EMAIL --new-email NEW_EMAIL` | Replaces the sign-in address. The password, active status and sessions stay the same. |
 | `theoldtown user deactivate --email EMAIL` | Stops the account from signing in and ends its sessions. |
 | `theoldtown user activate --email EMAIL` | Lets a deactivated account sign in again. |
 
@@ -25,7 +26,7 @@ In the examples below, `theoldtown` stands for `.venv/bin/theoldtown`, run that 
 
 Things to know:
 
-- Email addresses are matched ignoring case.
+- Email addresses are matched ignoring case. For setup and changes, use an ASCII address with a dotted domain, such as `admin+maps@example.org`, up to 254 characters. For an international domain, use its ASCII (Punycode) spelling. The part before `@` must also be ASCII.
 - Passwords are typed at a hidden prompt, never on the command line, so they stay out of the shell history and the process list. A password must meet the same policy as on the account settings page: at least 12 characters, not a common password, not the account's email, not one character or short pattern repeated. A refused password is explained and asked for again. Ctrl+C stops without changing anything.
 - Each change is recorded as a security event with `source=cli` and no IP address. Once email sending exists (M3.004), the account's owner is also emailed about a reset password, ended sessions, or a deactivated or activated account.
 - A command that finds nothing to change (no sessions to end, an account already active) says so and records nothing.
@@ -52,6 +53,19 @@ After installing and migrating (`alembic upgrade head`), with nobody able to sig
    It prints `Created the admin account admin@example.org (Ada Lovelace). It can sign in now.`
 
 3. Sign in on the admin host (`https://admin.<BASE_DOMAIN>`) with that email and password, and save the password in a password manager.
+
+## Scenario: the browser refuses the sign-in address
+
+Older versions accepted some addresses the sign-in form cannot submit. A password reset leaves the address unchanged.
+
+1. Run `theoldtown user list` and copy the account's current address.
+2. Replace it with an unused address you control. Quote the old address so the shell passes it through unchanged.
+
+   ```sh
+   theoldtown user change-email --email 'a@exam_ple.org' --new-email admin@example.org
+   ```
+
+3. Sign in with the new address and the existing password, then update the saved login in your password manager.
 
 ## Scenario: forgotten password
 

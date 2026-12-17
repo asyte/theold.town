@@ -37,7 +37,7 @@ from app.config import Settings
 from app.db import get_session, utc_now
 from app.hosts import SiteKind, site_route
 from app.models.security_event import SecurityEventKind
-from app.models.user import EMAIL_MAX_LENGTH, User
+from app.models.user import User, looks_like_email
 from app.templating import templates
 
 logger = logging.getLogger("app.auth")
@@ -137,7 +137,7 @@ async def _check_credentials(
     """The account with this email (or None), and whether the password signs it in.
     Always one Argon2id check."""
     user = None
-    if 0 < len(email) <= EMAIL_MAX_LENGTH:
+    if looks_like_email(email):
         user = await db.scalar(select(User).where(User.email_is(email)))
     password_hash = user.password_hash if user is not None else None
     if len(password) > MAX_LENGTH:

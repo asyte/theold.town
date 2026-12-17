@@ -200,6 +200,8 @@ async def test_a_new_name_alone_is_not_a_security_event(
         ("Rob", "", "Enter your email address."),
         ("Rob", "not an email", "Enter an email address such as name@example.org."),
         ("Rob", "rob@localhost", "Enter an email address such as name@example.org."),
+        ("Rob", "a@exam_ple.org", "Enter an email address such as name@example.org."),
+        ("Rob", "josé@example.org", "Enter an email address such as name@example.org."),
         ("Rob", "x" * 250 + "@example.org", "Use at most 254 characters."),
     ],
 )

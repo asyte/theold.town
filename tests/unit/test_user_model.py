@@ -2,11 +2,12 @@
 
 import uuid
 
+import pytest
 from sqlalchemy import CheckConstraint, Index
 from sqlalchemy.dialects import postgresql
 
 from app.db import Base
-from app.models.user import User, UserRole
+from app.models.user import User, UserRole, looks_like_email
 
 
 def test_user_table_is_registered() -> None:
@@ -37,7 +38,34 @@ def test_email_index_is_unique_on_lowercase() -> None:
 def test_email_is_compares_lowercase() -> None:
     clause = User.email_is("Admin@Example.ORG")
     compiled = clause.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
-    assert str(compiled) == "lower(app_user.email) = 'admin@example.org'"
+    assert str(compiled) == "lower(app_user.email) = lower('Admin@Example.ORG')"
+
+
+def test_email_length_limits() -> None:
+    address = "a" * 242 + "@example.org"
+    assert looks_like_email(address)
+    assert not looks_like_email("a" + address)
+    assert looks_like_email("a@" + "b" * 63 + ".c")
+    assert not looks_like_email("a@" + "b" * 64 + ".c")
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a@exam_ple.org",
+        "josé@example.org",
+        "a@exämple.org",
+        "a@-example.org",
+        "a@example-.org",
+        "a@example..org",
+        "a@localhost",
+        "a,b@example.org",
+        "a@@example.org",
+        "a@example.org\n",
+    ],
+)
+def test_invalid_sign_in_email(email: str) -> None:
+    assert not looks_like_email(email)
 
 
 def test_role_values() -> None:

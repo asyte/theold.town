@@ -24,6 +24,7 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 | Reset a forgotten password (asks for it twice) | `theoldtown password reset --email EMAIL` |
 | Sign an account out on every device | `theoldtown sessions end --email EMAIL` |
 | List every account | `theoldtown user list` |
+| Correct a sign-in address, including one the browser refuses | `theoldtown user change-email --email OLD_EMAIL --new-email NEW_EMAIL` |
 | Stop an account signing in, or let it again | `theoldtown user deactivate --email EMAIL`, `theoldtown user activate --email EMAIL` |
 
 ## Background jobs
