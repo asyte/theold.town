@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-17 13:47+0000\n"
+"POT-Creation-Date: 2026-12-17 15:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -344,6 +344,13 @@ msgstr ""
 
 #: app/admin/municipalities.py
 msgid "Pick the place from the search results."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid ""
+"The outline for %(place)s is too detailed to use. Create the municipality"
+" anyway, then draw its tile area by hand on its map settings page."
 msgstr ""
 
 #: app/admin/municipalities.py

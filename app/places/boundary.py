@@ -78,6 +78,11 @@ class CleanOutline:
     bounds: tuple[float, float, float, float]  # west, south, east, north (of the outline)
     repaired: bool  # whether any individual polygon was invalid
 
+    @property
+    def fits_forms(self) -> bool:
+        """Both the creation form and the map editor must be able to post their GeoJSON."""
+        return max(len(self.geojson), len(self.tile_areas_geojson)) <= MAX_OUTLINE_LENGTH
+
 
 def _is_outline(value: Any) -> bool:
     """A GeoJSON Polygon or MultiPolygon whose positions are numbers in range."""

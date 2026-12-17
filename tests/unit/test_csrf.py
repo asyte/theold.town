@@ -257,6 +257,33 @@ def test_oversized_form_is_refused(client: TestClient) -> None:
     assert response.status_code == 413
 
 
+@pytest.mark.parametrize(
+    ("path", "field"),
+    [
+        ("/municipalities/new", "outline"),
+        ("/municipalities/00000000-0000-0000-0000-000000000001/map", "tile_areas"),
+    ],
+)
+def test_only_the_geometry_gets_extra_space_and_still_needs_csrf(
+    client: TestClient, path: str, field: str
+) -> None:
+    token = fetch_token(client)
+    large = "x" * (MAX_FORM_BYTES + 1)
+    assert client.post(path, data={field: large, "csrf_token": "wrong"}).status_code == 403
+    assert client.post(path, data={"description": large, "csrf_token": token}).status_code == 413
+    assert client.post("/test/echo", data={field: large, "csrf_token": token}).status_code == 413
+
+
+def test_geometry_form_has_a_total_limit_even_with_a_token_header(client: TestClient) -> None:
+    from app.admin.municipalities import MAX_OUTLINE_FORM_BYTES
+
+    headers = {"X-CSRF-Token": fetch_token(client)}
+    response = client.post(
+        "/municipalities/new", data={"outline": "x" * MAX_OUTLINE_FORM_BYTES}, headers=headers
+    )
+    assert response.status_code == 413
+
+
 def test_safe_methods_are_not_checked(client: TestClient) -> None:
     assert client.get("/test/token", headers={"Origin": "https://evil.example"}).status_code == 200
 

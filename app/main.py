@@ -108,7 +108,15 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     # headers (so they are on every response, the 400 for a bad Host included), then
     # the site, then the page's language (which M2.001 narrows to the site's
     # languages), then, on the admin host only, the CSRF check and session cookies.
-    app.add_middleware(AuthMiddleware, settings=settings)
+    geometry_bytes = admin_municipalities.MAX_ENCODED_OUTLINE_BYTES
+    app.add_middleware(
+        AuthMiddleware,
+        settings=settings,
+        large_fields={
+            admin_municipalities.NEW_PATH: (b"outline", geometry_bytes),
+            admin_map_settings.MAP_PATH: (b"tile_areas", geometry_bytes),
+        },
+    )
     app.add_middleware(i18n_web.LocaleMiddleware, catalogs=catalogs)
     app.add_middleware(HostMiddleware, settings=settings)
     app.add_middleware(SecurityHeadersMiddleware)

@@ -4,6 +4,7 @@ the creation flow with TIGERweb and Nominatim mocked (app/places/,
 app/admin/places.py, app/admin/municipalities.py)."""
 
 import json
+import math
 import re
 from collections.abc import AsyncIterator, Callable
 from datetime import date
@@ -28,7 +29,8 @@ from test_municipalities import (
     sign_in,
 )
 
-from app.admin import municipalities
+from app.admin import map_settings, municipalities
+from app.auth.middleware import MAX_FORM_BYTES
 from app.config import Settings
 from app.db import get_session, utc_now
 from app.main import create_app
@@ -36,7 +38,7 @@ from app.models.activity import ActivityAction
 from app.models.municipality import BoundarySource, TilesStatus
 from app.models.place import Place
 from app.models.user import User, UserRole
-from app.places import gazetteer
+from app.places import boundary, gazetteer
 from app.places.search import search_places
 from app.tiles.basemap import Overview
 from app.tiles.jobs import generate_municipality_tiles
@@ -226,6 +228,7 @@ def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
         found.append((task, args, kwargs.get("dedupe_key")))
 
     monkeypatch.setattr(municipalities, "enqueue", record)
+    monkeypatch.setattr(map_settings, "enqueue", record)
     return found
 
 
@@ -392,6 +395,76 @@ async def test_creating_pontiac_from_its_outline(
     assert created.after is not None and created.after["boundary_source"] == "tigerweb"
     edit_page = await client.get(response.headers["location"])
     assert "Its map tiles are made from its outline." in edit_page.text
+
+
+async def test_large_outline_survives_creation_and_map_save(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    services: Services,
+    settings: Settings,
+    queued: list[tuple[Any, ...]],
+) -> None:
+    # B018: URL encoding alone pushes this 73.5 km² circle over 1 MiB. Keep
+    # the same vertices in the map editor regardless of PostGIS buffer behaviour.
+    settings.outline_buffer_metres = 0
+    angles = (math.tau * i / 40_000 for i in range(40_000))
+    ring = [
+        [round(-88.63 + 0.05 * math.cos(a), 6), round(40.88 + 0.05 * math.sin(a), 6)]
+        for a in angles
+    ]
+    ring.append(ring[0])
+    services.tigerweb["1761015"] = {"type": "Polygon", "coordinates": [ring]}
+    await sign_in(client, admin)
+    page = await client.get("/municipalities/new", params={"place": "census:1761015"})
+    assert 0 < len(hidden(page.text, "outline")) < MAX_FORM_BYTES
+    created = await confirm(client, page)
+    assert len(created.request.content) > MAX_FORM_BYTES
+    assert created.status_code == 303
+    town = await by_subdomain(db_session, "pontiac")
+    assert town is not None and town.boundary is not None
+    assert len(queued) == 1
+
+    path = map_settings.map_path(town.id)
+    editor = await client.get(path)
+    match = re.search(r'<textarea [^>]*name="tile_areas"[^>]*>(.*?)</textarea>', editor.text, re.S)
+    assert match
+    areas = unescape(match.group(1)).strip()
+    assert json.loads(areas)["coordinates"] == [[ring]]
+    saved = await client.post(
+        path,
+        data={
+            "csrf_token": csrf_token(editor.text),
+            "tile_areas": areas,
+            "latitude": "40.88",
+            "longitude": "-88.63",
+            "zoom": "13",
+        },
+    )
+    assert len(saved.request.content) > MAX_FORM_BYTES
+    assert saved.status_code == 303
+    await db_session.refresh(town)
+    assert town.default_zoom == 13
+    assert len(queued) == 1
+
+
+@pytest.mark.parametrize("limit", [50, 250])
+async def test_excess_detail_offers_manual_creation_before_submit(
+    client: httpx.AsyncClient,
+    admin: User,
+    queued: list[tuple[Any, ...]],
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+) -> None:
+    # The square exceeds 50 characters. Only its buffered tile area exceeds 250.
+    monkeypatch.setattr(boundary, "MAX_OUTLINE_LENGTH", limit)
+    await sign_in(client, admin)
+    page = await client.get("/municipalities/new", params={"place": "census:2665440"})
+    assert "too detailed to use" in page.text
+    assert "draw its tile area by hand" in page.text
+    assert hidden(page.text, "outline") == ""
+    assert (await confirm(client, page)).status_code == 303
+    assert queued == []
 
 
 async def test_a_failed_lookup_leads_to_drawing_by_hand(
