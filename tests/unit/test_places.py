@@ -373,6 +373,8 @@ async def test_nominatim_search_and_lookup(settings: Settings) -> None:
         "us",
         "en",
     )
+    assert "polygon_geojson" not in search
+    assert search["limit"] == str(outlines.SEARCH_LIMIT)
     assert asked[1].url.params["polygon_geojson"] == "1"
 
 
@@ -385,20 +387,36 @@ async def test_a_place_without_a_polygon_has_no_outline(settings: Settings, kind
 
 
 @pytest.mark.asyncio
-async def test_a_census_place_falls_back_to_nominatim(settings: Settings) -> None:
-    fallback = nominatim()
-    asked: list[str] = []
+@pytest.mark.parametrize("tiger_status", [200, 503])
+@pytest.mark.parametrize("geometry", [PONTIAC_OUTLINE, {"type": "Point"}, None])
+async def test_census_fallback_uses_one_nominatim_request(
+    settings: Settings, tiger_status: int, geometry: dict[str, Any] | None
+) -> None:
+    asked: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        asked.append(request.url.path)
         if "/MapServer/" in request.url.path:
-            return httpx.Response(503)
-        return fallback(request)
+            return httpx.Response(tiger_status, json=_feature_collection())
+        asked.append(request)
+        match = dict(NOMINATIM_PONTIAC)
+        if geometry is not None:
+            match["geojson"] = geometry
+        return httpx.Response(200, json=[match])
 
     async with _mock(handler) as client:
-        found = await outlines.place_outline(client, settings, _place())
-    assert found == outlines.Outline(PONTIAC_OUTLINE, BoundarySource.NOMINATIM)
-    assert asked[-2:] == ["/search", "/lookup"]
+        found = await outlines.place_outline(client, settings, _place(), "en")
+    assert [request.url.path for request in asked] == ["/search"]
+    params = asked[0].url.params
+    assert params["q"] == "Pontiac, Michigan"
+    assert params["countrycodes"] == "us"
+    assert params["accept-language"] == "en"
+    assert params["limit"] == "1"
+    assert params["polygon_geojson"] == "1"
+    assert float(params["polygon_threshold"]) == 0.00001
+    if geometry == PONTIAC_OUTLINE:
+        assert found == outlines.Outline(PONTIAC_OUTLINE, BoundarySource.NOMINATIM)
+    else:
+        assert found is None
 
 
 @pytest.mark.asyncio

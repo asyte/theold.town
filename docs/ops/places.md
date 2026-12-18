@@ -33,7 +33,7 @@ Until the list is loaded, the search finds nothing. Outside the US the list isn'
 The outline is fetched once, when the admin picks a place, and only for the admin:
 
 1. **TIGERweb** (`TIGERWEB_URL`), the US Census map service, by the place's Census ID (GEOID). Public domain.
-2. **Nominatim** (`NOMINATIM_URL`), OpenStreetMap's search, if TIGERweb has no outline or does not answer, by the place's name and state.
+2. **Nominatim** (`NOMINATIM_URL`), OpenStreetMap's search, if TIGERweb has no outline or does not answer. A single search by name and state requests the best match and its outline together. If the match has no polygon, the admin can draw the tile area by hand.
 
 Outside the US, the admin's Search button asks Nominatim once, and picking a result asks Nominatim for that result's outline. Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) forbids autocomplete on its free server and asks for at most one request a second, so it is never queried while typing. A self-hoster with heavy use should point `NOMINATIM_URL` at their own Nominatim.
 
