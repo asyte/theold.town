@@ -54,7 +54,7 @@ See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and
 | Save a full world build for offline recovery, using an available build date | `curl.exe -fO https://build.protomaps.com/YYYYMMDD.pmtiles` |
 | Retry a failed tile job for one municipality using its UUID | `python -m app.jobs enqueue app.tiles.generate_municipality_tiles MUNICIPALITY_ID` |
 | Queue generation for pending municipalities after deploying the tile worker | `python -m app.jobs enqueue app.tiles.maintain_municipality_tiles` (also runs hourly, checks for refreshes and removes expired files) |
-| Move MapLibre, pmtiles.js, the fonts, sprites and style to new versions (needs Node.js) | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
+| Update MapLibre, pmtiles.js, Terra Draw, fonts and sprites, then regenerate the Protomaps style with Node.js | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
 
 ## Places
 
