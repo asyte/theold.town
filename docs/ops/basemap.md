@@ -41,6 +41,8 @@ The overview map is shown on the admin dashboard now, and on the homepage later 
 .venv/bin/theoldtown basemap overview
 ```
 
+The overview manifest records the source build date in `build_day` and the UTC refresh time in `made_at`. When you pass a file or URL with `--source`, keep the original `YYYYMMDD.pmtiles` filename. If the name does not match or the date is invalid, `build_day` is `null` and the command and dashboard report an unknown date.
+
 **After the first deploy**, run `theoldtown basemap overview` once; until then the dashboard says the world map has not been made yet. Run `theoldtown places import` too, for the list new municipalities are found in ([places.md](places.md)).
 
 ## If the builds disappear

@@ -31,6 +31,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import subprocess
 import tempfile
 from collections.abc import AsyncIterator, Mapping
@@ -38,6 +39,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -219,13 +221,25 @@ def merge(inputs: tuple[Path, Path], output: Path, settings: Settings) -> None:
 # The overview map
 
 
+def _source_build_day(source: str) -> date | None:
+    """Recognize only Protomaps' YYYYMMDD.pmtiles name in a local path or URL."""
+    name = urlsplit(source).path.rsplit("/", 1)[-1] if "://" in source else Path(source).name
+    match = re.fullmatch(r"([0-9]{8})\.pmtiles", name)
+    if not match:
+        return None
+    try:
+        return date.fromisoformat(match[1])
+    except ValueError:
+        return None
+
+
 @dataclass(frozen=True)
 class Overview:
     """The current overview map: its file in the site's namespace (`tiles/...`), the
     build it was cut from, and the file it replaced (kept until the next refresh)."""
 
     path: str
-    build_day: date
+    build_day: date | None
     max_zoom: int
     made_at: datetime
     previous: str | None = None
@@ -234,7 +248,7 @@ class Overview:
         return json.dumps(
             {
                 "path": self.path,
-                "build_day": self.build_day.isoformat(),
+                "build_day": self.build_day.isoformat() if self.build_day else None,
                 "max_zoom": self.max_zoom,
                 "made_at": self.made_at.isoformat(),
                 "previous": self.previous,
@@ -246,7 +260,7 @@ class Overview:
         found = json.loads(data)
         return cls(
             path=found["path"],
-            build_day=date.fromisoformat(found["build_day"]),
+            build_day=date.fromisoformat(found["build_day"]) if found["build_day"] else None,
             max_zoom=found["max_zoom"],
             made_at=datetime.fromisoformat(found["made_at"]),
             previous=found.get("previous"),
@@ -304,6 +318,8 @@ async def refresh_overview(
         async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
             build = await latest_build(client, settings.basemap_builds_url)
         source, build_day = build.url, build.day
+    elif build_day is None:
+        build_day = _source_build_day(source)
     site = storage.namespace(SITE_NAMESPACE)
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "overview.pmtiles"
@@ -318,7 +334,7 @@ async def refresh_overview(
         previous = old.previous
     overview = Overview(
         path=path,
-        build_day=build_day or datetime.now(UTC).date(),
+        build_day=build_day,
         max_zoom=max_zoom,
         made_at=datetime.now(UTC),
         previous=previous,
@@ -334,5 +350,5 @@ async def refresh_overview(
     if stale is not None and stale not in (path, previous):
         with contextlib.suppress(NotFoundError):
             await site.delete(stale)
-    logger.info("The overview map is now %s (build of %s)", path, overview.build_day)
+    logger.info("The overview map is now %s (build date %s)", path, build_day or "unknown")
     return overview

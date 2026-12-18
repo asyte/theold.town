@@ -63,7 +63,9 @@ async def dashboard(
             "is_admin": user.role is UserRole.ADMIN,
             "overview": overview,
             "overview_url": overview_url(storage, overview) if overview else None,
-            "overview_day": _date(request, overview.build_day) if overview else None,
+            "overview_day": _date(request, overview.build_day)
+            if overview and overview.build_day
+            else None,
         },
         headers=map_page_headers(settings),
     )

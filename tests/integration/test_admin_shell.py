@@ -9,6 +9,7 @@ confirmation.
 import re
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, date, datetime
 from html import unescape
 from html.parser import HTMLParser
 from typing import Annotated
@@ -36,6 +37,9 @@ from app.main import create_app
 from app.models.photo import ImageKind, Photograph
 from app.models.session import UserSession
 from app.models.user import User, UserRole
+from app.storage import get_storage
+from app.storage.keys import SITE_NAMESPACE
+from app.tiles.basemap import OVERVIEW_MANIFEST, Overview
 
 pytestmark = pytest.mark.asyncio
 
@@ -178,6 +182,26 @@ async def test_a_signed_in_admin_lands_on_the_dashboard(client: AsyncClient, adm
         ("/account", False),
     ]
     assert '<script src="/static/js/admin.js?v=' in response.text
+
+
+@pytest.mark.parametrize(
+    ("day", "caption"),
+    [
+        (date(2025, 12, 15), "From the OpenStreetMap data of December 15, 2025."),
+        (None, "The date of the OpenStreetMap data is unknown."),
+    ],
+)
+async def test_dashboard_shows_the_source_date_when_known(
+    client: AsyncClient, admin: User, day: date | None, caption: str
+) -> None:
+    site = get_storage(get_settings()).namespace(SITE_NAMESPACE)
+    overview = Overview("tiles/overview-test.pmtiles", day, 6, datetime.now(UTC))
+    await site.put(OVERVIEW_MANIFEST, overview.to_json(), content_type="application/json")
+    await sign_in(client, admin)
+    response = await client.get("/")
+    assert response.status_code == 200
+    assert overview.path in response.text
+    assert caption in response.text
 
 
 async def test_the_navigation_works(client: AsyncClient, admin: User) -> None:
