@@ -127,7 +127,8 @@ async def geometry(db: AsyncSession, municipality_id: uuid.UUID) -> dict[str, An
             text(
                 "SELECT ST_AsText(default_center) AS center, default_zoom AS zoom,"
                 " ST_GeometryType(tile_areas) AS kind, ST_NumGeometries(tile_areas) AS parts,"
-                " ST_Area(tile_areas::geography) AS area, tiles_status"
+                " ST_NDims(tile_areas) AS dimensions, ST_Area(tile_areas::geography) AS area,"
+                " tiles_status"
                 " FROM municipality WHERE id = :id"
             ),
             {"id": municipality_id},
@@ -390,6 +391,24 @@ async def test_one_polygon_is_saved_as_a_multipolygon(
     assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
     found = await geometry(db_session, pontiac.id)
     assert (found["kind"], found["parts"]) == ("ST_MultiPolygon", 1)
+
+
+@pytest.mark.parametrize("kind", ["Polygon", "MultiPolygon"])
+async def test_tile_areas_with_elevation_are_saved_in_two_dimensions(
+    signed_in: AsyncClient,
+    db_session: AsyncSession,
+    pontiac: Municipality,
+    queued: list[Any],
+    kind: str,
+) -> None:
+    ring = [[-88.64, 40.87], [-88.62, 40.87], [-88.62, 40.89], [-88.64, 40.87]]
+    elevated = [[x, y, 2] for x, y in ring]
+    areas = {"type": kind, "coordinates": [elevated] if kind == "Polygon" else [[elevated]]}
+
+    response = await save(signed_in, pontiac, areas, latitude="40.88", zoom="12")
+    assert response.status_code == 303
+    assert (await geometry(db_session, pontiac.id))["dimensions"] == 2
+    assert await same_shape(db_session, pontiac.id, {"type": "Polygon", "coordinates": [ring]})
 
 
 async def test_overlapping_areas_are_saved_as_their_union(

@@ -3,8 +3,9 @@ and the default map view (M1.037); and the same checks for tile areas drawn by h
 on the map settings page (M1.026).
 
 `clean_outline` checks a GeoJSON outline (from `app/places/outlines.py`, posted back
-by the creation form, or drawn). PostGIS repairs each polygon separately so that
-overlaps don't become holes, then unions the surfaces into one MultiPolygon.
+by the creation form, or drawn). PostGIS drops elevation to match the 2D boundary
+and tile area columns, repairs each polygon separately so that overlaps don't
+become holes, then unions the surfaces into one MultiPolygon.
 In the same query it measures the area and makes the tile area: the outline grown
 by `OUTLINE_BUFFER_METRES` (on the geography, so in metres), so streets along the
 edge are not cut off; a drawn area is taken as drawn (a buffer of 0).
@@ -40,7 +41,7 @@ TILE_SIZE = 512
 _CLEAN = text(
     """
     WITH polygons AS (
-        SELECT geom FROM ST_Dump(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), :srid))
+        SELECT geom FROM ST_Dump(ST_Force2D(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), :srid)))
     ), outline AS (
         SELECT bool_and(ST_IsValid(geom)) AS valid,
                ST_Multi(ST_Union(ST_CollectionExtract(ST_MakeValid(geom), 3))) AS geom
