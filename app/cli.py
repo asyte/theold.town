@@ -46,14 +46,14 @@ from app.auth.password_policy import describe, password_problems
 from app.auth.passwords import hash_password_sync
 from app.auth.security_events import record_event
 from app.auth.sessions import active_sessions, end_other_sessions
-from app.config import ConfigError, Settings, get_settings
+from app.config import ConfigError, get_settings
 from app.db import dispose_engines, get_sessionmaker, utc_now
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
 from app.places import gazetteer
 from app.places.boundary import is_outline
 from app.storage import close_storages, get_storage
-from app.tiles.basemap import BasemapError, BBox, extract, latest_build, refresh_overview
+from app.tiles.basemap import BasemapError, BBox, configured_build, extract, refresh_overview
 
 
 def _typer(help_text: str) -> typer.Typer:
@@ -361,7 +361,9 @@ def _run_async[T](work: Awaitable[T]) -> T:
 def make_overview(
     source: Annotated[
         str | None,
-        typer.Option(help="A PMTiles file or URL to cut from (default: the newest build)."),
+        typer.Option(
+            help="A PMTiles file or URL to override BASEMAP_LOCAL_FILE or the newest build."
+        ),
     ] = None,
 ) -> None:
     """Cut a new world overview map and make it current. Takes a minute or two."""
@@ -408,7 +410,9 @@ def extract_area(
     max_zoom: Annotated[int, typer.Option(min=0, max=15)] = 15,
     source: Annotated[
         str | None,
-        typer.Option(help="A PMTiles file or URL to cut from (default: the newest build)."),
+        typer.Option(
+            help="A PMTiles file or URL to override BASEMAP_LOCAL_FILE or the newest build."
+        ),
     ] = None,
 ) -> None:
     """Cut an area out of the basemap into a local file, without downloading the
@@ -421,7 +425,7 @@ def extract_area(
     started = time.monotonic()
     try:
         if source is None:
-            source = _run_async(_newest_build_url(settings))
+            source = _run_async(configured_build(settings)).source
         extract(source, output, settings, max_zoom=max_zoom, bbox=area, region=shape)
     except BasemapError as exc:
         raise _fail(str(exc)) from exc
@@ -429,11 +433,6 @@ def extract_area(
     typer.echo(
         f"Wrote {output} ({size:.1f} MB) in {time.monotonic() - started:.0f}s from {source}."
     )
-
-
-async def _newest_build_url(settings: Settings) -> str:
-    async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
-        return (await latest_build(client, settings.basemap_builds_url)).url
 
 
 # The list of places (app/places/gazetteer.py)

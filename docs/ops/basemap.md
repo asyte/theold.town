@@ -6,14 +6,14 @@ The maps' background (streets, water, place names) comes from OpenStreetMap, as 
 
 [Protomaps](https://docs.protomaps.com/basemaps/downloads) builds the whole world from OpenStreetMap every day and publishes it as one PMTiles file (about 140 GB, zoom 0 to 15) at `https://build.protomaps.com/YYYYMMDD.pmtiles` (`BASEMAP_BUILDS_URL`).
 
-No copy of it is kept. The `pmtiles` program cuts out just the area needed, reading only those parts of the file over HTTP range requests:
+By default the site keeps no copy of it. The `pmtiles` program cuts out just the area needed, reading only those parts of the file over HTTP range requests:
 
 | Area | Zoom levels | Size | Time |
 | --- | --- | --- | --- |
 | A town (Pontiac, Illinois) | 0 to 15 | about 1 MB | a few seconds |
 | The whole world, for the overview map | 0 to 6 | about 45 MB | under a minute |
 
-Builds are kept online for about a week, so the code never uses a fixed date. `latest_build` (`app/tiles/basemap.py`) asks for today's build, then the day before, and so on back 10 days.
+Builds stay online for about a week. For online discovery, `latest_build` (`app/tiles/basemap.py`) checks today in UTC and the nine preceding days, newest first.
 
 ## Terms
 
@@ -47,13 +47,16 @@ The overview manifest records the source build date in `build_day` and the UTC r
 
 ## If the builds disappear
 
-The fallback is to download one full build once, onto a disk with about 150 GB free, and cut from that file instead:
+Use a saved full world build to keep generating maps during an outage. A local build can be older than the ten-day online search window.
 
-1. `curl -O https://build.protomaps.com/YYYYMMDD.pmtiles`, using a date that exists.
-2. `theoldtown basemap overview --source /path/to/YYYYMMDD.pmtiles` for the overview.
-3. Point the tile generation job (M1.027) at the same file.
+1. While a build is available, save it to a disk with about 150 GB free using `curl -fO https://build.protomaps.com/YYYYMMDD.pmtiles` (`curl.exe` in Windows PowerShell). Substitute the actual build date and keep the original filename. Each worker needs read access to the file.
+2. Set the absolute path in the worker's and CLI's `.env`, for example `BASEMAP_LOCAL_FILE=/srv/maps/20251215.pmtiles` on Linux or `BASEMAP_LOCAL_FILE=D:/maps/20251215.pmtiles` on Windows. Restart the workers.
+3. Run `theoldtown basemap overview` and check the reported build date. Both basemap commands and both tile generation jobs now use the file without contacting the build server. An explicit `--source` overrides it for one command.
+4. Run `python -m app.jobs enqueue app.tiles.maintain_municipality_tiles` to pick up pending jobs. To retry a failed municipality immediately, run `python -m app.jobs enqueue app.tiles.generate_municipality_tiles MUNICIPALITY_ID` with its UUID. Check for “Map tiles are ready.” on Map settings.
 
-Another source of PMTiles in the same schema (Protomaps basemap v4) works the same way: set `BASEMAP_BUILDS_URL` to its folder.
+The filename must be a valid `YYYYMMDD.pmtiles` because periodic refreshes compare it with the active build date. A missing or invalid local file causes an error. Existing maps stay available. To resume online discovery, clear `BASEMAP_LOCAL_FILE` and restart the workers.
+
+For an online mirror, set `BASEMAP_BUILDS_URL` to its folder. The mirror must serve Protomaps basemap v4 archives with dated filenames in the search window and support HEAD and HTTP range requests.
 
 ## The CDN
 

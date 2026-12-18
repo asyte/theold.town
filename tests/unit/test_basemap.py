@@ -394,8 +394,8 @@ def test_the_cli_rejects_bad_regions_before_source_lookup(
     region = tmp_path / "region.geojson"
     region.write_text(contents, encoding="utf-8")
     output = tmp_path / "out.pmtiles"
-    lookup, cut = AsyncMock(return_value=str(FIXTURE)), Mock()
-    monkeypatch.setattr(cli, "_newest_build_url", lookup)
+    lookup, cut = AsyncMock(), Mock()
+    monkeypatch.setattr(cli, "configured_build", lookup)
     monkeypatch.setattr(cli, "extract", cut)
 
     result = CliRunner().invoke(
@@ -437,6 +437,41 @@ def test_the_cli_makes_the_overview(
     assert manifest["build_day"] == day
     assert before <= datetime.fromisoformat(manifest["made_at"]) <= datetime.now(UTC)
     assert f"build date {day or 'unknown'}" in result.output
+
+
+@pytest.mark.parametrize("name", ["world.pmtiles", "20250229.pmtiles", "20251215.pmtiles"])
+def test_configured_build_requires_an_absolute_path_and_a_valid_date(
+    name: str, tmp_path: Path, settings: Settings
+) -> None:
+    path = tmp_path / name
+    path.touch()
+    settings.basemap_local_file = Path(name) if name == "20251215.pmtiles" else path
+    with pytest.raises(BasemapError, match="absolute path to YYYYMMDD"):
+        asyncio.run(basemap.configured_build(settings))
+
+
+def test_basemap_commands_share_the_local_build_unless_overridden(
+    pmtiles: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "20251215.pmtiles"
+    source.write_bytes(FIXTURE.read_bytes())
+    monkeypatch.setenv("BASEMAP_LOCAL_FILE", str(source))
+    get_settings.cache_clear()
+    lookup = AsyncMock(side_effect=AssertionError("unexpected online lookup"))
+    monkeypatch.setattr(basemap, "latest_build", lookup)
+    runner = CliRunner()
+    overview = runner.invoke(cli.cli, ["basemap", "overview"])
+    assert overview.exit_code == 0, overview.output
+    assert "build date 2025-12-15" in overview.output
+    area = runner.invoke(
+        cli.cli, ["basemap", "extract", "out.pmtiles", "--bbox", DOWNTOWN.as_argument()]
+    )
+    assert area.exit_code == 0, area.output
+    assert str(source) in area.output
+    override = runner.invoke(cli.cli, ["basemap", "overview", "--source", str(FIXTURE)])
+    assert override.exit_code == 0, override.output
+    assert "build date unknown" in override.output
+    lookup.assert_not_called()
 
 
 def test_the_cli_reports_a_failed_overview(tmp_path: Path) -> None:
