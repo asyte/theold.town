@@ -20,7 +20,9 @@ That is about 53,000 places. The files are in the public domain.
 .venv/bin/theoldtown places import
 ```
 
-The Census publishes new files each year (around September). Run the command once after the first deploy and once a year after that. `--year 2025` picks a year; `--from FOLDER` reads files already downloaded (the three `*_Gaz_*_national.zip` files, or the `.txt` files inside them) instead of downloading.
+The Census publishes new files each year (around September). Run the command once after the first deploy and once a year after that. Use `--year 2025` to download a specific year.
+
+Use `--from FOLDER` for files already downloaded. Keep the Census filenames, such as `2025_Gaz_place_national.zip`. The command picks the newest year with all three files (`place`, `cousubs` and `counties`). You can mix ZIPs and unpacked `.txt` files. If both exist for the same year and category, the ZIP wins. If no year has all three files, the command stops and leaves the current list unchanged.
 
 Until the list is loaded, the search finds nothing. Outside the US the list isn't used.
 

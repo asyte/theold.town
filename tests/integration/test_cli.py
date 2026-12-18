@@ -428,5 +428,6 @@ def test_places_import_loads_a_folder_and_can_run_again(db: Run) -> None:
 def test_places_import_reports_missing_files(db: Run, tmp_path: Path) -> None:
     result = invoke("places", "import", "--from", str(tmp_path))
     assert result.exit_code == 1
-    assert "Nothing imported: no *_Gaz_place_national.zip or .txt" in result.output
+    assert "Nothing imported: no complete Gazetteer year" in result.output
+    assert "place, cousubs and counties files for the same year" in result.output
     assert count_places(db) == 0

@@ -458,8 +458,8 @@ def import_places(
         Path | None,
         typer.Option(
             "--from",
-            help="A folder holding the three national files (places, county subdivisions, "
-            "counties), zipped or not, instead of downloading them.",
+            help="Use the newest year in this folder with all three national files "
+            "(places, county subdivisions, counties), zipped or unpacked.",
             exists=True,
             file_okay=False,
         ),

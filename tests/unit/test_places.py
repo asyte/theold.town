@@ -108,6 +108,40 @@ def test_zipped_files_are_read_too(tmp_path: Path) -> None:
     assert len(gazetteer.parse(paths)) == len(_rows())
 
 
+def test_newer_text_files_beat_older_zips(tmp_path: Path) -> None:
+    for name in gazetteer.FILES:
+        (tmp_path / f"2024_Gaz_{name}_national.zip").touch()
+        (tmp_path / f"2025_Gaz_{name}_national.txt").touch()
+
+    assert gazetteer.find_files(tmp_path) == {
+        name: tmp_path / f"2025_Gaz_{name}_national.txt" for name in gazetteer.FILES
+    }
+
+
+def test_newest_complete_year_can_mix_formats(tmp_path: Path) -> None:
+    expected = {
+        "place": tmp_path / "2025_Gaz_place_national.zip",
+        "cousubs": tmp_path / "2025_Gaz_cousubs_national.txt",
+        "counties": tmp_path / "2025_Gaz_counties_national.zip",
+    }
+    for path in expected.values():
+        path.touch()
+    (tmp_path / "2025_Gaz_place_national.txt").touch()
+    (tmp_path / "2026_Gaz_counties_national.zip").touch()
+    (tmp_path / "2026_Gaz_cousubs_national.txt").mkdir()
+    (tmp_path / "2026_Gaz_place_national.txt").touch()
+
+    assert gazetteer.find_files(tmp_path) == expected
+
+
+def test_files_from_different_years_cannot_complete_a_set(tmp_path: Path) -> None:
+    (tmp_path / "2024_Gaz_place_national.zip").touch()
+    (tmp_path / "2025_Gaz_counties_national.txt").touch()
+    (tmp_path / "2025_Gaz_cousubs_national.zip").touch()
+    with pytest.raises(gazetteer.GazetteerError, match="no complete Gazetteer year"):
+        gazetteer.find_files(tmp_path)
+
+
 def test_missing_or_broken_files_are_reported(tmp_path: Path) -> None:
     with pytest.raises(gazetteer.GazetteerError, match="place"):
         gazetteer.find_files(tmp_path)

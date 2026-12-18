@@ -109,17 +109,23 @@ async def download(
 
 
 def find_files(folder: Path) -> dict[str, Path]:
-    """The three files in `folder`, zipped or not (`*_Gaz_place_national.zip` or
-    `.txt`), for importing without downloading."""
-    paths: dict[str, Path] = {}
+    """Find the newest year with all three national files, zipped or unpacked."""
+    by_year: dict[str, dict[str, Path]] = {}
+    year_pattern = "[0-9]" * 4
     for name in FILES:
-        found = sorted(folder.glob(f"*_Gaz_{name}_national.zip")) or sorted(
-            folder.glob(f"*_Gaz_{name}_national.txt")
-        )
-        if not found:
-            raise GazetteerError(f"no *_Gaz_{name}_national.zip or .txt in {folder}")
-        paths[name] = found[-1]  # the newest year, by name
-    return paths
+        for suffix in ("zip", "txt"):
+            for path in folder.glob(f"{year_pattern}_Gaz_{name}_national.{suffix}"):
+                if path.is_file():
+                    paths = by_year.setdefault(path.name[:4], {})
+                    paths.setdefault(name, path)  # Prefer a ZIP within the same year.
+
+    for year in sorted(by_year, reverse=True):
+        if len(by_year[year]) == len(FILES):
+            return by_year[year]
+    raise GazetteerError(
+        f"no complete Gazetteer year in {folder}. Supply the national place, cousubs and "
+        "counties files for the same year (.zip or .txt)."
+    )
 
 
 def read_lines(path: Path) -> list[str]:
