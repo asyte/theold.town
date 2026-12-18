@@ -3,9 +3,9 @@
 import calendar
 import re
 from datetime import date
-from urllib.parse import urlsplit
 
 from fastapi import Request
+from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from app.i18n import N_, gettext
 from app.models.photo import DatePrecision, PermissionBasis, PermissionScope, Photograph
@@ -138,6 +138,26 @@ def parse_date(
     return None, None, DatePrecision.UNKNOWN
 
 
+_SOURCE_URL = TypeAdapter(AnyHttpUrl)
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def _valid_source_url(url: str) -> bool:
+    try:
+        parsed = _SOURCE_URL.validate_python(url, strict=True)
+    except ValidationError:
+        return False
+    host = parsed.host
+    if not host or parsed.port == 0:
+        return False
+    # The parser validates bracketed IPv6 and converts international names to ASCII,
+    # but also accepts empty labels and characters that are invalid in DNS hostnames.
+    if host.startswith("["):
+        return True
+    host = host.removesuffix(".")
+    return len(host) <= 253 and all(_HOST_LABEL.fullmatch(label) for label in host.split("."))
+
+
 def validate(values: dict[str, str], errors: dict[str, str]) -> None:
     for key, choices in (
         ("rights_status", RIGHTS),
@@ -160,12 +180,6 @@ def validate(values: dict[str, str], errors: dict[str, str]) -> None:
     if values.get("source") == "new":
         if not values.get("source_name"):
             errors["source_name"] = N_("Enter the name of the new source.")
-        if url := values.get("source_url"):
-            try:
-                parts = urlsplit(url)
-                if parts.scheme not in ("https", "http") or not parts.hostname:
-                    raise ValueError
-            except ValueError:
-                errors["source_url"] = N_(
-                    "Enter a full web address starting with https:// or http://."
-                )
+        url = values.get("source_url")
+        if url and not _valid_source_url(url):
+            errors["source_url"] = N_("Enter a full web address starting with https:// or http://.")
