@@ -152,6 +152,71 @@ def test_typing_pont_and_creating_pontiac_from_its_outline(
     assert found == [(BoundarySource.TIGERWEB, "2665440", TilesStatus.PENDING, 11)]
 
 
+@pytest.mark.parametrize("change", ["country", "name"])
+def test_changing_the_search_discards_keyboard_suggestions(
+    signed_in: Page, live_server: str, change: str
+) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities/new")
+    name = page.get_by_role("combobox", name="Name")
+    name.fill("Pont")
+    suggestions = page.get_by_role("listbox", name="Suggested places")
+    expect(suggestions).to_be_visible()
+    name.press("Escape")
+    name.press("ArrowDown")
+    expect(suggestions.get_by_role("option").first).to_have_attribute("aria-selected", "true")
+
+    if change == "country":
+        page.get_by_label("Country").select_option("FR")
+    else:
+        name.fill("P")
+    name.press("ArrowDown")
+    expect(name).to_have_attribute("aria-expanded", "false")
+    assert name.get_attribute("aria-activedescendant") is None
+    expect(page.locator("[data-place-search-status]")).to_be_empty()
+    expect(page.locator("[data-place-search] [role=option]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("change", ["country", "name"])
+def test_a_late_response_cannot_restore_old_suggestions(
+    signed_in: Page, live_server: str, change: str
+) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities/new")
+    name = page.get_by_role("combobox", name="Name")
+    # Hold the first response body even if the browser aborts the request.
+    page.evaluate("""() => {
+        const fetch = window.fetch;
+        window.fetch = async (...args) => {
+            window.fetch = fetch;
+            const response = await fetch(...args);
+            const body = await response.json();
+            response.json = () => new Promise(resolve => {
+                window.finishPont = () => resolve(body);
+            });
+            return response;
+        };
+    }""")
+    name.fill("Pont")
+    page.wait_for_function("() => !!window.finishPont")
+    suggestions = page.get_by_role("listbox", name="Suggested places")
+    if change == "country":
+        page.get_by_label("Country").select_option("FR")
+    else:
+        name.fill("Ink")
+        expect(suggestions).to_contain_text("Inkster")
+
+    page.evaluate("window.finishPont()")
+    name.press("ArrowDown")
+    if change == "country":
+        expect(suggestions).to_be_hidden()
+        expect(page.locator("[data-place-search-status]")).to_be_empty()
+    else:
+        expect(suggestions.get_by_role("option", selected=True)).to_contain_text("Inkster")
+        name.press("Enter")
+        expect(page).to_have_url(re.compile(r"/municipalities/new\?place=census(:|%3A)2640680$"))
+
+
 def test_the_search_button_works_for_other_countries_without_suggestions(
     signed_in: Page, live_server: str
 ) -> None:
