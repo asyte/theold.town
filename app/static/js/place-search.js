@@ -42,6 +42,17 @@ function setUp(container) {
     active = -1;
   }
 
+  // Escape and blur allow ArrowDown to reopen the same search. Edits invalidate it.
+  function resetSearch() {
+    window.clearTimeout(timer);
+    request?.abort();
+    request = null;
+    close();
+    results = [];
+    list.replaceChildren();
+    status.textContent = "";
+  }
+
   function highlight(index) {
     active = index;
     for (const [i, option] of Array.from(list.children).entries()) {
@@ -83,29 +94,25 @@ function setUp(container) {
 
   async function suggest() {
     const text = input.value.trim();
-    if (!isUS() || text.length < MIN_LENGTH) {
-      request?.abort();
-      close();
-      status.textContent = "";
-      return;
-    }
-    request?.abort();
+    if (!isUS() || text.length < MIN_LENGTH) return;
     request = new AbortController();
+    const { signal } = request;
     const url = `${container.dataset.placeSearch}?q=${encodeURIComponent(text)}`;
     try {
       const response = await fetch(url, {
         headers: { Accept: "application/json" },
-        signal: request.signal,
+        signal,
       });
-      if (!response.ok) return close();
-      show((await response.json()).results);
-    } catch (error) {
-      if (error.name !== "AbortError") close();
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!signal.aborted) show(data.results);
+    } catch {
+      if (!signal.aborted) close();
     }
   }
 
   input.addEventListener("input", () => {
-    window.clearTimeout(timer);
+    resetSearch();
     timer = window.setTimeout(suggest, DELAY_MS);
   });
   input.addEventListener("keydown", (event) => {
@@ -132,9 +139,7 @@ function setUp(container) {
     event.preventDefault();
   });
   input.addEventListener("blur", close);
-  country?.addEventListener("change", () => {
-    if (!isUS()) close();
-  });
+  country?.addEventListener("change", resetSearch);
 }
 
 for (const container of document.querySelectorAll("[data-place-search]")) setUp(container);
