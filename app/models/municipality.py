@@ -33,7 +33,7 @@ representatives point at them with foreign keys that refuse a delete.
 import enum
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import date, datetime
 from typing import Any, NamedTuple
 
@@ -57,6 +57,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
+from app.storage.keys import WINDOWS_DEVICE_NAMES
 
 NAME_MAX_LENGTH = 100
 REGION_MAX_LENGTH = 100
@@ -320,11 +321,10 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     def __init__(self, **kwargs: Any) -> None:
-        # The storage key defaults to the subdomain, as checked and lowercased.
         storage_key = kwargs.pop("storage_key", None)
         super().__init__(**kwargs)
         if storage_key is None and self.subdomain is not None:
-            storage_key = self.subdomain
+            storage_key = _pick_storage_key(self.subdomain)
         if storage_key is not None:
             self.storage_key = storage_key
 
@@ -342,6 +342,7 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         if not (
             SUBDOMAIN_MIN_LENGTH <= len(value) <= SUBDOMAIN_MAX_LENGTH
             and _SUBDOMAIN.fullmatch(value)
+            and value not in WINDOWS_DEVICE_NAMES
         ):
             raise InvalidMunicipalityError(f"{value!r} is not a storage key")
         return value
@@ -363,10 +364,18 @@ class Municipality(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         return f"<Municipality {self.id} {self.subdomain}>"
 
 
+def _pick_storage_key(base: str, taken: Collection[str] = ()) -> str:
+    """Use the checked subdomain, adding -2, -3, ... for device names or keys in use."""
+    candidate, number = base, 1
+    while candidate in WINDOWS_DEVICE_NAMES or candidate in taken:
+        number += 1
+        suffix = f"-{number}"
+        candidate = base[: SUBDOMAIN_MAX_LENGTH - len(suffix)].rstrip("-") + suffix
+    return candidate
+
+
 async def free_storage_key(db: AsyncSession, subdomain: str) -> str:
-    """A storage key for a new municipality with `subdomain`: the subdomain itself,
-    or, if a renamed municipality still holds it, the subdomain with `-2`, `-3`...
-    """
+    """Pick a portable key, skipping keys still held by renamed municipalities."""
     base = check_subdomain(subdomain)
     # A long subdomain is cut to make room for the suffix, so match on less of it.
     prefix = base[: SUBDOMAIN_MAX_LENGTH - 10]
@@ -377,12 +386,7 @@ async def free_storage_key(db: AsyncSession, subdomain: str) -> str:
             )
         )
     )
-    candidate, number = base, 1
-    while candidate in taken:
-        number += 1
-        suffix = f"-{number}"
-        candidate = base[: SUBDOMAIN_MAX_LENGTH - len(suffix)].rstrip("-") + suffix
-    return candidate
+    return _pick_storage_key(base, taken)
 
 
 class MunicipalityTileFile(Base):

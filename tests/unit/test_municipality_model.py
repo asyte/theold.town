@@ -16,6 +16,7 @@ from app.models.municipality import (
     check_languages,
     check_subdomain,
 )
+from app.storage import get_storage
 
 
 def _pontiac(**overrides: object) -> Municipality:
@@ -121,6 +122,17 @@ def test_a_storage_key_can_be_given() -> None:
     assert _pontiac(storage_key="pontiac-2").storage_key == "pontiac-2"
     with pytest.raises(InvalidMunicipalityError):
         _pontiac(storage_key="_site")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["nul", "con", "prn", "aux", "com1", "lpt9"])
+async def test_device_names_are_valid_subdomains_but_not_storage_keys(name: str) -> None:
+    town = _pontiac(subdomain=name.upper())
+    assert town.subdomain == name
+    assert town.storage_key == f"{name}-2"
+    await get_storage().namespace(town.storage_key).ensure()
+    with pytest.raises(InvalidMunicipalityError):
+        _pontiac(storage_key=name)
 
 
 @pytest.mark.parametrize(("value", "expected"), [("US", "US"), ("us", "US"), (" fr ", "FR")])
