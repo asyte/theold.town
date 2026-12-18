@@ -6,6 +6,8 @@ import base64
 import hashlib
 import io
 import json
+import shutil
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
@@ -95,6 +97,34 @@ def test_downloads_are_checked() -> None:
     ):
         with pytest.raises(mapvendor.VendorError):
             mapvendor.check(data, bad)
+
+
+def stub_basemaps(monkeypatch: pytest.MonkeyPatch, module: str) -> None:
+    if shutil.which("node") is None:
+        pytest.skip("Generating the map style requires Node.js")
+    data = module.encode("utf-8")
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        info = tarfile.TarInfo("package/dist/cjs/index.cjs")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    monkeypatch.setattr(mapvendor, "fetch", lambda download: buffer.getvalue())
+
+
+def test_protomaps_layers_reads_utf8_json_from_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_basemaps(
+        monkeypatch,
+        "exports.namedFlavor = name => name; exports.layers = source => [{id: 'rivière', source}];",
+    )
+    assert mapvendor.protomaps_layers() == [{"id": "rivière", "source": mapvendor.SOURCE}]
+
+
+def test_protomaps_layers_reports_node_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_basemaps(monkeypatch, "console.error('style failed'); process.exit(7);")
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        mapvendor.protomaps_layers()
+    assert error.value.returncode == 7
+    assert "style failed" in error.value.stderr
 
 
 def test_the_style_is_adjusted() -> None:

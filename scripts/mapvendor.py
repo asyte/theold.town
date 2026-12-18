@@ -262,7 +262,11 @@ def protomaps_layers() -> list[dict[str, Any]]:
             "process.stdout.write(JSON.stringify(layers));"
         )
         result = subprocess.run(  # noqa: S603 (a fixed script; the package path is ours)
-            ["node", "-e", script]  # noqa: S607 (Node.js on PATH), capture_output=True, text=True, check=True, encoding="utf-8"
+            ["node", "-e", script],  # noqa: S607 (Node.js on PATH)
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
         )
     layers: list[dict[str, Any]] = json.loads(result.stdout)
     return layers
