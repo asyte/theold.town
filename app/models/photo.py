@@ -502,6 +502,7 @@ class GeographicLocation(Base):
     viewing_spot: Mapped[WKBElement | None] = mapped_column(
         Geometry("POINT", srid=SRID, spatial_index=False)
     )
+    same_as_camera: Mapped[bool] = mapped_column(server_default=false())
     location_is_estimate: Mapped[bool] = mapped_column(server_default=false())
     direction_is_estimate: Mapped[bool] = mapped_column(server_default=false())
     accuracy_metres: Mapped[float | None]
