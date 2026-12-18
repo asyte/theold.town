@@ -3,9 +3,9 @@
 - **US Census TIGERweb** (`TIGERWEB_URL`), by Census GEOID: places (incorporated
   places, then census-designated places) and county subdivisions (townships,
   towns). Public domain.
-- **OpenStreetMap Nominatim** (`NOMINATIM_URL`): the fallback for a US place TIGERweb
-  has no outline for, by its name, and the only way outside the US: one search when
-  the admin presses "Search", then one lookup of the result picked. Nominatim's
+- **OpenStreetMap Nominatim** (`NOMINATIM_URL`): one search with polygon output for
+  a US place TIGERweb has no outline for. Outside the US, one search when the
+  admin presses "Search", then one lookup of the result picked. Nominatim's
   usage policy forbids autocomplete on its free server, so it never runs while
   typing. Outlines from it are OpenStreetMap data (ODbL).
 
@@ -43,6 +43,7 @@ TIGERWEB_LAYERS = {
 # Outline detail: coordinates to 6 decimals (10 cm) and simplified to about 1 m.
 _TIGERWEB_PRECISION = 6
 _SIMPLIFY_DEGREES = 0.00001
+_POLYGON_PARAMS = {"polygon_geojson": "1", "polygon_threshold": str(_SIMPLIFY_DEGREES)}
 SEARCH_LIMIT = 10
 
 _GEOID = re.compile(r"[0-9]{7}|[0-9]{10}")
@@ -156,6 +157,33 @@ def _common(language: str | None) -> dict[str, str]:
     return params
 
 
+async def _search(
+    http: httpx.AsyncClient,
+    settings: Settings,
+    text: str,
+    country: str | None,
+    language: str | None,
+    *,
+    with_outline: bool = False,
+) -> list[dict[str, Any]]:
+    params = {
+        **_common(language),
+        "q": text,
+        "format": "jsonv2",
+        "layer": "address",
+        "featureType": "settlement",
+        "limit": "1" if with_outline else str(SEARCH_LIMIT),
+    }
+    if with_outline:
+        params.update(_POLYGON_PARAMS)
+    if country:
+        params["countrycodes"] = country.lower()
+    data = await _get_json(http, "Nominatim", f"{settings.nominatim_url}/search", params)
+    if not isinstance(data, list):
+        raise LookupFailed("Nominatim: the search did not answer with a list")
+    return [item for item in data if isinstance(item, dict)]
+
+
 async def nominatim_search(
     http: httpx.AsyncClient,
     settings: Settings,
@@ -165,20 +193,8 @@ async def nominatim_search(
 ) -> list[Found]:
     """Towns, cities and villages named `text` (in `country`, an ISO code, if
     given), best first. One request: call it only when the admin asks."""
-    params = {
-        **_common(language),
-        "q": text,
-        "format": "jsonv2",
-        "layer": "address",
-        "featureType": "settlement",
-        "limit": str(SEARCH_LIMIT),
-    }
-    if country:
-        params["countrycodes"] = country.lower()
-    data = await _get_json(http, "Nominatim", f"{settings.nominatim_url}/search", params)
-    if not isinstance(data, list):
-        raise LookupFailed("Nominatim: the search did not answer with a list")
-    found = [_found(item) for item in data if isinstance(item, dict)]
+    data = await _search(http, settings, text, country, language)
+    found = [_found(item) for item in data]
     return [item for item in found if item is not None]
 
 
@@ -197,8 +213,7 @@ async def nominatim_lookup(
             **_common(language),
             "osm_ids": osm_id,
             "format": "geojson",
-            "polygon_geojson": "1",
-            "polygon_threshold": str(_SIMPLIFY_DEGREES),
+            **_POLYGON_PARAMS,
         },
     )
     features = data.get("features") if isinstance(data, dict) else None
@@ -236,11 +251,14 @@ async def place_outline(
     except LookupFailed as exc:
         failures.append(exc)
     try:
-        results = await nominatim_search(http, settings, nominatim_query(place), "US", language)
-        if results:
-            found = await nominatim_lookup(http, settings, results[0].osm_id, language)
-            if found is not None and found[1] is not None:
-                return found[1]
+        # Request the best match's polygon here to avoid a second request to Nominatim.
+        results = await _search(
+            http, settings, nominatim_query(place), "US", language, with_outline=True
+        )
+        if results and _found(results[0]) is not None:
+            geometry = polygon_geometry(results[0].get("geojson"))
+            if geometry is not None:
+                return Outline(geometry, BoundarySource.NOMINATIM)
     except LookupFailed as exc:
         failures.append(exc)
     if len(failures) == 2:
