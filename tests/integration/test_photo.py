@@ -196,6 +196,23 @@ async def test_invalid_camera_data(
         await db_session.flush()
 
 
+async def test_migrate_coincident_points_without_linking(
+    db_session: AsyncSession, photo: Photograph
+) -> None:
+    point = WKTElement("POINT(-83.29 42.63)", srid=SRID)
+    place = GeographicLocation(photograph_id=photo.id, camera=point, viewing_spot=point)
+    db_session.add(place)
+    await db_session.flush()
+    await db_session.refresh(place)
+    original = place.camera
+    connection = await db_session.connection()
+    await connection.run_sync(downgrade, "224a937b70b6")
+    await connection.run_sync(upgrade)
+    await db_session.refresh(place)
+    assert place.camera == place.viewing_spot == original
+    assert place.same_as_camera is False
+
+
 async def test_ar_ready_in_python_and_queries(db_session: AsyncSession, photo: Photograph) -> None:
     camera = WKTElement("POINT(-83.29 42.63)", srid=SRID)
     place = GeographicLocation(

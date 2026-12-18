@@ -47,12 +47,9 @@ async def _initial(db: Database, location: GeographicLocation | None) -> dict[st
     for name in NUMBERS:
         if (value := getattr(location, name)) is not None:
             form[name] = str(value)
-    if location.camera == location.viewing_spot:
-        form["same_as_camera"] = "1"
-    if location.location_is_estimate:
-        form["location_is_estimate"] = "1"
-    if location.direction_is_estimate:
-        form["direction_is_estimate"] = "1"
+    for name in FLAGS:
+        if getattr(location, name):
+            form[name] = "1"
     return form
 
 
@@ -74,9 +71,13 @@ def _parse(
             else:
                 errors[key] = error
 
-    if form.get("same_as_camera") and (form.get("camera_lat") or form.get("camera_lng")):
-        for axis in ("lat", "lng"):
-            form["viewing_spot_" + axis] = form.get("camera_" + axis, "")
+    if form.get("same_as_camera"):
+        if form.get("camera_lat") or form.get("camera_lng"):
+            for axis in ("lat", "lng"):
+                form["viewing_spot_" + axis] = form.get("camera_" + axis, "")
+        elif form.get("viewing_spot_lat") or form.get("viewing_spot_lng"):
+            # Clearing the camera without JavaScript leaves the old spot in place.
+            form["same_as_camera"] = ""
     for name in POINTS:
         lat, lng = name + "_lat", name + "_lng"
         number(lat, -90, 90, _("Enter a latitude from -90 to 90."))
@@ -114,8 +115,8 @@ async def _save(
     location.field_of_view = values["field_of_view"]
     location.tilt = values["tilt"] or 0
     location.accuracy_metres = values["accuracy_metres"]
-    location.location_is_estimate = bool(form.get("location_is_estimate"))
-    location.direction_is_estimate = bool(form.get("direction_is_estimate"))
+    for name in FLAGS:
+        setattr(location, name, bool(form[name]))
     # Compare WKB with WKB so re-saving coordinates creates no spurious activity.
     await db.flush()
     await db.refresh(location)
@@ -155,8 +156,6 @@ async def placement(
         form = {k: v.strip() for k, v in data.items() if isinstance(v, str)}
         for key in FLAGS:
             form[key] = "1" if data.get(key) == "1" else ""
-        if "viewing_spot_lat" not in data and "viewing_spot_lng" not in data:
-            form["same_as_camera"] = "1"
         values = _parse(request, form, errors)
         if not errors:
             await _save(db, user, photo, location, form, values)

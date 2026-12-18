@@ -20,6 +20,11 @@ SUBJECT = {"subject_lat": "42.63891234", "subject_lng": "-83.291"}
 CAMERA = {"camera_lat": "42.638", "camera_lng": "-83.293"}
 
 
+def same_as_camera_checked(html: str) -> bool:
+    checkbox = html.split('name="same_as_camera"', 1)[1].split(">", 1)[0]
+    return "checked" in checkbox
+
+
 async def test_numeric_placement_and_history(
     client: AsyncClient, draft: Draft, db_session: AsyncSession
 ) -> None:
@@ -106,15 +111,47 @@ async def test_unknowns_and_independent_points(
     assert location.ar_ready and location.bearing == 0 and location.field_of_view == 10
     await save(**SUBJECT, **CAMERA, bearing="0", viewing_spot_lat="", viewing_spot_lng="")
     assert location.viewing_spot is None and location.ar_ready
-    assert (
-        'name="same_as_camera" type="checkbox" value="1" checked'
-        not in (await client.get(path)).text
-    )
+    assert not same_as_camera_checked((await client.get(path)).text)
     await save(**SUBJECT, **CAMERA, bearing="")
     assert not location.ar_ready and location.camera is not None
     await save(**SUBJECT, bearing="345", viewing_spot_lat="0", viewing_spot_lng="0")
     assert not location.ar_ready and location.camera is None
     assert location.viewing_spot is not None and location.subject is not None
+
+
+async def test_viewing_spot_link_survives_edits(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    assert same_as_camera_checked((await client.get(path)).text)
+
+    async def save(*, linked: bool, **fields: str) -> GeographicLocation:
+        page = await client.post(path, data=fields, follow_redirects=True)
+        assert page.status_code == 200
+        assert same_as_camera_checked(page.text) == linked
+        return await db_session.get_one(GeographicLocation, photo.id)
+
+    blank = {"viewing_spot_lat": "", "viewing_spot_lng": ""}
+    await save(linked=True, same_as_camera="1", **blank)
+    await save(linked=False, **blank)
+    location = await save(linked=False, **CAMERA)
+    assert location.camera is not None and location.viewing_spot is None
+
+    spot = {"viewing_spot_lat": CAMERA["camera_lat"], "viewing_spot_lng": CAMERA["camera_lng"]}
+    await save(linked=False, **CAMERA, **spot)
+    original = location.camera
+    assert location.viewing_spot == original
+    moved = {**CAMERA, "camera_lat": "42.64"}
+    await save(linked=False, **moved, **spot)
+    assert location.camera != original and location.viewing_spot == original
+
+    await save(linked=True, same_as_camera="1", **moved, **spot)
+    assert location.viewing_spot == location.camera
+    await save(linked=True, same_as_camera="1", **CAMERA)
+    assert location.viewing_spot == location.camera == original
+    await save(linked=False, same_as_camera="1", **spot)
+    assert location.camera is None and location.viewing_spot == original
 
 
 async def test_invalid_values(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
