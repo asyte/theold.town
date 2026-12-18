@@ -7,20 +7,28 @@ axe finds about a third of accessibility problems; it does not replace trying th
 pages with a keyboard and a screen reader.
 """
 
+import secrets
 import uuid
 from collections.abc import Iterator
+from datetime import timedelta
+from ipaddress import IPv4Address
 from typing import Annotated
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
+from conftest import run_db
+from dbsupport import add_municipality
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from playwright.sync_api import Page, expect
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin import shell
 from app.admin.shell import MunicipalityChoice, confirmation_page, flash
-from app.db import get_session
+from app.db import get_session, utc_now
+from app.models.activity import ActivityAction, ActivityEntry
+from app.models.session import UserSession
 from app.models.user import User
 
 PASSWORD = "copper kettle on the station stove"
@@ -111,6 +119,67 @@ def test_the_switcher_fits_a_phone_with_a_long_option(signed_in: Page, live_serv
     for choice in CHOICES:
         switcher.select_option(label=choice.name)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_stacked_tables_keep_their_labels(
+    signed_in: Page, live_server: str, database_url: str, admin_user: str
+) -> None:
+    entry_id = uuid.uuid4()
+
+    async def add(db: AsyncSession) -> None:
+        town = await add_municipality(db, "pontiac")
+        db.add(
+            ActivityEntry(
+                id=entry_id,
+                action=ActivityAction.UPDATED,
+                entity_type="municipality",
+                entity_id=town.id,
+                municipality_id=town.id,
+                before={"name": "Old name"},
+                after={"name": town.name},
+            )
+        )
+        now = utc_now()
+        db.add(
+            UserSession(
+                user_id=await db.scalar(select(User.id).where(User.email == admin_user)),
+                token_hash=secrets.token_bytes(32),
+                ip=IPv4Address("192.0.2.1"),
+                created_at=now - timedelta(hours=3),
+                last_seen_at=now - timedelta(minutes=10),
+                expires_at=now + timedelta(hours=1),
+            )
+        )
+
+    run_db(database_url, add)
+    page = signed_in
+    for path, labels in [
+        ("/account", ["Device", "Address", "Signed in", "Last active", "Action"]),
+        ("/activity", ["When", "Who", "Action", "Item", "Fields"]),
+        (f"/activity/{entry_id}", ["Field", "Before", "After"]),
+        ("/municipalities", ["Name", "Subdomain", "Status", "Photos", "Plan"]),
+    ]:
+        page.goto(live_server + path)
+        table = page.get_by_role("table")
+        row = table.locator("tbody tr").last
+        for width in (800, 375):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(table.get_by_role("columnheader")).to_have_text(labels)
+            expect(row.get_by_role("rowheader")).to_have_count(1)
+            expect(row.get_by_role("cell")).to_have_count(len(labels) - 1)
+            if width == 375:
+                expect(row.locator(".mobile-label:visible")).to_have_text(labels)
+                # Screen readers get the real headings, without a second copy in each cell.
+                expect(row.locator(".mobile-label[aria-hidden=true]")).to_have_count(len(labels))
+                assert_accessible(page)
+            else:
+                expect(table.locator("thead")).to_have_css("clip-path", "none")
+                expect(row.locator(".mobile-label:visible")).to_have_count(0)
+            if path == "/account":
+                expect(row.locator("time")).to_have_text(["3 hours ago", "10 minutes ago"])
+            elif path.startswith("/activity/"):
+                expect(row.locator("del")).to_have_text("Old name")
+                expect(row.locator("ins")).to_have_text("Pontiac")
 
 
 def test_the_activity_log_with_a_filter_error(signed_in: Page, live_server: str) -> None:

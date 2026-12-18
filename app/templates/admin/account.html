@@ -9,7 +9,7 @@ Password managers: the password form carries the account's email in a hidden
 is `current-password`, the new ones `new-password`, so it offers to generate one. -#}
 {% extends "admin/base.html" %}
 {% set post_return_url = "/account" %}
-{% from "admin/macros.html" import input, button, error_summary with context %}
+{% from "admin/macros.html" import input, button, error_summary, mobile_label with context %}
 {% block title %}{{ _("Account settings") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <h1>{{ _("Account settings") }}</h1>
@@ -70,14 +70,16 @@ is `current-password`, the new ones `new-password`, so it offers to generate one
       {% for row in sessions %}
       <tr>
         <th scope="row">
+          {{ mobile_label(_("Device")) }}
           {{ row.device }}
           {% if row.current %}<span class="session-table__current">{{ _("This device") }}</span>{% endif %}
         </th>
-        <td>{{ row.ip or "" }}</td>
-        <td><time datetime="{{ row.created_iso }}">{{ row.created_ago }}</time></td>
-        <td><time datetime="{{ row.seen_iso }}">{{ row.seen_ago }}</time></td>
+        <td>{% if row.ip %}{{ mobile_label(_("Address")) }}{{ row.ip }}{% endif %}</td>
+        <td>{{ mobile_label(_("Signed in")) }}<time datetime="{{ row.created_iso }}">{{ row.created_ago }}</time></td>
+        <td>{{ mobile_label(_("Last active")) }}<time datetime="{{ row.seen_iso }}">{{ row.seen_ago }}</time></td>
         <td>
           {% if not row.current %}
+          {{ mobile_label(_("Action")) }}
           <form method="post" action="/account/sessions/{{ row.id }}/end">
             {{ csrf_field() }}
             <button class="button button--secondary" type="submit">

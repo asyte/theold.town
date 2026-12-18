@@ -325,24 +325,6 @@
   margin: 0;
 }
 
-@media (max-width: 40rem) {
-  .session-table thead {
-    display: none;
-  }
-
-  .session-table tr,
-  .session-table th,
-  .session-table td {
-    display: block;
-    border: 0;
-  }
-
-  .session-table tr {
-    padding-block: var(--space-2);
-    border-block-end: 1px solid var(--color-border);
-  }
-}
-
 /* Filter forms above a list (a GET form of fields in a row). */
 .filter-form {
   display: flex;
@@ -426,12 +408,29 @@
   min-height: 44px;
 }
 
+.mobile-label {
+  display: none;
+}
+
 @media (max-width: 40rem) {
-  /* Headers that sort stay, so the table can still be sorted. */
+  /* Keep column headers for screen readers and sort links for everyone. */
+  .session-table thead,
   .data-table thead:not(:has(.sort-link)) {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
+  .mobile-label {
+    display: block;
+    font-weight: 600;
+  }
+
+  .session-table tr,
+  .session-table th,
+  .session-table td,
   .data-table tr,
   .data-table th,
   .data-table td {
@@ -439,6 +438,7 @@
     border: 0;
   }
 
+  .session-table tr,
   .data-table tr {
     padding-block: var(--space-2);
     border-block-end: 1px solid var(--color-border);

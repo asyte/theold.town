@@ -3,7 +3,7 @@ entries, newest first, PAGE_SIZE a page. A filter that cannot be read comes back
 with its message under the field (`errors`, by field name) and in the summary
 above the form, and is not applied. -#}
 {% extends "admin/base.html" %}
-{% from "admin/macros.html" import select, input, button, error_summary, pagination with context %}
+{% from "admin/macros.html" import select, input, button, error_summary, pagination, mobile_label with context %}
 {% block title %}{{ _("Activity log") }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <h1>{{ _("Activity log") }}</h1>
@@ -48,11 +48,11 @@ above the form, and is not applied. -#}
   <tbody>
     {% for row in entries %}
     <tr>
-      <th scope="row"><a href="/activity/{{ row.id }}"><time datetime="{{ row.when_iso }}">{{ row.when }}</time></a></th>
-      <td>{{ row.actor }}</td>
-      <td>{{ row.action }}</td>
-      <td>{{ row.entity_type }} <code>{{ row.entity_id }}</code></td>
-      <td>{{ row.fields|join(", ") }}</td>
+      <th scope="row">{{ mobile_label(_("When")) }}<a href="/activity/{{ row.id }}"><time datetime="{{ row.when_iso }}">{{ row.when }}</time></a></th>
+      <td>{{ mobile_label(_("Who")) }}{{ row.actor }}</td>
+      <td>{{ mobile_label(_("Action")) }}{{ row.action }}</td>
+      <td>{{ mobile_label(_("Item")) }}{{ row.entity_type }} <code>{{ row.entity_id }}</code></td>
+      <td>{% if row.fields %}{{ mobile_label(_("Fields")) }}{{ row.fields|join(", ") }}{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

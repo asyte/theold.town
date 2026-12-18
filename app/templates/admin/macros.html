@@ -143,6 +143,11 @@ read it first. Only when there are errors. -#}
 <button class="button{% if kind != 'primary' %} button--{{ kind }}{% endif %}" type="{{ type }}"{% if name %} name="{{ name }}"{% endif %}{% if value is not none %} value="{{ value }}"{% endif %}{{ _attributes(attrs) }}>{{ label }}</button>
 {%- endmacro %}
 
+{#- The column header already names the cell for screen readers. -#}
+{% macro mobile_label(label) -%}
+<span class="mobile-label" aria-hidden="true">{{ label }}</span>
+{%- endmacro %}
+
 {#- A column header that sorts the table by `key`. `sort` and `direction` ("asc" or
 "desc") are the current order; following the link sorts by this column, ascending,
 or the other way if it is already the sorted column. -#}
