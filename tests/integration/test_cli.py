@@ -8,6 +8,7 @@ between commands.
 
 import asyncio
 import secrets
+import shutil
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -33,6 +34,7 @@ from app.models.place import Place
 from app.models.security_event import SecurityEvent, SecurityEventKind, SecurityEventSource
 from app.models.session import UserSession
 from app.models.user import User, UserRole
+from app.places import gazetteer
 
 EMAIL = "admin@example.org"
 PASSWORD = "plum orchard by the mill race"
@@ -431,3 +433,30 @@ def test_places_import_reports_missing_files(db: Run, tmp_path: Path) -> None:
     assert "Nothing imported: no complete Gazetteer year" in result.output
     assert "place, cousubs and counties files for the same year" in result.output
     assert count_places(db) == 0
+
+
+@pytest.mark.parametrize(
+    ("file", "source"),
+    [
+        (gazetteer.PLACES, "places"),
+        (gazetteer.SUBDIVISIONS, "county subdivisions"),
+        (gazetteer.COUNTIES, "counties"),
+    ],
+)
+def test_header_only_refresh_preserves_places_and_labels(
+    db: Run, tmp_path: Path, file: str, source: str
+) -> None:
+    async def labels(session: AsyncSession) -> dict[str, str]:
+        rows = await session.execute(select(Place.geoid, Place.county))
+        return dict(rows.all())
+
+    assert invoke("places", "import", "--from", str(GAZETTEER)).exit_code == 0
+    before = db(labels)
+    folder = shutil.copytree(GAZETTEER, tmp_path / "refresh")
+    path = gazetteer.find_files(folder)[file]
+    path.write_text(gazetteer.read_lines(path)[0] + "\n", encoding="utf-8")
+
+    result = invoke("places", "import", "--from", str(folder))
+    assert result.exit_code == 1
+    assert f"Nothing imported: the {source} file holds no" in result.output
+    assert db(labels) == before
