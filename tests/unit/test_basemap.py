@@ -11,6 +11,7 @@ import subprocess
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -329,10 +330,16 @@ def test_the_cli_cuts_an_area(pmtiles: str, tmp_path: Path) -> None:
     assert output.exists()
 
 
-def test_the_cli_cuts_by_region(pmtiles: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("feature", [False, True])
+def test_the_cli_cuts_by_region(pmtiles: str, tmp_path: Path, feature: bool) -> None:
     region = tmp_path / "region.geojson"
     ring = [[-88.64, 40.87], [-88.62, 40.87], [-88.62, 40.89], [-88.64, 40.87]]
-    region.write_text(json.dumps({"type": "Polygon", "coordinates": [ring]}))
+    shape = (
+        {"type": "Feature", "geometry": {"type": "MultiPolygon", "coordinates": [[ring]]}}
+        if feature
+        else {"type": "Polygon", "coordinates": [ring]}
+    )
+    region.write_text(json.dumps(shape), encoding="utf-8")
     output = tmp_path / "pontiac.pmtiles"
     result = CliRunner().invoke(
         cli.cli,
@@ -349,6 +356,44 @@ def test_the_cli_cuts_by_region(pmtiles: str, tmp_path: Path) -> None:
         ],
     )
     assert result.exit_code == 0, result.output
+    assert output.read_bytes().startswith(b"PMTiles")
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "null",
+        "[]",
+        "{",
+        '{"type":"Feature"}',
+        '{"type":"Feature","geometry":null}',
+        '{"type":"Point","coordinates":[0,0]}',
+        '{"type":"Polygon"}',
+        '{"type":"MultiPolygon","coordinates":[[]]}',
+        '{"type":"Polygon","coordinates":[[[0,0],[true,0],[0,1],[0,0]]]}',
+        '{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[1,1]]]}',
+        '{"type":"Polygon","coordinates":[[[0,0],[1,1],[2,2],[0,0]]]}',
+    ],
+)
+def test_the_cli_rejects_bad_regions_before_source_lookup(
+    contents: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    region = tmp_path / "region.geojson"
+    region.write_text(contents, encoding="utf-8")
+    output = tmp_path / "out.pmtiles"
+    lookup, cut = AsyncMock(return_value=str(FIXTURE)), Mock()
+    monkeypatch.setattr(cli, "_newest_build_url", lookup)
+    monkeypatch.setattr(cli, "extract", cut)
+
+    result = CliRunner().invoke(
+        cli.cli, ["basemap", "extract", str(output), "--region", str(region)]
+    )
+
+    lookup.assert_not_called()
+    cut.assert_not_called()
+    assert result.exit_code == 1
+    assert "--region" in result.output
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(

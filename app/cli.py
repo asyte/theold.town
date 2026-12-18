@@ -35,7 +35,7 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 import typer
@@ -51,6 +51,7 @@ from app.db import dispose_engines, get_sessionmaker, utc_now
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
 from app.places import gazetteer
+from app.places.boundary import is_outline
 from app.storage import close_storages, get_storage
 from app.tiles.basemap import BasemapError, BBox, extract, latest_build, refresh_overview
 
@@ -383,6 +384,18 @@ def _bbox(value: str) -> BBox:
         raise typer.BadParameter("give west,south,east,north in degrees") from exc
 
 
+def _region(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise _fail(f"Cannot read --region {path} as GeoJSON: {exc}") from exc
+    if isinstance(value, dict) and value.get("type") == "Feature":
+        value = value.get("geometry")
+    if not is_outline(value):
+        raise _fail("Give --region a GeoJSON Polygon or MultiPolygon with closed, nonempty rings.")
+    return value
+
+
 @basemap_cli.command("extract")
 def extract_area(
     output: Annotated[Path, typer.Argument(help="The PMTiles file to write.")],
@@ -402,9 +415,9 @@ def extract_area(
     rest. For trying an area out; municipalities' tiles are made by a job."""
     if (bbox is None) == (region is None):
         raise _fail("Give the area with --bbox or --region (one of them).")
-    settings = get_settings()
     area = _bbox(bbox) if bbox is not None else None
-    shape = json.loads(region.read_text(encoding="utf-8")) if region is not None else None
+    shape = _region(region) if region is not None else None
+    settings = get_settings()
     started = time.monotonic()
     try:
         if source is None:

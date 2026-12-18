@@ -19,7 +19,8 @@ largest zoom at which they fit a `VIEW_WIDTH` x `VIEW_HEIGHT` pixel map.
 import json
 import math
 from dataclasses import dataclass
-from typing import Any
+from itertools import pairwise
+from typing import Any, TypeGuard
 
 from geoalchemy2 import WKTElement
 from sqlalchemy import text
@@ -93,12 +94,23 @@ def polygon_geometry(value: object) -> dict[str, Any] | None:
     return value if isinstance(kind, str) and kind in {"Polygon", "MultiPolygon"} else None
 
 
-def _is_outline(value: Any) -> bool:
-    """A GeoJSON Polygon or MultiPolygon whose positions are numbers in range."""
-    if polygon_geometry(value) is None:
+def _ring_has_area(ring: list[list[float]]) -> bool:
+    # Shoelace formula relative to the first vertex to limit cancellation on small areas.
+    x, y = ring[0][:2]
+    twice_area = math.fsum(
+        (a[0] - x) * (b[1] - y) - (b[0] - x) * (a[1] - y) for a, b in pairwise(ring)
+    )
+    return twice_area != 0
+
+
+def is_outline(value: object, *, allow_repair: bool = False) -> TypeGuard[dict[str, Any]]:
+    """Check polygon coordinates. Require closed rings with area unless PostGIS will
+    repair the geometry before use."""
+    geometry = polygon_geometry(value)
+    if geometry is None:
         return False
-    polygons = value.get("coordinates")
-    if value["type"] == "Polygon":
+    polygons = geometry.get("coordinates")
+    if geometry["type"] == "Polygon":
         polygons = [polygons]
     if not isinstance(polygons, list) or not polygons:
         return False
@@ -112,11 +124,13 @@ def _is_outline(value: Any) -> bool:
                 if not (
                     isinstance(position, list)
                     and len(position) >= 2
-                    and all(isinstance(n, int | float) for n in position[:2])
+                    and all(type(n) in (int, float) for n in position[:2])
                     and -180 <= position[0] <= 180
                     and -90 <= position[1] <= 90
                 ):
                     return False
+            if not allow_repair and (ring[0] != ring[-1] or not _ring_has_area(ring)):
+                return False
     return True
 
 
@@ -135,7 +149,7 @@ async def clean_outline(
             value = json.loads(value)
         except ValueError:
             return None
-    if not _is_outline(value):
+    if not is_outline(value, allow_repair=True):
         return None
     geojson = json.dumps({"type": value["type"], "coordinates": value["coordinates"]})
     try:
