@@ -18,7 +18,7 @@ from app.config import Settings, get_settings
 from app.models.municipality import BoundarySource
 from app.models.place import Place, PlaceLevel
 from app.places import gazetteer, outlines
-from app.places.boundary import _is_outline, fit_view
+from app.places.boundary import fit_view, is_outline
 
 GAZETTEER = Path(__file__).resolve().parent.parent / "data" / "gazetteer"
 
@@ -353,7 +353,7 @@ async def test_the_lookup_client_says_who_it_is_and_nothing_more() -> None:
     ],
 )
 def test_outlines_are_recognised(value: dict[str, Any]) -> None:
-    assert _is_outline(json.loads(json.dumps(value)))
+    assert is_outline(json.loads(json.dumps(value)))
 
 
 @pytest.mark.parametrize(
@@ -371,7 +371,7 @@ def test_outlines_are_recognised(value: dict[str, Any]) -> None:
     ],
 )
 def test_malformed_outlines_are_refused(value: Any) -> None:
-    assert not _is_outline(value)
+    assert not is_outline(value)
 
 
 def test_the_view_fits_the_outline() -> None:
