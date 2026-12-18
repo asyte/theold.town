@@ -7,6 +7,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,7 @@ from app.hosts import (
     HostLookup,
     MunicipalityHostCache,
     check_preview_token,
+    forget_municipality_hosts,
     preview_token,
 )
 from app.main import create_app
@@ -175,8 +177,45 @@ def test_forgetting_the_hosts_shows_a_status_change(lookups: Lookups, client: Te
     assert client.get("/").status_code == 200
     lookups.found["pontiac"] = pontiac(MunicipalityStatus.ARCHIVED)
     assert client.get("/").status_code == 200  # still cached
-    client.app.state.municipality_hosts.clear()  # type: ignore[attr-defined]
+    forget_municipality_hosts(Request({"type": "http", "app": client.app}))
     assert client.get("/").status_code == 410
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected_status"),
+    [
+        pytest.param(
+            pontiac(MunicipalityStatus.PUBLISHED),
+            pontiac(MunicipalityStatus.DRAFT),
+            404,
+            id="unpublish",
+        ),
+        pytest.param(HostLookup(), pontiac(MunicipalityStatus.PUBLISHED), 200, id="create"),
+    ],
+)
+def test_in_flight_lookup_cannot_restore_a_stale_result(
+    lookups: Lookups,
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    before: HostLookup,
+    after: HostLookup,
+    expected_status: int,
+) -> None:
+    lookups.found["pontiac"] = before
+
+    async def lookup_during_save(db: AsyncSession, subdomain: str) -> HostLookup:
+        result = await lookups.look_up(db, subdomain)
+        if len(lookups.asked) == 1:
+            # The save commits after the read but before the resolver caches it.
+            lookups.found[subdomain] = after
+            forget_municipality_hosts(Request({"type": "http", "app": client.app}))
+        return result
+
+    monkeypatch.setattr(hosts, "look_up_host", lookup_during_save)
+    client.get("/")
+    assert client.get("/").status_code == expected_status
+    assert client.get("/").status_code == expected_status
+    assert lookups.asked == ["pontiac", "pontiac"]
 
 
 def test_cache_entries_expire() -> None:

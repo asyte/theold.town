@@ -37,7 +37,7 @@ municipality router):
 
 Lookups are cached in the app's process (`MunicipalityHostCache`, on `app.state`)
 for `HOST_CACHE_SECONDS`, unknown subdomains included, so a stream of made-up
-subdomains costs one query each at most. The cache is cleared whenever a
+subdomains costs one query each at most. The cache is replaced whenever a
 municipality changes (`forget_municipality_hosts`, called after the commit by the
 admin pages). With several worker processes only the one that made the change is
 cleared at once; the others catch up within `HOST_CACHE_SECONDS`.
@@ -356,7 +356,8 @@ def host_cache(request: Request) -> MunicipalityHostCache:
 def forget_municipality_hosts(request: Request) -> None:
     """Call after committing any change to a municipality (its status, subdomain or
     anything a public page shows), so its site answers accordingly at once."""
-    host_cache(request).clear()
+    # In-flight lookups can still write to the old cache after a save.
+    request.app.state.municipality_hosts = MunicipalityHostCache()
 
 
 def _preview_signature(municipality_id: uuid.UUID, expires: int, settings: Settings) -> str:
