@@ -155,7 +155,13 @@ async def test_search_narrows_by_state(db_session: AsyncSession, places: None) -
         "Pontiac, Illinois (city)",
         "Pontiac Township, Livingston County, Illinois",
     ]
-    assert await labels(db_session, "Pontiac, mich") == ["Pontiac, Michigan (city)"]
+    assert await labels(db_session, "Pontiac, MI") == ["Pontiac, Michigan (city)"]
+    assert await labels(db_session, "Pontiac, mi") == ["Pontiac, Michigan (city)"]
+    assert await labels(db_session, "Pontiac, Mich") == ["Pontiac, Michigan (city)"]
+    assert await labels(db_session, "Pontiac, M") == [
+        "Pontiac, Michigan (city)",
+        "Pontiac, Missouri (CDP)",
+    ]
     assert await labels(db_session, "Pontiac, Atlantis") == []
 
 
