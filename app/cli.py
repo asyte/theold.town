@@ -372,7 +372,7 @@ def make_overview(
         raise _fail(f"No new overview map: {exc}") from exc
     typer.echo(
         f"The overview map is now {overview.path} (zoom 0-{overview.max_zoom}, "
-        f"build of {overview.build_day})."
+        f"build date {overview.build_day or 'unknown'})."
     )
 
 

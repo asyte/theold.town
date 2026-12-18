@@ -17,7 +17,11 @@ counts, flags waiting for review and alerts. Shows the world overview map
   <h2 id="overview-heading">{{ _("World map") }}</h2>
   {% if overview %}
   {{ map(overview_url, _("Map of the world")) }}
+  {% if overview_day %}
   <p>{{ _("From the OpenStreetMap data of %(day)s.", day=overview_day) }}</p>
+  {% else %}
+  <p>{{ _("The date of the OpenStreetMap data is unknown.") }}</p>
+  {% endif %}
   {% else %}
   <p>{{ _("The world map has not been made yet.") }}</p>
   {% if is_admin %}

@@ -6,6 +6,7 @@ The tests that run `pmtiles` need it installed (`python scripts/install-pmtiles.
 Without it they are skipped, except in CI (when `CI` is set), where they fail.
 """
 
+import asyncio
 import json
 import subprocess
 from datetime import UTC, date, datetime
@@ -301,6 +302,18 @@ async def test_the_overview_comes_from_the_newest_build(
     assert overview.build_day == date(2026, 12, 15)
 
 
+@pytest.mark.parametrize(
+    ("source", "day"),
+    [
+        (f"{BUILDS}/20240229.pmtiles?download=1#map", date(2024, 2, 29)),
+        (f"{BUILDS}/20251215.pmtiles/local.pmtiles?name=20251215.pmtiles", None),
+        ("backup-20251215.pmtiles", None),
+    ],
+)
+def test_only_the_archive_name_supplies_a_build_date(source: str, day: date | None) -> None:
+    assert basemap._source_build_day(source) == day
+
+
 def test_the_overview_record_round_trips() -> None:
     overview = Overview("tiles/overview-a.pmtiles", date(2026, 12, 15), 6, datetime.now(UTC), "x")
     assert Overview.from_json(overview.to_json()) == overview
@@ -406,10 +419,24 @@ def test_the_cli_needs_one_good_area(area: list[str], tmp_path: Path) -> None:
     assert result.exit_code != 0
 
 
-def test_the_cli_makes_the_overview(pmtiles: str) -> None:
-    result = CliRunner().invoke(cli.cli, ["basemap", "overview", "--source", str(FIXTURE)])
+@pytest.mark.parametrize(
+    ("filename", "day"),
+    [("20251215.pmtiles", "2025-12-15"), ("local.pmtiles", None), ("20250229.pmtiles", None)],
+)
+def test_the_cli_makes_the_overview(
+    pmtiles: str, tmp_path: Path, settings: Settings, filename: str, day: str | None
+) -> None:
+    source = tmp_path / filename
+    source.write_bytes(FIXTURE.read_bytes())
+    before = datetime.now(UTC)
+    result = CliRunner().invoke(cli.cli, ["basemap", "overview", "--source", str(source)])
     assert result.exit_code == 0, result.output
     assert "The overview map is now tiles/overview-" in result.output
+    site = get_storage(settings).namespace(SITE_NAMESPACE)
+    manifest = json.loads(asyncio.run(site.get(basemap.OVERVIEW_MANIFEST)))
+    assert manifest["build_day"] == day
+    assert before <= datetime.fromisoformat(manifest["made_at"]) <= datetime.now(UTC)
+    assert f"build date {day or 'unknown'}" in result.output
 
 
 def test_the_cli_reports_a_failed_overview(tmp_path: Path) -> None:
