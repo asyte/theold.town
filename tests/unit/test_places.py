@@ -296,8 +296,9 @@ async def test_nominatim_search_and_lookup(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_place_mapped_as_a_point_has_no_outline(settings: Settings) -> None:
-    async with _mock(nominatim({"type": "Point", "coordinates": [-83.29, 42.64]})) as client:
+@pytest.mark.parametrize("kind", ["Point", [], {}])
+async def test_a_place_without_a_polygon_has_no_outline(settings: Settings, kind: Any) -> None:
+    async with _mock(nominatim({"type": kind, "coordinates": [-83.29, 42.64]})) as client:
         found = await outlines.nominatim_lookup(client, settings, "R134564")
     assert found is not None and found[1] is None
 
@@ -360,6 +361,8 @@ def test_outlines_are_recognised(value: dict[str, Any]) -> None:
     [
         None,
         "Pontiac",
+        {"type": [], "coordinates": []},
+        {"type": {}, "coordinates": []},
         {"type": "Point", "coordinates": [0, 0]},
         {"type": "Polygon", "coordinates": []},
         {"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [0, 0]]]},  # too few points

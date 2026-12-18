@@ -110,6 +110,10 @@ def page_of(municipality: Municipality) -> str:
     return f"/municipalities/{municipality.id}/map"
 
 
+def shown_areas(page: Response) -> str:
+    return unescape(page.text.split('name="tile_areas"', 1)[1].split(">", 1)[1].split("<")[0])
+
+
 async def save(
     client: AsyncClient, municipality: Municipality, areas: Any, **view: str
 ) -> Response:
@@ -491,7 +495,7 @@ async def test_unchanged_areas_are_kept_as_they_are_and_queue_nothing(
         text("SELECT ST_AsEWKB(tile_areas) FROM municipality WHERE id = :id"), {"id": pontiac.id}
     )
     page = await signed_in.get(page_of(pontiac))
-    shown = unescape(page.text.split('name="tile_areas"', 1)[1].split(">", 1)[1].split("<")[0])
+    shown = shown_areas(page)
     assert shown.startswith('{"type":"MultiPolygon"')
 
     assert (await save(signed_in, pontiac, shown)).status_code == 303
@@ -572,6 +576,28 @@ async def test_unusable_areas_are_refused(
     assert any(message in error for error in field_errors(response.text, "tile-areas"))
     found = await geometry(db_session, pontiac.id)
     assert (found["kind"], found["center"]) == (None, None)
+    assert queued == []
+
+
+@pytest.mark.parametrize("kind", [[], {}])
+async def test_invalid_geojson_type_redisplays_the_saved_map(
+    signed_in: AsyncClient,
+    db_session: AsyncSession,
+    pontiac: Municipality,
+    queued: list[Any],
+    kind: Any,
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    pontiac.tiles_path = "tiles/basemap-previous.pmtiles"
+    await db_session.commit()
+    queued.clear()
+
+    response = await save(signed_in, pontiac, {"type": kind, "coordinates": []})
+    assert response.status_code == 400
+    assert field_errors(response.text, "tile-areas")
+    assert 'data-tiles="/media/pontiac/tiles/basemap-previous.pmtiles"' in response.text
+    assert json.loads(shown_areas(response)) == multi(DOWNTOWN)
+    assert await same_shape(db_session, pontiac.id, DOWNTOWN)
     assert queued == []
 
 

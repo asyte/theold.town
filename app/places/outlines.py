@@ -28,6 +28,7 @@ import httpx
 from app.config import Settings
 from app.models.municipality import BoundarySource
 from app.models.place import Place, PlaceLevel
+from app.places.boundary import polygon_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,6 @@ SEARCH_LIMIT = 10
 
 _GEOID = re.compile(r"[0-9]{7}|[0-9]{10}")
 _OSM_ID = re.compile(r"([NWR])([0-9]{1,15})")
-_OUTLINE_TYPES = frozenset({"Polygon", "MultiPolygon"})
 
 
 class LookupFailed(Exception):
@@ -86,12 +86,6 @@ def client() -> httpx.AsyncClient:
     )
 
 
-def _outline(geometry: Any) -> dict[str, Any] | None:
-    if isinstance(geometry, dict) and geometry.get("type") in _OUTLINE_TYPES:
-        return geometry
-    return None
-
-
 async def _get_json(http: httpx.AsyncClient, service: str, url: str, params: dict[str, Any]) -> Any:
     try:
         response = await http.get(url, params=params)
@@ -127,7 +121,9 @@ async def tigerweb_outline(
         if not isinstance(data, dict) or "error" in data:
             raise LookupFailed(f"TIGERweb: {data.get('error') if isinstance(data, dict) else data}")
         for feature in data.get("features") or []:
-            geometry = _outline(feature.get("geometry") if isinstance(feature, dict) else None)
+            geometry = polygon_geometry(
+                feature.get("geometry") if isinstance(feature, dict) else None
+            )
             if geometry is not None:
                 return Outline(geometry, BoundarySource.TIGERWEB)
     return None
@@ -213,7 +209,7 @@ async def nominatim_lookup(
             continue
         found = _found(feature.get("properties") or {})
         if found is not None:
-            geometry = _outline(feature.get("geometry"))
+            geometry = polygon_geometry(feature.get("geometry"))
             outline = Outline(geometry, BoundarySource.NOMINATIM) if geometry else None
             return found, outline
     return None
