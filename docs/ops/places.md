@@ -24,6 +24,8 @@ The Census publishes new files each year (around September). Run the command onc
 
 Use `--from FOLDER` for files already downloaded. Keep the Census filenames, such as `2025_Gaz_place_national.zip`. The command picks the newest year with all three files (`place`, `cousubs` and `counties`). You can mix ZIPs and unpacked `.txt` files. If both exist for the same year and category, the ZIP wins. If no year has all three files, the command stops and leaves the current list unchanged.
 
+Before replacing the list, the importer checks that all three files have the required columns and usable rows. Every township or town it keeps must have a matching county name. If a check fails, the command reports the problem and leaves the current list unchanged. Use complete national files. A file cut short between valid rows can still pass these checks.
+
 Until the list is loaded, the search finds nothing. Outside the US the list isn't used.
 
 ## Outlines

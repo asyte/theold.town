@@ -146,9 +146,56 @@ def test_missing_or_broken_files_are_reported(tmp_path: Path) -> None:
     with pytest.raises(gazetteer.GazetteerError, match="place"):
         gazetteer.find_files(tmp_path)
     broken = tmp_path / "2025_Gaz_place_national.txt"
-    broken.write_text("USPS|GEOID|NAME\nMI|2665440\n", encoding="utf-8")
+    header = gazetteer.read_lines(gazetteer.find_files(GAZETTEER)[gazetteer.PLACES])[0]
+    broken.write_text(f"{header}\nMI|2665440\n", encoding="utf-8")
     with pytest.raises(gazetteer.GazetteerError, match="line 2"):
         gazetteer.parse_places(gazetteer.read_lines(broken))
+    broken.write_bytes(b"CO|0811810|Ca\xc3")
+    with pytest.raises(gazetteer.GazetteerError, match=r"could not read.*2025_Gaz_place"):
+        gazetteer.read_lines(broken)
+
+
+@pytest.mark.parametrize(
+    ("file", "column", "source"),
+    [
+        (gazetteer.PLACES, "ANSICODE", "places"),
+        (gazetteer.SUBDIVISIONS, "INTPTLONG", "county subdivisions"),
+        (gazetteer.COUNTIES, "NAME", "counties"),
+    ],
+)
+def test_required_columns_are_checked_before_reading_rows(
+    tmp_path: Path, file: str, column: str, source: str
+) -> None:
+    paths = gazetteer.find_files(GAZETTEER)
+    content = paths[file].read_text(encoding="utf-8")
+    paths[file] = tmp_path / paths[file].name
+    paths[file].write_text(content.replace(column, "OTHER", 1), encoding="utf-8")
+    with pytest.raises(gazetteer.GazetteerError, match=rf"{source} file.*missing.*{column}"):
+        gazetteer.parse(paths)
+
+
+def test_subdivisions_must_include_a_municipality(tmp_path: Path) -> None:
+    paths = gazetteer.find_files(GAZETTEER)
+    lines = gazetteer.read_lines(paths[gazetteer.SUBDIVISIONS])
+    path = tmp_path / paths[gazetteer.SUBDIVISIONS].name
+    statistical = next(line for line in lines if "|S|" in line)
+    path.write_text(f"{lines[0]}\n{statistical}\n", encoding="utf-8")
+    paths[gazetteer.SUBDIVISIONS] = path
+    with pytest.raises(gazetteer.GazetteerError, match="county subdivisions file holds no"):
+        gazetteer.parse(paths)
+
+
+@pytest.mark.parametrize("county", ["", "17105|   "])
+def test_each_kept_subdivision_needs_a_county_name(county: str) -> None:
+    counties = ["GEOID|NAME", "26125|Oakland County", county]
+    lines = gazetteer.read_lines(gazetteer.find_files(GAZETTEER)[gazetteer.SUBDIVISIONS])
+    with pytest.raises(gazetteer.GazetteerError, match="17105"):
+        gazetteer.parse_subdivisions(lines, gazetteer.parse_counties(counties), set())
+
+
+def test_blank_county_code_is_reported() -> None:
+    with pytest.raises(gazetteer.GazetteerError, match="counties file, line 2: missing GEOID"):
+        gazetteer.parse_counties(["GEOID|NAME", " |Livingston County"])
 
 
 def _mock(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:

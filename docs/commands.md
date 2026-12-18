@@ -60,7 +60,7 @@ The US Census list of places a new municipality is picked from, and where outlin
 
 | To | Run |
 | --- | --- |
-| Load the list of US places, or refresh it with the newest year's (safe to run again) | `theoldtown places import` (`--year 2025` for another year) |
+| Load or refresh the list of US places. The current list stays in place if any of the three files fails validation. | `theoldtown places import` (`--year 2025` for another year) |
 | Load the newest year with all three national files in a folder | `theoldtown places import --from FOLDER` (`YYYY_Gaz_*_national.zip` or `.txt`, in any combination) |
 
 ## Database
