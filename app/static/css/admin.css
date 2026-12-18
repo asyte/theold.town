@@ -19,6 +19,11 @@
   max-width: none;
 }
 
+/* Let the header's flex item shrink below the width of the longest option. */
+.site-nav {
+  min-width: 0;
+}
+
 /* The current page's navigation item. */
 .site-nav__list a[aria-current="page"] {
   font-weight: 700;
@@ -39,6 +44,7 @@
 }
 
 .municipality-switcher select {
+  max-width: 100%;
   min-height: 44px;
   padding: var(--space-2);
   font: inherit;
