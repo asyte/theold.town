@@ -27,16 +27,15 @@ MAX_LIMIT = 50
 
 
 def _states(text: str) -> list[str] | None:
-    """The state codes `text` (after the comma) may mean: a code ("MI") or the start
-    of a name ("mich"). None if nothing was given; empty if nothing matches."""
+    """Prefer an exact postal code ("MI") over a state name prefix ("Mich").
+    Return None if nothing was given and an empty list if nothing matches."""
     wanted = fold(text).strip().rstrip(".")
     if not wanted:
         return None
-    return [
-        code
-        for code, name in STATE_NAMES.items()
-        if code.lower() == wanted or fold(name).startswith(wanted)
-    ]
+    postal_code = wanted.upper()
+    if postal_code in STATE_NAMES:
+        return [postal_code]
+    return [code for code, name in STATE_NAMES.items() if fold(name).startswith(wanted)]
 
 
 def _escape_like(text: str) -> str:
