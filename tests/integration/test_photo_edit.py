@@ -85,7 +85,7 @@ async def test_metadata_and_log(
         "source": "new",
         "source_name": "Town library",
         "source_identifier": "Q12",
-        "source_url": "https://example.org/12",
+        "source_url": "https://example.org:8443/catalog/12?collection=rail&year=1902#scan",
         "source_collection": "Rail",
         "rights_status": "creative_commons",
         "license": "CC-BY-4.0",
@@ -104,6 +104,7 @@ async def test_metadata_and_log(
     assert photo.photographer == "J. North" and photo.alt_text == "Two carriages"
     source = await db_session.get_one(ArchivalSource, photo.archival_source_id)
     assert source.municipality_id == TOWN and source.identifier == "Q12"
+    assert source.url == data["source_url"]
     permission = await db_session.get_one(UsePermission, photo.id)
     assert permission.granted_on == date(2024, 5, 12)
     assert permission.recorded_by == photo.created_by and derivatives_allowed(photo)
@@ -188,6 +189,30 @@ async def test_invalid_draft(client: AsyncClient, draft: Draft, db_session: Asyn
         assert "source-url-error" in response.text
     assert (await client.post(path, data={"source": str(shared.id)})).status_code == 303
     assert photo.archival_source_id == shared.id
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org:archive/1902",
+        "https://example.org:65536/1902",
+        "https://town library.example.org/1902",
+    ],
+)
+async def test_invalid_source_url(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, url: str
+) -> None:
+    photo, _ = draft
+    response = await client.post(
+        f"/photos/{photo.id}/edit",
+        data={"source": "new", "source_name": "Town library", "source_url": url},
+    )
+    assert response.status_code == 422
+    assert 'href="#source-url"' in response.text and 'id="source-url-error"' in response.text
+    assert f'value="{url}"' in response.text
+    await db_session.refresh(photo)
+    assert photo.archival_source_id is None
+    assert await db_session.scalar(select(ArchivalSource.id)) is None
 
 
 async def test_documents(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
