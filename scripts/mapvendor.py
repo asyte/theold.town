@@ -24,7 +24,7 @@ committing. Building the style runs the Protomaps style package with Node.js, wh
 is needed for this script only.
 
 Every download is checked against its pinned SHA-256 (or the npm registry's SHA-512
-integrity) before anything is written.
+integrity). Build the whole set in a staging directory before replacing any assets.
 """
 
 import base64
@@ -36,6 +36,7 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -129,7 +130,7 @@ SPRITES_LICENSE = Download(
 
 
 class VendorError(Exception):
-    """A download did not match its checksum, or a file was missing."""
+    """The map assets could not be verified or installed."""
 
 
 def fetch(download: Download) -> bytes:
@@ -172,28 +173,17 @@ def write(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
-def fresh_folder(path: Path) -> Path:
-    if path.exists():
-        shutil.rmtree(path)
-    path.mkdir(parents=True)
-    return path
-
-
-def vendor_maplibre() -> None:
-    for old in VENDOR.glob("maplibre-gl-*"):
-        shutil.rmtree(old)
+def vendor_maplibre(vendor: Path) -> None:
     files = tar_files(fetch(MAPLIBRE))
-    target = fresh_folder(VENDOR / f"maplibre-gl-{MAPLIBRE_VERSION}")
+    target = vendor / f"maplibre-gl-{MAPLIBRE_VERSION}"
     for name in ("maplibre-gl.mjs", "maplibre-gl-worker.mjs", "maplibre-gl.css"):
         write(target / name, files[f"dist/{name}"])
     write(target / "LICENSE.txt", files["LICENSE.txt"])
 
 
-def vendor_pmtiles() -> None:
-    for old in VENDOR.glob("pmtiles-*"):
-        shutil.rmtree(old)
+def vendor_pmtiles(vendor: Path) -> None:
     files = tar_files(fetch(PMTILES_JS))
-    target = fresh_folder(VENDOR / f"pmtiles-{PMTILES_JS_VERSION}")
+    target = vendor / f"pmtiles-{PMTILES_JS_VERSION}"
     write(target / "pmtiles.js", files["dist/pmtiles.js"])
     write(target / "LICENSE", fetch(PMTILES_LICENSE))
 
@@ -217,12 +207,10 @@ def point_adapter_at_terra_draw(adapter: bytes) -> bytes:
     return adapter.replace(bare, f'from"./{TERRA_DRAW_MODULE}"'.encode())
 
 
-def vendor_terra_draw() -> None:
-    for old in VENDOR.glob("terra-draw-*"):
-        shutil.rmtree(old)
+def vendor_terra_draw(vendor: Path) -> None:
     library = tar_files(fetch(TERRA_DRAW))
     adapter = tar_files(fetch(TERRA_DRAW_ADAPTER))
-    target = fresh_folder(VENDOR / TERRA_DRAW_FOLDER)
+    target = vendor / TERRA_DRAW_FOLDER
     write(target / TERRA_DRAW_MODULE, library[f"dist/{TERRA_DRAW_MODULE}"])
     write(
         target / TERRA_DRAW_ADAPTER_MODULE,
@@ -232,9 +220,9 @@ def vendor_terra_draw() -> None:
     write(target / "LICENSE", fetch(TERRA_DRAW_LICENSE))
 
 
-def vendor_fonts_and_sprites() -> None:
+def vendor_fonts_and_sprites(assets: Path) -> None:
     files = tar_files(fetch(ASSETS))
-    fonts = fresh_folder(MAP / "fonts")
+    fonts = assets / "fonts"
     for font in FONTS:
         found = {path: data for path, data in files.items() if path.startswith(f"fonts/{font}/")}
         if not found:
@@ -242,7 +230,7 @@ def vendor_fonts_and_sprites() -> None:
         for path, data in found.items():
             write(fonts / path.removeprefix("fonts/"), data)
     write(fonts / "OFL.txt", files["fonts/OFL.txt"])
-    sprites = fresh_folder(MAP / "sprites")
+    sprites = assets / "sprites"
     for name in SPRITE_FILES:
         write(sprites / name, files[f"sprites/v4/{name}"])
     write(sprites / "LICENSE.md", fetch(SPRITES_LICENSE))
@@ -286,19 +274,61 @@ def adjust_style(layers: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def build_style() -> None:
+def build_style(assets: Path) -> None:
     style = adjust_style(protomaps_layers())
-    (MAP / "style.json").write_text(
+    (assets / "style.json").write_text(
         json.dumps(style, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    write(MAP / "LICENSE.md", fetch(BASEMAPS_LICENSE))
+    write(assets / "LICENSE.md", fetch(BASEMAPS_LICENSE))
+
+
+def finish_rollback(backup: Path) -> None:
+    if any(backup.iterdir()):
+        raise VendorError(
+            f"Could not restore all map assets. Recover the remaining files from {backup}"
+        )
+    backup.rmdir()
+
+
+def install(vendor: Path, assets: Path) -> None:
+    """Swap only the managed paths. Undo completed renames if a later one fails."""
+    VENDOR.mkdir(parents=True, exist_ok=True)
+    MAP.mkdir(parents=True, exist_ok=True)
+    old_versions = [
+        old
+        for pattern in ("maplibre-gl-*", "pmtiles-*", "terra-draw-*")
+        for old in VENDOR.glob(pattern)
+        if old.is_dir() and not (vendor / old.name).exists()
+    ]
+    # Keep backups outside staging so a failed rollback leaves them recoverable.
+    backup = Path(tempfile.mkdtemp(dir=STATIC.parent, prefix="map-backup-"))
+    with ExitStack() as rollback:
+        rollback.callback(finish_rollback, backup)
+        for staged, destination in ((vendor, VENDOR), (assets, MAP)):
+            for new in list(staged.iterdir()):
+                target = destination / new.name
+                if target.exists():
+                    saved = target.rename(backup / target.name)
+                    rollback.callback(saved.rename, target)
+                new.rename(target)
+                rollback.callback(target.rename, new)
+        # Retire earlier versions only once all replacements are in place.
+        for old in old_versions:
+            saved = old.rename(backup / old.name)
+            rollback.callback(saved.rename, old)
+        rollback.pop_all()
+    shutil.rmtree(backup)
 
 
 def main() -> int:
-    vendor_maplibre()
-    vendor_pmtiles()
-    vendor_terra_draw()
-    vendor_fonts_and_sprites()
-    build_style()
+    with tempfile.TemporaryDirectory(dir=STATIC.parent, prefix="map-stage-") as folder:
+        vendor = Path(folder) / "vendor"
+        assets = Path(folder) / "map"
+        vendor_maplibre(vendor)
+        vendor_pmtiles(vendor)
+        vendor_terra_draw(vendor)
+        vendor_fonts_and_sprites(assets)
+        build_style(assets)
+        install(vendor, assets)
     print(f"Wrote {VENDOR.relative_to(REPO_ROOT)} and {MAP.relative_to(REPO_ROOT)}.")
     return 0
