@@ -56,6 +56,7 @@ from app.places.boundary import (
     MAX_OUTLINE_LENGTH,
     VIEW_MAX_ZOOM,
     clean_outline,
+    polygon_geometry,
     view_bounds,
     view_meets_areas,
 )
@@ -154,8 +155,8 @@ def _parse(geojson: str) -> dict[str, Any] | None:
 
 def _estimate(request: Request, settings: Settings, geojson: str) -> str | None:
     """The estimated size of the tiles for `geojson`, in the page's language."""
-    geometry = _parse(geojson) if geojson else None
-    if geometry is None or geometry["type"] not in {"Polygon", "MultiPolygon"}:
+    geometry = polygon_geometry(_parse(geojson)) if geojson else None
+    if geometry is None:
         return None
     try:
         _tiles, size = estimate_bytes(geometry, settings.tiles_max_zoom)
@@ -378,7 +379,7 @@ async def save_map_settings(
     form = MapForm(latitude=latitude, longitude=longitude, zoom=zoom, tile_areas=tile_areas)
     checked = await check_map_form(request, db, settings, form, saved)
     if checked is None:
-        if _parse(form.tile_areas) is None:
+        if polygon_geometry(_parse(form.tile_areas)) is None:
             form.tile_areas = saved.tile_areas  # the map cannot show what it cannot read
         tiles_url = await editor_tiles_url(storage, municipality)
         return _page(request, settings, municipality, saved, form, tiles_url, status_code=400)

@@ -85,9 +85,17 @@ class CleanOutline:
         return max(len(self.geojson), len(self.tile_areas_geojson)) <= MAX_OUTLINE_LENGTH
 
 
+def polygon_geometry(value: object) -> dict[str, Any] | None:
+    """Return a GeoJSON object with a polygon type, without checking its coordinates."""
+    if not isinstance(value, dict):
+        return None
+    kind = value.get("type")
+    return value if isinstance(kind, str) and kind in {"Polygon", "MultiPolygon"} else None
+
+
 def _is_outline(value: Any) -> bool:
     """A GeoJSON Polygon or MultiPolygon whose positions are numbers in range."""
-    if not isinstance(value, dict) or value.get("type") not in {"Polygon", "MultiPolygon"}:
+    if polygon_geometry(value) is None:
         return False
     polygons = value.get("coordinates")
     if value["type"] == "Polygon":
