@@ -1,6 +1,6 @@
 """The basemap: OpenStreetMap vector tiles cut from the daily Protomaps world build.
 
-No large map files are kept (docs/ops/basemap.md). Protomaps publishes the whole
+Normally no large map files are kept (docs/ops/basemap.md). Protomaps publishes the whole
 world, built daily from OpenStreetMap, as one PMTiles file at
 `{BASEMAP_BUILDS_URL}/{YYYYMMDD}.pmtiles`. The `pmtiles` program
 (`scripts/install-pmtiles.py`, found through `PMTILES_BIN`) cuts an area out of it
@@ -75,7 +75,7 @@ class Build:
     """One daily world build."""
 
     day: date
-    url: str
+    source: str
 
 
 def build_url(builds_url: str, day: date) -> str:
@@ -218,9 +218,6 @@ def merge(inputs: tuple[Path, Path], output: Path, settings: Settings) -> None:
     verify(output, settings)
 
 
-# The overview map
-
-
 def _source_build_day(source: str) -> date | None:
     """Recognize only Protomaps' YYYYMMDD.pmtiles name in a local path or URL."""
     name = urlsplit(source).path.rsplit("/", 1)[-1] if "://" in source else Path(source).name
@@ -231,6 +228,23 @@ def _source_build_day(source: str) -> date | None:
         return date.fromisoformat(match[1])
     except ValueError:
         return None
+
+
+async def configured_build(settings: Settings) -> Build:
+    """Use the operator's dated local archive or discover the newest online build."""
+    path = settings.basemap_local_file
+    if path is not None:
+        day = _source_build_day(path.name)
+        if not path.is_absolute() or day is None:
+            raise BasemapError("BASEMAP_LOCAL_FILE must be an absolute path to YYYYMMDD.pmtiles")
+        if not path.is_file():
+            raise BasemapError(f"BASEMAP_LOCAL_FILE is missing or not a file: {path}")
+        return Build(day, str(path))
+    async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
+        return await latest_build(client, settings.basemap_builds_url)
+
+
+# The overview map
 
 
 @dataclass(frozen=True)
@@ -312,12 +326,11 @@ async def refresh_overview(
     build_day: date | None = None,
     max_zoom: int = OVERVIEW_MAX_ZOOM,
 ) -> Overview:
-    """Cut a new overview map from the newest build (or from `source`, made on
+    """Cut a new overview map from the configured build (or from `source`, made on
     `build_day`), store it and make it current. Returns the new `Overview`."""
     if source is None:
-        async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
-            build = await latest_build(client, settings.basemap_builds_url)
-        source, build_day = build.url, build.day
+        build = await configured_build(settings)
+        source, build_day = build.source, build.day
     elif build_day is None:
         build_day = _source_build_day(source)
     site = storage.namespace(SITE_NAMESPACE)

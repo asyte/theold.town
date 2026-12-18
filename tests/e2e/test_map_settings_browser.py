@@ -188,7 +188,7 @@ def test_drawing_a_tile_area_and_saving_it(
             return Build(date(2026, 12, 15), str(DATA / "basemap-pontiac.pmtiles"))
 
         monkeypatch.setattr(tile_generation, "job_session", session)
-        monkeypatch.setattr(tile_generation, "latest_build", latest)
+        monkeypatch.setattr(tile_generation, "configured_build", latest)
         await tile_generation.generate_tiles(found["id"], e2e_settings)
 
     run_db(database_url, generate)

@@ -44,13 +44,15 @@ Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) 
 
 ## Maps
 
-The basemap and its tools: [ops/basemap.md](ops/basemap.md).
+See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and workers use the newest online build by default. Set `BASEMAP_LOCAL_FILE` to the absolute path of a saved `YYYYMMDD.pmtiles` build and restart workers to use it offline. An explicit `--source PATH_OR_URL` takes precedence for one command.
 
 | To | Run |
 | --- | --- |
 | Install the `pmtiles` program into `.venv` (safe to run again) | `python scripts/install-pmtiles.py` |
-| Make a new world overview map for the dashboard. With `--source`, keep the `YYYYMMDD.pmtiles` filename to record the build date. Other names give an unknown date. | `theoldtown basemap overview` (newest build) or `theoldtown basemap overview --source PATH_OR_URL` |
-| Cut an area from the online basemap into a file. `--region` accepts a GeoJSON Polygon or MultiPolygon, bare or in a Feature. The command checks the region before contacting the source and replaces an existing file only after verification. | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (`--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
+| Make a new world overview map for the dashboard. With `--source`, keep the `YYYYMMDD.pmtiles` filename to record the build date. Other names give an unknown date. | `theoldtown basemap overview` or `theoldtown basemap overview --source PATH_OR_URL` |
+| Cut an area from the basemap into a file. `--region` accepts a GeoJSON Polygon or MultiPolygon, bare or in a Feature. The command checks the region before contacting the source and replaces an existing file only after verification. | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (optional `--source PATH_OR_URL`, `--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
+| Save a full world build for offline recovery, using an available build date | `curl.exe -fO https://build.protomaps.com/YYYYMMDD.pmtiles` |
+| Retry a failed tile job for one municipality using its UUID | `python -m app.jobs enqueue app.tiles.generate_municipality_tiles MUNICIPALITY_ID` |
 | Queue generation for pending municipalities after deploying the tile worker | `python -m app.jobs enqueue app.tiles.maintain_municipality_tiles` (also runs hourly, checks for refreshes and removes expired files) |
 | Move MapLibre, pmtiles.js, the fonts, sprites and style to new versions (needs Node.js) | `python scripts/vendor-map-assets.py`, after changing the pins in `scripts/mapvendor.py` |
 

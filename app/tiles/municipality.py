@@ -9,7 +9,6 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +18,7 @@ from app.db import utc_now
 from app.jobs import job_session
 from app.models.municipality import Municipality, MunicipalityTileFile, TilesStatus
 from app.storage import Storage, get_storage
-from app.tiles.basemap import BBox, archive_path, extract, latest_build, merge, upload_archive
+from app.tiles.basemap import BBox, archive_path, configured_build, extract, merge, upload_archive
 from app.tiles.estimate import CONTEXT_MAX_ZOOM, context_bounds, polygon_boxes
 
 GENERATION_TIME_LIMIT = 2 * 60 * 60 + 30 * 60
@@ -181,15 +180,14 @@ async def generate_tiles(municipality_id: uuid.UUID, settings: Settings) -> None
     if generation is None:
         return
     try:
-        async with httpx.AsyncClient(headers={"User-Agent": "theold.town"}) as client:
-            build = await latest_build(client, settings.basemap_builds_url)
+        build = await configured_build(settings)
         if generation.previous_build is not None and build.day <= generation.previous_build:
             await _set_status(generation, TilesStatus.READY)
             return
 
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "basemap.pmtiles"
-            await asyncio.to_thread(cut_tiles, build.url, file, settings, generation.areas)
+            await asyncio.to_thread(cut_tiles, build.source, file, settings, generation.areas)
             await _activate(generation, get_storage(settings), file, build.day)
     except Exception:
         await _set_status(generation, TilesStatus.FAILED)

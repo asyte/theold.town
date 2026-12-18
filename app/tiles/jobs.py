@@ -20,7 +20,7 @@ from app.tiles.municipality import (
 
 @job(name="app.tiles.refresh_overview_map", max_retries=2, time_limit=60 * 60)
 async def refresh_overview_map() -> str:
-    """Quarterly (celeryconfig.beat_schedule): cut a new overview map from the newest
+    """Quarterly (celeryconfig.beat_schedule): cut a new overview map from the configured
     basemap build. Returns the new file's path in the site's namespace."""
     settings = get_settings()
     overview = await refresh_overview(get_storage(settings), settings)

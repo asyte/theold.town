@@ -38,7 +38,7 @@ from app.models.activity import ActivityAction
 from app.models.municipality import Municipality, MunicipalityTileFile, TilesStatus
 from app.models.user import User, UserRole
 from app.storage import IMMUTABLE, get_storage
-from app.tiles import jobs
+from app.tiles import basemap, jobs
 from app.tiles import municipality as tile_generation
 from app.tiles.basemap import PMTILES_TYPE, BasemapError, Build, verify
 from app.tiles.jobs import generate_municipality_tiles
@@ -168,7 +168,7 @@ def tile_worker(db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(tile_generation, "job_session", session)
     monkeypatch.setattr(jobs, "job_session", session)
-    monkeypatch.setattr(tile_generation, "latest_build", latest)
+    monkeypatch.setattr(basemap, "latest_build", latest)
 
 
 async def test_generation_activates_only_uploaded_tiles_and_reuses_the_archive(
@@ -223,6 +223,37 @@ async def test_generation_activates_only_uploaded_tiles_and_reuses_the_archive(
     assert uploads == [path]
 
 
+async def test_worker_retries_a_failed_job_from_a_dated_local_build(
+    signed_in: AsyncClient,
+    pontiac: Municipality,
+    queued: list[Any],
+    tile_worker: None,
+    settings: Settings,
+    pmtiles: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    source = tmp_path / "20240229.pmtiles"
+    settings.basemap_local_file = source
+
+    async def offline(*args: Any) -> Build:
+        pytest.fail("Local generation must skip online discovery")
+
+    monkeypatch.setattr(basemap, "latest_build", offline)
+    generate = unwrap(generate_municipality_tiles.run)
+    with pytest.raises(BasemapError, match="BASEMAP_LOCAL_FILE"):
+        await generate(str(pontiac.id))
+    assert pontiac.tiles_status == TilesStatus.FAILED
+
+    source.write_bytes(BASEMAP.read_bytes())
+    await generate(str(pontiac.id))
+    assert pontiac.tiles_status == TilesStatus.READY
+    assert pontiac.tiles_build_day == date(2024, 2, 29)
+    assert pontiac.tiles_path is not None
+    assert await get_storage(settings).namespace(pontiac.storage_key).exists(pontiac.tiles_path)
+
+
 async def test_failed_extraction_keeps_active_tiles(
     signed_in: AsyncClient,
     pontiac: Municipality,
@@ -270,7 +301,7 @@ async def test_region_edit_during_extraction_supersedes_the_running_job(
     def copy_fixture(source: str, output: Path, *_args: Any) -> None:
         output.write_bytes(Path(source).read_bytes())
 
-    monkeypatch.setattr(tile_generation, "latest_build", edit_during_generation)
+    monkeypatch.setattr(basemap, "latest_build", edit_during_generation)
     monkeypatch.setattr(tile_generation, "cut_tiles", copy_fixture)
     await tile_generation.generate_tiles(pontiac.id, settings)
     assert pontiac.tiles_status == TilesStatus.PENDING
@@ -313,9 +344,9 @@ async def test_refresh_preserves_an_old_archive_for_the_grace_period(
     assert pontiac.tiles_status == TilesStatus.READY and pontiac.tiles_path == old
 
     async def latest(*args: Any) -> Build:
-        return Build(date(2026, 12, 16), BUILD.url)
+        return Build(date(2026, 12, 16), BUILD.source)
 
-    monkeypatch.setattr(tile_generation, "latest_build", latest)
+    monkeypatch.setattr(basemap, "latest_build", latest)
     pontiac.tiles_started_at = now - timedelta(days=settings.tiles_refresh_days)
     await db_session.commit()
     await tile_generation.generate_tiles(pontiac.id, settings)

@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     # folder of the daily Protomaps builds it cuts areas from (app/tiles/basemap.py).
     pmtiles_bin: str = "pmtiles"
     basemap_builds_url: str = "https://build.protomaps.com"
+    basemap_local_file: Path | None = None
     # A municipality's tiles are cut to its tile areas up to this zoom (15 is the
     # basemap's most detailed; the map zooms further by enlarging it). The map
     # settings page refuses tile areas larger than TILE_AREAS_MAX_KM2 in all, and
