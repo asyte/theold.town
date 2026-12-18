@@ -2,6 +2,7 @@
 against `S3Storage` talking to moto, an S3 that runs in this process (no network, no
 containers)."""
 
+import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from datetime import timedelta
@@ -294,6 +295,59 @@ async def test_signed_url_lifetime_is_limited(storage: Storage, ttl: timedelta) 
 
 async def test_purge_without_a_cdn_does_nothing(storage: Storage) -> None:
     await storage.purge([storage.public_url("pontiac/web/a.webp")])
+
+
+# --- Local disk only --------------------------------------------------------------
+
+
+async def test_long_original_metadata_path(tmp_path: Path) -> None:
+    # With an 88-character root the object path is 249 characters and the JSON
+    # path is 260. A longer pytest temporary directory exercises the same limit.
+    root = tmp_path / ("r" * max(1, 87 - len(str(tmp_path))))
+    storage = LocalStorage(root, secret_key=SECRET)
+    namespace = "a" * 63
+    key = f"{namespace}/originals/{uuid.uuid4()}/{uuid.uuid4()}.webp"
+    await storage.put(key, b"first", content_type="application/octet-stream")
+    assert (await storage.head(key)).content_type == "application/octet-stream"
+    await storage.put(key, b"second", content_type="image/webp")
+    assert await storage.get(key) == b"second"
+    assert (await storage.head(key)).content_type == "image/webp"
+    assert (await storage.size_of_namespace(namespace)).private == len(b"second")
+    await storage.delete(key)
+    assert not await storage.exists(key)
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+@pytest.mark.parametrize("failure", ["metadata", "object"])
+async def test_failed_local_replace_preserves_bytes_and_headers(
+    local_storage: LocalStorage, monkeypatch: pytest.MonkeyPatch, overwrite: bool, failure: str
+) -> None:
+    key = "pontiac/web/a.webp"
+    area = local_storage.area_root(Area.PUBLIC)
+    metadata = area / ".meta" / (key + ".json")
+    if overwrite:
+        await local_storage.put(key, b"old", content_type="image/png", cache_control=IMMUTABLE)
+
+    replace = os.replace
+    blocked = metadata if failure == "metadata" else area / key
+
+    def fail_replace(src: Path, dst: Path) -> None:
+        if dst == blocked:
+            raise PermissionError("replacement failed")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    with pytest.raises(PermissionError, match="replacement failed"):
+        await local_storage.put(key, b"new bytes", content_type="image/webp")
+
+    if overwrite:
+        assert await local_storage.get(key) == b"old"
+        info = await local_storage.head(key)
+        assert (info.content_type, info.cache_control) == ("image/png", IMMUTABLE)
+    else:
+        assert not await local_storage.exists(key)
+        assert not metadata.exists()
+    assert not list((area / ".tmp").iterdir())
 
 
 # --- S3 only ----------------------------------------------------------------------

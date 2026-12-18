@@ -28,6 +28,7 @@ import hmac
 import json
 import mimetypes
 import os
+import shutil
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -57,7 +58,17 @@ class LocalStorage(Storage):
     # --- Paths ---------------------------------------------------------------
 
     def area_root(self, area: Area) -> Path:
-        return self.root / area.value
+        root = self.root / area.value
+        # Use extended paths throughout the area, including link checks and
+        # directory walks. Even an ordinary original's JSON path can reach MAX_PATH.
+        if os.name == "nt":
+            path = str(root)
+            if path.startswith(("\\\\?\\", "\\\\.\\")):
+                return root
+            if path.startswith("\\\\"):
+                return Path("\\\\?\\UNC\\" + path[2:])
+            return Path("\\\\?\\" + path)
+        return root
 
     def _inside(self, root: Path, *parts: str) -> Path:
         path = root.joinpath(*parts)
@@ -94,6 +105,7 @@ class LocalStorage(Storage):
         await asyncio.to_thread(tmp_dir.mkdir, parents=True, exist_ok=True)
         tmp = tmp_dir / uuid.uuid4().hex
         meta_tmp = tmp_dir / (uuid.uuid4().hex + ".json")
+        backup = meta_tmp.with_suffix(".bak")
         meta = json.dumps({"content_type": content_type, "cache_control": cache_control})
         file: BinaryIO = await asyncio.to_thread(open, tmp, "xb")
         try:
@@ -108,12 +120,24 @@ class LocalStorage(Storage):
             def move_into_place() -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 meta_target.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(tmp, target)
+                # Publish the small metadata file first so rollback never needs
+                # to copy the object or take the old object out of service.
+                had_meta = meta_target.exists()
+                if had_meta:
+                    shutil.copyfile(meta_target, backup)
                 os.replace(meta_tmp, meta_target)
+                try:
+                    os.replace(tmp, target)
+                except OSError:
+                    if had_meta:
+                        os.replace(backup, meta_target)
+                    else:
+                        meta_target.unlink(missing_ok=True)
+                    raise
 
             await asyncio.to_thread(move_into_place)
         finally:
-            for leftover in (tmp, meta_tmp):
+            for leftover in (tmp, meta_tmp, backup):
                 await asyncio.to_thread(leftover.unlink, missing_ok=True)
 
     async def _get(self, key: Key) -> bytes:
