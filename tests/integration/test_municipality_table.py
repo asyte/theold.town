@@ -143,6 +143,11 @@ async def test_a_free_storage_key_skips_those_still_held_after_a_rename(
     assert await free_storage_key(db_session, "pontiac-il") == "pontiac-il"
 
 
+async def test_a_device_name_skips_an_occupied_suffix(db_session: AsyncSession) -> None:
+    await add_municipality(db_session, "nul-2")
+    assert await free_storage_key(db_session, "NUL") == "nul-3"
+
+
 async def test_a_long_free_storage_key_stays_a_label(db_session: AsyncSession) -> None:
     long = "a" * 62 + "b"
     await add_municipality(db_session, long)

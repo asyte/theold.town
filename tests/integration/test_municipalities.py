@@ -196,14 +196,23 @@ async def test_the_admin_creates_pontiac_from_the_browser(
     assert "pontiac.theold.town" in listing.text
 
 
+@pytest.mark.parametrize(("subdomain", "key"), [("pontiac", "pontiac"), ("nul", "nul-2")])
 async def test_creating_makes_the_storage_folders(
-    client: AsyncClient, admin: User, settings: Settings
+    client: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    settings: Settings,
+    subdomain: str,
+    key: str,
 ) -> None:
     await sign_in(client, admin)
-    await create(client)
+    response = await create(client, subdomain=subdomain)
+    assert response.status_code == 303
+    town = await by_subdomain(db_session, subdomain)
+    assert town is not None and town.storage_key == key
     root = Path(settings.local_storage_dir)
     for folder, area in FOLDERS.items():
-        assert (root / area.value / "pontiac" / folder).is_dir(), folder
+        assert (root / area.value / key / folder).is_dir(), folder
 
 
 async def test_creating_is_recorded(

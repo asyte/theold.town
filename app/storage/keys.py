@@ -3,13 +3,14 @@
 A key is `{namespace}/{folder}/{name...}`, with `/` between parts on every system:
 
 - `namespace` is a municipality's storage key (M1.022), or `_site` for files that
-  belong to the whole site (the overview basemap, M1.025).
+  belong to the whole site (the overview basemap, M1.025). New municipalities
+  avoid Windows device names. Older namespaces stay readable on Linux and S3.
 - `folder` says what the file is, and so which area it lives in (`FOLDERS`).
 - the rest is one or more names of letters, digits, `.`, `_` and `-`.
 
 Anything else is refused with `InvalidKeyError` before any storage is touched:
 `..` and `.`, empty parts (so no leading `/`), backslashes, drive letters and other
-colons, Windows device names (`NUL`, `COM1`), and names ending in a dot. So a key
+colons, device names (`NUL`, `COM1`) within a folder, and names ending in a dot. So a key
 can never point outside its area's root, or from one namespace into another.
 """
 
@@ -46,7 +47,7 @@ MAX_KEY_LENGTH = 512
 
 _NAMESPACE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _NAME = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
-_DEVICE_NAMES = frozenset(
+WINDOWS_DEVICE_NAMES = frozenset(
     {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
 )
 
@@ -67,7 +68,7 @@ def check_namespace(namespace: str) -> str:
 def _check_name(name: str) -> None:
     if not _NAME.match(name) or name in (".", "..") or name.endswith("."):
         raise InvalidKeyError(f"{name!r} is not allowed in a storage key")
-    if name.split(".")[0].lower() in _DEVICE_NAMES:
+    if name.split(".")[0].lower() in WINDOWS_DEVICE_NAMES:
         raise InvalidKeyError(f"{name!r} is a reserved device name on Windows")
 
 
