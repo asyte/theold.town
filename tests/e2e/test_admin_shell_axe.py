@@ -26,7 +26,7 @@ from app.models.user import User
 PASSWORD = "copper kettle on the station stove"
 CHOICES = [
     MunicipalityChoice(uuid.uuid4(), "Dwight"),
-    MunicipalityChoice(uuid.uuid4(), "Pontiac"),
+    MunicipalityChoice(uuid.uuid4(), "Municipality of the District of Chester, Nova Scotia"),
 ]
 
 axe = Axe()
@@ -99,6 +99,18 @@ def test_the_dashboard_with_a_flash_and_the_switcher(signed_in: Page, live_serve
     # The first Tab reaches the skip link.
     page.keyboard.press("Tab")
     expect(page.get_by_role("link", name="Skip to main content")).to_be_focused()
+
+
+@pytest.mark.usefixtures("two_municipalities")
+def test_the_switcher_fits_a_phone_with_a_long_option(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.set_viewport_size({"width": 375, "height": 800})
+    page.goto(live_server + "/account")
+    switcher = page.get_by_label("Municipality")
+    # A native select can size itself to its longest option even when another is selected.
+    for choice in CHOICES:
+        switcher.select_option(label=choice.name)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_the_activity_log_with_a_filter_error(signed_in: Page, live_server: str) -> None:
