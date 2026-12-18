@@ -281,9 +281,11 @@ async def _save(
 ) -> Response:
     _ = gettext(request)
     values = fields.initial_values(photo)
-    values.update(
-        {k: v.strip().replace("\r\n", "\n") for k, v in data.items() if isinstance(v, str)}
-    )
+    for key, value in data.items():
+        if isinstance(value, str):
+            value = value.replace("\r\n", "\n").replace("\r", "\n")
+            # Indentation and trailing spaces are significant in Markdown.
+            values[key] = value if key == "text" and not value.isspace() else value.strip()
     errors: dict[str, str] = {}
     for key in (
         *fields.PHOTO_FIELDS,
