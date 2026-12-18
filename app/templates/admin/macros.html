@@ -63,6 +63,8 @@ given `_tie(...)`'s attributes. -#}
 
 {% macro textarea(name, label, value="", errors=none, hint=none, id=none, prefix="", attrs={}) -%}
 {% call(tie) _field(name, label, prefix ~ (id or name|replace("_", "-")), hint, errors) %}
+{# Browsers discard the first newline after the opening tag. #}
+{% if value and value.startswith("\n") %}{% set value = "\n" ~ value %}{% endif %}
 <textarea {{ tie }}{{ _attributes(attrs) }}>{{ value if value is not none else "" }}</textarea>
 {% endcall %}
 {%- endmacro %}

@@ -123,6 +123,30 @@ async def test_metadata_and_log(
     assert photo.license is None
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+async def test_draft_preserves_markdown(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, newline: str
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}"
+    text = "    1901 Station Street\n    1902 Church Square  \n"
+    live = await client.post(path + "/preview", data={"text": text})
+    assert live.status_code == 200
+    assert "<pre><code>1901 Station Street\n1902 Church Square  \n</code></pre>" in live.text
+
+    data = {"title": "  Station  ", "text": text.replace("\n", newline)}
+    assert (await client.post(path + "/edit", data=data)).status_code == 303
+    await db_session.refresh(photo)
+    assert photo.text == text
+    assert photo.title == "Station"
+    saved = await client.get(path + "/preview")
+    assert saved.status_code == 200
+    assert live.text in saved.text
+
+    assert (await client.post(path + "/edit", data={"text": " \r\n\t"})).status_code == 303
+    assert photo.text is None
+
+
 async def test_invalid_draft(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
     photo, _ = draft
     path = f"/photos/{photo.id}/edit"
