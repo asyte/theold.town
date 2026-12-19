@@ -520,6 +520,42 @@ async def test_an_outline_too_large_to_be_a_town_is_not_used(
     assert hidden(page.text, "outline") == ""
 
 
+@pytest.mark.parametrize(("buffer_metres", "tile_limit"), [(200, 10_000), (0, 9000)])
+async def test_initial_tile_area_must_fit_the_map_limit(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    services: Services,
+    settings: Settings,
+    queued: list[tuple[Any, ...]],
+    buffer_metres: int,
+    tile_limit: int,
+) -> None:
+    # B044: 9,974 km² before buffering, 10,054 km² with the default 200 m margin.
+    ring = [[-89.20, 40.40], [-88.09, 40.40], [-88.09, 41.36], [-89.20, 41.36], [-89.20, 40.40]]
+    outline = {"type": "Polygon", "coordinates": [ring]}
+    services.tigerweb["1761015"] = outline
+    settings.outline_buffer_metres = buffer_metres
+    settings.tile_areas_max_km2 = tile_limit
+    await sign_in(client, admin)
+    page = await client.get("/municipalities/new", params={"place": "census:1761015"})
+    assert f"tile area limit of {tile_limit:,} km²" in page.text
+    assert "draw its tile area by hand" in page.text
+    assert hidden(page.text, "outline") == ""
+
+    # Posting the oversized outline directly cannot bypass the preview.
+    rejected = await confirm(client, page, outline=json.dumps(outline), outline_source="tigerweb")
+    assert rejected.status_code == 400
+    assert f"tile area limit of {tile_limit:,} km²" in rejected.text
+    assert hidden(rejected.text, "outline") == ""
+    assert await by_subdomain(db_session, "pontiac") is None
+
+    assert (await confirm(client, page)).status_code == 303
+    town = await by_subdomain(db_session, "pontiac")
+    assert town is not None and town.tile_areas is None and town.tiles_status is None
+    assert queued == []
+
+
 async def test_a_tampered_outline_is_refused(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
