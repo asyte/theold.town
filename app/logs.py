@@ -11,9 +11,10 @@ keep the two in step.
   to every line logged while the request runs. When the request ends it writes one
   access line: method, host, path (never the query string), status, duration and
   the client's network (the address truncated to /24 for IPv4 or /48 for IPv6).
-- Uncaught exceptions are handled in the same middleware: the traceback is logged
-  with the request ID and the visitor gets the 500 page, which shows the ID so it
-  can be quoted in a report. Doing it here, rather than in Starlette's outermost
+- Uncaught exceptions are handled in the same middleware: the traceback (a safe
+  summary for database errors) is logged with the request ID. The visitor gets
+  the 500 page, which shows the ID so it can be quoted in a report.
+  Doing it here, rather than in Starlette's outermost
   error handler, means each failure is logged once, with its ID; Starlette would
   re-raise it and uvicorn would log it a second time without one.
 
@@ -22,15 +23,19 @@ strings.
 """
 
 import contextvars
+import copy
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import sys
 import time
 from datetime import UTC, datetime
 from typing import Any
 
+import asyncpg
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -108,11 +113,69 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
+def database_error_summary(exc: BaseException) -> str | None:
+    """Only log known-safe fields if any part of the exception is a database error.
+
+    PostgreSQL can repeat a value in DETAIL, and wrappers can copy it into
+    their own messages. Never format any of those messages, notes or SQL.
+    """
+    pending = [exc]
+    seen: set[int] = set()
+    fallback = None
+    while pending:
+        error = pending.pop()
+        if id(error) in seen:
+            continue
+        seen.add(id(error))
+        if isinstance(error, asyncpg.PostgresError):
+            fields = [type(error).__name__]
+            if re.fullmatch(r"[A-Z0-9]{5}", error.sqlstate or ""):
+                fields.append(f"SQLSTATE={error.sqlstate}")
+            if re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", error.constraint_name or ""):
+                fields.append(f"constraint={error.constraint_name}")
+            return " ".join(fields)
+        if isinstance(
+            error, (SQLAlchemyError, asyncpg.InterfaceError, asyncpg.InternalClientError)
+        ):
+            fallback = fallback or type(error).__name__
+        if isinstance(error, BaseExceptionGroup):
+            pending.extend(error.exceptions)
+        # SQLAlchemy and its asyncpg adapter also keep the original in .orig,
+        # even when the exception has not been raised with an explicit cause.
+        for other in (error.__context__, error.__cause__, vars(error).get("orig")):
+            if isinstance(other, BaseException):
+                pending.append(other)
+    return fallback
+
+
+def _safe_value(value: object) -> object:
+    if isinstance(value, BaseException):
+        return database_error_summary(value) or value
+    return value
+
+
+def _safe_record(record: logging.LogRecord) -> logging.LogRecord:
+    # Job retries and connection pool logs can interpolate an exception as a
+    # message argument, even without exc_info. Leave other handlers' records alone.
+    record = copy.copy(record)
+    record.msg = _safe_value(record.msg)
+    if isinstance(record.args, tuple):
+        record.args = tuple(_safe_value(value) for value in record.args)
+    elif record.args:
+        record.args = {key: _safe_value(value) for key, value in record.args.items()}
+    if record.exc_info and (exc := record.exc_info[1]) is not None:
+        # Replace any traceback cached by an earlier handler. The text
+        # formatter uses exc_text when set and formats the traceback otherwise.
+        record.exc_text = database_error_summary(exc)
+    return record
+
+
 class JsonFormatter(logging.Formatter):
     """One JSON object per line: time (UTC), level, logger, request ID, message, any
     `extra=` fields, and the traceback as one string."""
 
     def format(self, record: logging.LogRecord) -> str:
+        record = _safe_record(record)
         entry: dict[str, Any] = {
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
@@ -124,17 +187,22 @@ class JsonFormatter(logging.Formatter):
             if key not in _STANDARD_ATTRIBUTES and not key.startswith("_"):
                 entry[key] = value
         if record.exc_info:
-            entry["exception"] = self.formatException(record.exc_info)
+            entry["exception"] = record.exc_text or self.formatException(record.exc_info)
         if record.stack_info:
             entry["stack"] = self.formatStack(record.stack_info)
-        return json.dumps(entry, default=str, ensure_ascii=False)
+        return json.dumps(entry, default=lambda value: str(_safe_value(value)), ensure_ascii=False)
+
+
+class _TextFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return super().format(_safe_record(record))
 
 
 TEXT_FORMAT = "%(asctime)s %(levelname)-7s %(name)s [%(request_id)s] %(message)s"
 
 
 def text_formatter() -> logging.Formatter:
-    return logging.Formatter(TEXT_FORMAT, datefmt="%H:%M:%S")
+    return _TextFormatter(TEXT_FORMAT, datefmt="%H:%M:%S")
 
 
 # --- Setup -------------------------------------------------------------------------

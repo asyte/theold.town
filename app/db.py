@@ -111,8 +111,8 @@ class TimestampMixin:
 
 class _Database:
     def __init__(self, url: str) -> None:
-        # hide_parameters: database errors name the statement but not its values,
-        # which can be personal data and would reach the error log in tracebacks.
+        # Hide SQLAlchemy's bound parameters. The driver can still repeat values
+        # in its own messages, so app.logs handles database exceptions separately.
         self.engine = create_async_engine(url, pool_pre_ping=True, hide_parameters=True)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 

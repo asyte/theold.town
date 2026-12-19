@@ -9,6 +9,7 @@ import pytest
 from alembic.runtime.migration import MigrationContext
 from dbsupport import Landmark
 from fastapi import Depends
+from fastapi.testclient import TestClient
 from geoalchemy2 import Geography, WKTElement
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import NullPool, cast, func, inspect, select, text
@@ -160,3 +161,33 @@ async def test_get_session_dependency(database_url: str) -> None:
         await dispose_engines()
     assert response.status_code == 200
     assert response.json()["postgis"].startswith("3.")
+
+
+@pytest.mark.parametrize("log_format", ["json", "text"])
+def test_database_error_logs_omit_conflicting_value(
+    database_url: str, capsys: pytest.CaptureFixture[str], log_format: str
+) -> None:
+    """B046: PostgreSQL repeats the conflicting value in DETAIL even with hide_parameters."""
+    marker = "private-log-probe@example.com"
+    app = create_app(get_settings().model_copy(update={"log_format": log_format}))
+
+    @app.get("/db-error")
+    async def db_error(session: Annotated[AsyncSession, Depends(get_session)]) -> None:
+        # Closing the failed request's session rolls back the temporary table too.
+        await session.execute(
+            text("CREATE TEMP TABLE log_probe (email text CONSTRAINT uq_log_probe_email UNIQUE)")
+        )
+        await session.execute(
+            text("INSERT INTO log_probe VALUES (:email), (:email)"), {"email": marker}
+        )
+
+    with TestClient(app, base_url="http://theold.town") as client:
+        response = client.get("/db-error")
+    assert response.status_code == 500
+    assert marker not in response.text
+    err = capsys.readouterr().err
+    assert marker not in err
+    [error] = [line for line in err.splitlines() if "app.error" in line]
+    assert response.headers["x-request-id"] in error
+    assert "23505" in err
+    assert "uq_log_probe_email" in err

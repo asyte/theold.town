@@ -1,5 +1,6 @@
 """The job runner against PostgreSQL, Redis and a real Celery worker."""
 
+import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterator
@@ -20,13 +21,15 @@ from jobsupport import (
     wait_for,
     worker,
 )
-from sqlalchemy import NullPool, delete, func, select
+from sqlalchemy import NullPool, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.config import get_settings
 from app.db import SRID, utc_now
 from app.jobs import PermanentJobError, broker, enqueue, job, job_session
 from app.jobs.asyncio_support import get_worker_loop
 from app.jobs.failures import purge_failures
+from app.logs import configure_logging
 from app.models.job import FailedJob
 
 PREFIX = "jobs-test-"
@@ -49,6 +52,15 @@ async def rename_landmark(landmark_id: str, name: str) -> str:
 @job(name="tests.integration.always_fails", max_retries=2)
 async def always_fails(item_id: str) -> None:
     raise RuntimeError(f"cannot process {item_id}")
+
+
+@job(name="tests.integration.invalid_value", max_retries=1)
+async def invalid_value() -> None:
+    async with job_session() as session:
+        await session.execute(
+            text("SELECT CAST(CAST(:value AS text) AS integer)"),
+            {"value": "private-job@example.org"},
+        )
 
 
 def run[T](coro: Any) -> T:
@@ -106,6 +118,30 @@ def test_failed_job_is_recorded(clean_rows: None) -> None:
     assert failure.error_message == "cannot process photo-9"
     assert "RuntimeError" in failure.traceback
     assert failure.failed_at <= utc_now()
+
+
+def test_database_failure_keeps_values_out_of_job_logs_and_records(
+    clean_rows: None, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    configure_logging(get_settings())
+    # Eager tests don't run the worker's setup hook, which silences Celery's own lines.
+    with caplog.at_level(logging.CRITICAL, logger="celery.app.trace"):
+        enqueue(invalid_value)
+    err = capsys.readouterr().err
+    assert "will retry" in err
+    assert "failed after 2 attempt(s)" in err
+    assert "22P02" in err
+    assert "private-job" not in err
+
+    async def failed_job() -> FailedJob:
+        async with job_session() as session:
+            query = select(FailedJob).where(FailedJob.task_name == invalid_value.name)
+            return (await session.scalars(query)).one()
+
+    failure = run(failed_job())
+    assert "22P02" in failure.error_message
+    assert "private-job" not in failure.error_message
+    assert failure.traceback == ""
 
 
 def test_old_failures_are_purged(clean_rows: None) -> None:

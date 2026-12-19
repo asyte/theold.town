@@ -132,8 +132,8 @@ plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-# asyncpg ships no type hints; it is used directly only by scripts/devdb.py
-# (the app reaches it through SQLAlchemy).
+# asyncpg ships no type hints. The app inspects driver exceptions and
+# scripts/devdb.py connects directly.
 module = ["asyncpg", "asyncpg.*"]
 ignore_missing_imports = true
 

@@ -28,11 +28,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Annotated, Any
 
+from asyncpg.exceptions import UniqueViolationError
 from babel import Locale, UnknownLocaleError
 from babel.dates import format_timedelta
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
@@ -192,6 +194,7 @@ async def save_profile(
         forms.add("name", _("Use at most %(max)d characters.") % {"max": DISPLAY_NAME_MAX_LENGTH})
 
     email_changed = email.lower() != user.email.lower()
+    email_taken = False
     if not email:
         forms.add("email", _("Enter your email address."))
     elif len(email) > EMAIL_MAX_LENGTH:
@@ -200,15 +203,36 @@ async def save_profile(
         forms.add("email", _("Enter an email address such as name@example.org."))
     elif email_changed:
         taken = await db.scalar(select(User.id).where(User.email_is(email), User.id != user.id))
-        if taken is not None:
-            forms.add("email", _("Another account already uses this email address."))
+        email_taken = taken is not None
 
+    if not forms.errors and not email_taken:
+        user.display_name = name
+        user.email = email
+        try:
+            # Another account can take the address after the check. Let the
+            # unique index decide before recording or notifying about a change.
+            await db.flush()
+        except IntegrityError as exc:
+            # SQLAlchemy's asyncpg adapter raises its error from the driver's.
+            driver = exc.orig.__cause__ if exc.orig is not None else None
+            if not (
+                isinstance(driver, UniqueViolationError)
+                and driver.constraint_name == "uq_app_user_email_lower"
+            ):
+                raise
+            await db.rollback()
+            # Rollback expires both objects the form needs to render.
+            await db.refresh(user)
+            if session is not None:
+                await db.refresh(session)
+            email_taken = True
+
+    if email_taken:
+        forms.add("email", _("Another account already uses this email address."))
     if forms.errors:
         forms.status_code = 400
         return await _page(request, db, user, session, settings, forms)
 
-    user.display_name = name
-    user.email = email
     if email_changed:
         await record_event(db, SecurityEventKind.EMAIL_CHANGED, user=user, request=request)
     await db.commit()
