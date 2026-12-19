@@ -28,6 +28,7 @@ import hmac
 import json
 import mimetypes
 import os
+import re
 import shutil
 import time
 import uuid
@@ -214,11 +215,15 @@ class LocalStorage(Storage):
 
     def check_signature(self, key: str, expires: str, signature: str) -> bool:
         """Whether a signed URL's query is genuine and not yet expired."""
-        if not expires.isascii() or not expires.isdigit():
+        # Bound the conversion to the decimal width of a signed 64-bit timestamp.
+        if not re.fullmatch(r"[0-9]{1,19}", expires):
             return False
-        if int(expires) < time.time():
+        if not re.fullmatch(r"[0-9a-f]{64}", signature):
             return False
-        return hmac.compare_digest(self.sign(key, int(expires)), signature)
+        timestamp = int(expires)
+        if timestamp < time.time():
+            return False
+        return hmac.compare_digest(self.sign(key, timestamp), signature)
 
 
 def _flush_to_disk(file: BinaryIO) -> None:

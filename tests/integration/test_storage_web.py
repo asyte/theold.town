@@ -154,6 +154,25 @@ def test_signed_url_must_match_its_file(client: TestClient, storage: LocalStorag
     assert client.get(tampered, headers=ADMIN).status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("expires", "signature"),
+    [
+        pytest.param(str(2**40), "0" * 63 + "é", id="non-ascii-signature"),
+        pytest.param(str(2**40), "0" * 63, id="short-signature"),
+        pytest.param(str(2**40), "g" * 64, id="non-hex-signature"),
+        pytest.param("9" * 5000, "0" * 64, id="oversized-expiry"),
+        pytest.param("tomorrow", "0" * 64, id="non-numeric-expiry"),
+    ],
+)
+def test_malformed_signed_url(client: TestClient, expires: str, signature: str) -> None:
+    response = client.get(
+        "/media-private/pontiac/originals/a.webp",
+        params={"expires": expires, "signature": signature},
+        headers=ADMIN,
+    )
+    assert response.status_code == 404
+
+
 def test_expired_signed_url(
     client: TestClient, storage: LocalStorage, monkeypatch: pytest.MonkeyPatch
 ) -> None:
