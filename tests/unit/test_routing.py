@@ -34,6 +34,13 @@ def test_each_site_reaches_its_placeholder(client: TestClient) -> None:
         assert (status, heading(text)) == (200, expected)
 
 
+def test_sign_in_on_custom_admin_subdomain(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ADMIN_SUBDOMAIN", "Manage.")
+    client = TestClient(create_app(), follow_redirects=False)
+    status, text = get(client, "manage.theold.town", "/sign-in")
+    assert (status, heading(text)) == (200, "Sign in")
+
+
 @pytest.mark.parametrize("host", ["a.b.theold.town", "example.com", "127.0.0.1"])
 def test_unknown_hosts_get_404(client: TestClient, host: str) -> None:
     assert get(client, host)[0] == 404

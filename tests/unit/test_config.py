@@ -118,6 +118,14 @@ def test_short_secret_is_refused(monkeypatch: pytest.MonkeyPatch, name: str) -> 
         load_settings(env_file=None)
 
 
+@pytest.mark.parametrize("subdomain", ["www", "WwW", "www.", " WWW. "])
+def test_admin_subdomain_cannot_use_www(monkeypatch: pytest.MonkeyPatch, subdomain: str) -> None:
+    monkeypatch.setenv("BASE_DOMAIN", "localhost")
+    monkeypatch.setenv("ADMIN_SUBDOMAIN", subdomain)
+    with pytest.raises(ConfigError, match="ADMIN_SUBDOMAIN: www redirects"):
+        load_settings(env_file=None)
+
+
 def test_s3_backend_without_keys_names_them(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STORAGE_BACKEND", "s3")
     monkeypatch.setenv("S3_ACCESS_KEY_ID", "id")
