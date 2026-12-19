@@ -3,6 +3,7 @@
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
+from starlette.types import Receive, Scope, Send
 
 from app.auth.public import PUBLIC
 from app.hosts import SiteKind, site_route
@@ -71,10 +72,37 @@ def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
     assert client.post("/flags", headers={"Host": "theold.town"}).status_code == 404
 
 
-def test_www_redirects_to_the_apex(client: TestClient) -> None:
-    response = client.get("/some/page?x=1&y=2", headers={"Host": "www.theold.town:8000"})
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/some/page?x=1&y=2",
+        "/year%231910?q=town",
+        "/a%3Fb%2Fc?x=1",
+        "/100%25?q=a%26b&q=c+d",
+    ],
+)
+def test_www_redirects_to_the_apex(client: TestClient, target: str) -> None:
+    response = client.get(target, headers={"Host": "www.theold.town:8000"})
     assert response.status_code == 301
-    assert response.headers["location"] == "http://theold.town:8000/some/page?x=1&y=2"
+    assert response.headers["location"] == f"http://theold.town:8000{target}"
+
+
+def test_www_redirect_keeps_the_root_path_once() -> None:
+    client = TestClient(create_app(), root_path="/town", follow_redirects=False)
+    response = client.get("/town/a%2Fb", headers={"Host": "www.theold.town"})
+    assert response.headers["location"] == "http://theold.town/town/a%2Fb"
+
+
+def test_www_redirect_quotes_the_decoded_path_without_raw_path() -> None:
+    app = create_app()
+
+    async def without_raw_path(scope: Scope, receive: Receive, send: Send) -> None:
+        scope.pop("raw_path")
+        await app(scope, receive, send)
+
+    client = TestClient(without_raw_path, root_path="/town", follow_redirects=False)
+    response = client.get("/a%23b%3Fc%25?x=1", headers={"Host": "www.theold.town"})
+    assert response.headers["location"] == "http://theold.town/town/a%23b%3Fc%25?x=1"
 
 
 def test_www_redirect_uses_the_forwarded_scheme_behind_the_proxy(client: TestClient) -> None:
