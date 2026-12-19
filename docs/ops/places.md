@@ -52,4 +52,6 @@ Outlines from Nominatim are OpenStreetMap data, under the [Open Database License
 
 An outline larger than `OUTLINE_MAX_KM2` (10,000 km²) is more likely a wrong match (a county, a region) than a town, so it is not used. When no outline is found or the services don't answer, the form says so: the municipality is created without one, and its tile area is drawn by hand on its map settings page (`/municipalities/{id}/map`, linked from its edit page as "Map settings"). That page also adjusts an outline's tile area and view later ([basemap.md](basemap.md#a-municipalitys-tile-areas)).
 
+The first tile area, including the margin, must fit the same `TILE_AREAS_MAX_KM2` limit as areas drawn by hand (10,000 km² by default). If it exceeds that limit, the form offers manual drawing and no tile job is queued at creation.
+
 The same manual option appears if the cleaned outline or its buffered tile area exceeds 5,000,000 GeoJSON characters. When deploying behind a reverse proxy, allow request bodies of at least 16,048,576 bytes on the admin host for `POST /municipalities/new` and `POST /municipalities/{id}/map`. This accommodates URL encoding of the geometry and 1 MiB for the other fields.

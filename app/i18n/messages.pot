@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-18 06:46+0000\n"
+"POT-Creation-Date: 2026-12-19 12:10+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -327,6 +327,29 @@ msgid "%(km2)s km² (%(mi2)s sq mi)"
 msgstr ""
 
 #: app/admin/municipalities.py
+#, python-format
+msgid ""
+"The outline for %(place)s is too detailed to use. Create the municipality"
+" anyway, then draw its tile area by hand on its map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid ""
+"The outline found for %(place)s is larger than %(max)s km², so it is "
+"probably not the municipality's. Create it anyway, then draw its tile "
+"area by hand on its map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
+#, python-format
+msgid ""
+"Using this outline would exceed the tile area limit of %(max)s km². "
+"Create the municipality anyway, then draw its tile area by hand on its "
+"map settings page."
+msgstr ""
+
+#: app/admin/municipalities.py
 msgid "OpenStreetMap's search did not answer. Try again in a minute."
 msgstr ""
 
@@ -344,21 +367,6 @@ msgstr ""
 
 #: app/admin/municipalities.py
 msgid "Pick the place from the search results."
-msgstr ""
-
-#: app/admin/municipalities.py
-#, python-format
-msgid ""
-"The outline for %(place)s is too detailed to use. Create the municipality"
-" anyway, then draw its tile area by hand on its map settings page."
-msgstr ""
-
-#: app/admin/municipalities.py
-#, python-format
-msgid ""
-"The outline found for %(place)s is larger than %(max)s km², so it is "
-"probably not the municipality's. Create it anyway, then draw its tile "
-"area by hand on its map settings page."
 msgstr ""
 
 #: app/admin/municipalities.py

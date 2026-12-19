@@ -491,15 +491,32 @@ async def _outline_view(request: Request, storage: Storage, cleaned: CleanOutlin
     )
 
 
-def _usable(settings: Settings, cleaned: CleanOutline | None) -> CleanOutline | None:
-    """An outline small enough to be a town and to be saved on both forms."""
-    if (
-        cleaned is None
-        or not cleaned.fits_forms
-        or cleaned.area_m2 > settings.outline_max_km2 * 1e6
-    ):
-        return None
-    return cleaned
+def _outline_problem(
+    request: Request, settings: Settings, cleaned: CleanOutline, place: str
+) -> str | None:
+    """Check both the official outline and the first tile area on preview and submit."""
+    _ = gettext(request)
+    if not cleaned.fits_forms:
+        return _(
+            "The outline for %(place)s is too detailed to use. Create the municipality "
+            "anyway, then draw its tile area by hand on its map settings page."
+        ) % {"place": place}
+    if cleaned.area_m2 > settings.outline_max_km2 * 1e6:
+        return _(
+            "The outline found for %(place)s is larger than %(max)s km², so it is "
+            "probably not the municipality's. Create it anyway, then draw its tile "
+            "area by hand on its map settings page."
+        ) % {
+            "place": place,
+            "max": format_decimal(settings.outline_max_km2, locale=page_locale(request)),
+        }
+    if cleaned.tile_areas_m2 > settings.tile_areas_max_km2 * 1e6:
+        return _(
+            "Using this outline would exceed the tile area limit of %(max)s km². "
+            "Create the municipality anyway, then draw its tile area by hand on its "
+            "map settings page."
+        ) % {"max": format_decimal(settings.tile_areas_max_km2, locale=page_locale(request))}
+    return None
 
 
 def _find_page(
@@ -620,31 +637,16 @@ async def _picked_page(
 
     form.place = place
     form.subdomain = suggest_subdomain(form.name)
-    cleaned: CleanOutline | None = None
     outline_problem: str | None = None
     if outline is not None:
         cleaned = await clean_outline(db, outline.geometry, settings.outline_buffer_metres)
-        if cleaned is not None and not cleaned.fits_forms:
-            outline_problem = _(
-                "The outline for %(place)s is too detailed to use. Create the municipality "
-                "anyway, then draw its tile area by hand on its map settings page."
-            ) % {"place": form.place_label}
-            cleaned = None
-        elif cleaned is not None and _usable(settings, cleaned) is None:
-            outline_problem = _(
-                "The outline found for %(place)s is larger than %(max)s km², so it is "
-                "probably not the municipality's. Create it anyway, then draw its tile "
-                "area by hand on its map settings page."
-            ) % {
-                "place": form.place_label,
-                "max": format_decimal(settings.outline_max_km2, locale=page_locale(request)),
-            }
-            cleaned = None
-    if cleaned is not None and outline is not None:
-        form.outline = cleaned.geojson
-        form.outline_source = outline.source.value
-        view = await _outline_view(request, storage, cleaned)
-        return _page(request, settings, user, form, None, outline=view)
+        if cleaned is not None:
+            outline_problem = _outline_problem(request, settings, cleaned, form.place_label)
+            if outline_problem is None:
+                form.outline = cleaned.geojson
+                form.outline_source = outline.source.value
+                view = await _outline_view(request, storage, cleaned)
+                return _page(request, settings, user, form, None, outline=view)
     if outline_problem is None:
         if failed:
             outline_problem = _(
@@ -706,14 +708,18 @@ async def create_municipality(
     cleaned: CleanOutline | None = None
     source: BoundarySource | None = None
     if form.outline:
-        cleaned = _usable(
-            settings, await clean_outline(db, form.outline, settings.outline_buffer_metres)
-        )
+        cleaned = await clean_outline(db, form.outline, settings.outline_buffer_metres)
         if form.outline_source in {member.value for member in BoundarySource}:
             source = BoundarySource(form.outline_source)
+        problem: str | None
         if cleaned is None or source is None:
-            form.outline = ""
-            form.add("place", _("The outline could not be used. Search for the place again."))
+            problem = _("The outline could not be used. Search for the place again.")
+        else:
+            problem = _outline_problem(request, settings, cleaned, form.place_label)
+        if problem is not None:
+            form.add("place", problem)
+            form.outline = form.outline_source = ""
+            cleaned = None
     if form.errors:
         view = await _outline_view(request, storage, cleaned) if cleaned else None
         return _page(request, settings, user, form, None, status_code=400, outline=view)

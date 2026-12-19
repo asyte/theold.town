@@ -115,10 +115,9 @@ class Settings(BaseSettings):
     basemap_builds_url: str = "https://build.protomaps.com"
     basemap_local_file: Path | None = None
     # A municipality's tiles are cut to its tile areas up to this zoom (15 is the
-    # basemap's most detailed; the map zooms further by enlarging it). The map
-    # settings page refuses tile areas larger than TILE_AREAS_MAX_KM2 in all, and
-    # estimates the tiles' size from both (app/admin/map_settings.py).
+    # basemap's most detailed; the map zooms further by enlarging it).
     tiles_max_zoom: int = Field(default=15, ge=0, le=15)
+    # Limit the buffered first tile area and the total area drawn in Map settings.
     tile_areas_max_km2: int = Field(default=10_000, gt=0)
     # How old the latest generation attempt can be before checking for a newer build.
     tiles_refresh_days: int = Field(default=30, ge=0, le=3650)
