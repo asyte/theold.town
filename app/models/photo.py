@@ -219,7 +219,7 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "image_asset"
-    __activity_exclude__ = ("web_checksums",)
+    __activity_exclude__ = ("thumbnail_checksum", "web_checksums")
     __table_args__ = (
         Index(
             "uq_image_asset_original",
@@ -251,8 +251,9 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     kind: Mapped[ImageKind] = mapped_column(_enum(ImageKind))
     storage_key: Mapped[str] = mapped_column(String(MAX_KEY_LENGTH), unique=True)
     checksum: Mapped[str] = mapped_column(String(64), index=True)  # SHA-256 before resizing
-    # Also recognize a private WebP downloaded and uploaded again as an original.
+    # Recognize either private WebP downloaded and uploaded again as an original.
     stored_checksum: Mapped[str | None] = mapped_column(String(64))
+    thumbnail_checksum: Mapped[str | None] = mapped_column(String(64))
     received_width: Mapped[int]
     received_height: Mapped[int]
     stored_width: Mapped[int]
@@ -280,11 +281,11 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     web_checksums: Mapped[list[str]] = mapped_column(ARRAY(String(64)), server_default="{}")
 
     def matches_upload(self, checksum: str) -> bool:
-        """Recognize the source, private WebP and generated web copies."""
+        """Recognize the source, both private WebPs and generated web copies."""
+        if checksum in (self.checksum, self.stored_checksum, self.thumbnail_checksum):
+            return True
         # For older copies only the first 24 hex digits survived in the filename.
-        return checksum in (self.checksum, self.stored_checksum) or checksum.startswith(
-            tuple(self.web_checksums)
-        )
+        return checksum.startswith(tuple(self.web_checksums))
 
     @property
     def needs_review(self) -> bool:
