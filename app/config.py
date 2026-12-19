@@ -201,6 +201,11 @@ class Settings(BaseSettings):
             missing = [n.upper() for n in required if getattr(self, n) is None]
             if missing:
                 problems.append(f"STORAGE_BACKEND=s3 also needs {', '.join(missing)}")
+            if (
+                self.s3_private_bucket is not None
+                and self.s3_private_bucket == self.s3_public_bucket
+            ):
+                problems.append("S3_PRIVATE_BUCKET and S3_PUBLIC_BUCKET must be different")
 
         if (self.cloudflare_zone_id or self.cloudflare_purge_token) and not (
             self.cdn_base_url and self.cloudflare_zone_id and self.cloudflare_purge_token
