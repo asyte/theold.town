@@ -9,6 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo import _asset
+from test_photo_edit import save_draft
 from test_photo_placement import SUBJECT
 from test_photo_upload import TOWN, client
 from test_web_images import draft, queue, run_jobs
@@ -45,7 +46,7 @@ async def ready(client: AsyncClient, draft: Draft) -> Draft:
         "rights_status": "public_domain",
         "basis": "public_domain",
     }
-    assert (await client.post(path + "/edit", data=fields)).status_code == 303
+    assert (await save_draft(client, path + "/edit", fields)).status_code == 303
     assert (await client.post(path + "/placement", data=SUBJECT)).status_code == 303
     return draft
 

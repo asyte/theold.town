@@ -1,5 +1,6 @@
 """Draft metadata, audit history and permission files across municipality boundaries."""
 
+import re
 import uuid
 from datetime import date
 from inspect import unwrap
@@ -7,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from dbsupport import add_municipality
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_upload import TOWN, client
@@ -33,6 +34,100 @@ pytestmark = pytest.mark.asyncio
 type Draft = tuple[Photograph, ImageAsset]
 
 
+async def edit_fields(client: AsyncClient, path: str) -> dict[str, str]:
+    page = await client.get(path)
+    assert page.status_code == 200
+    fields = dict(
+        re.findall(r'name="(original_municipality_id|edit_revision)" value="([^"]+)"', page.text)
+    )
+    assert len(fields) == 2
+    return fields
+
+
+async def save_draft(
+    client: AsyncClient,
+    path: str,
+    data: dict[str, str],
+    *,
+    files: dict[str, tuple[str, bytes] | tuple[str, bytes, str]] | None = None,
+) -> Response:
+    return await client.post(path, data={**await edit_fields(client, path), **data}, files=files)
+
+
+async def test_stale_save_after_move(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    other = await add_municipality(db_session, "dwight")
+    queued = []
+    monkeypatch.setattr(jobs.move_photo, "apply_async", lambda args, **kwargs: queued.extend(args))
+    saved = await save_draft(client, path, {}, files={"documents": ("grant.txt", b"grant")})
+    assert saved.status_code == 303
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    stale = await edit_fields(client, path)
+    stale.update(municipality_id=str(TOWN), alt_text="", title="Old tab", source="")
+    moved = await save_draft(client, path, {"municipality_id": str(other.id)})
+    assert moved.status_code == 303 and queued == [str(photo.id)]
+    await unwrap(jobs.move_photo.run)(queued.pop())
+    edited = await save_draft(client, path, {"alt_text": "A train arriving"})
+    assert edited.status_code == 303
+    history = set(await db_session.scalars(select(ActivityEntry.id)))
+    response = await client.post(path, data=stale)
+    assert response.status_code == 409
+    assert "Old tab" in response.text and f'href="{path}"' in response.text
+    assert 'name="edit_revision"' not in response.text
+    assert response.headers["cache-control"] == "private, no-store"
+    response = await client.post(
+        path,
+        data={**stale, "remove_document": str(doc.id)},
+        files={"documents": ("replacement.txt", b"replacement")},
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 409
+    await db_session.refresh(photo)
+    assert photo.municipality_id == other.id and photo.alt_text == "A train arriving"
+    assert photo.title is None and photo.archival_source_id is None
+    assert not queued and await db_session.get(PhotoMove, photo.id) is None
+    assert (await db_session.scalars(select(PermissionDocument))).one() == doc
+    assert await get_storage().namespace("dwight").get(doc.storage_key) == b"grant"
+    assert set(await db_session.scalars(select(ActivityEntry.id))) == history
+
+
+async def test_stale_save_in_same_municipality(client: AsyncClient, draft: Draft) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    for changes, files in (
+        ({"alt_text": "Station"}, None),
+        ({"notes": "Private grant"}, None),
+        ({}, {"documents": ("letter.txt", b"letter")}),
+    ):
+        stale = await edit_fields(client, path)
+        assert (await save_draft(client, path, changes, files=files)).status_code == 303
+        result = await client.post(
+            path, data={**stale, "title": "Old", "notes": "", "alt_text": ""}
+        )
+        assert result.status_code == 409
+    assert photo.title is None and photo.alt_text == "Station"
+    assert photo.use_permission.notes == "Private grant"
+    assert len(photo.use_permission.documents) == 1
+    assert (await save_draft(client, path, {"title": "New"})).status_code == 303
+    assert photo.title == "New"
+
+
+async def test_requires_original_owner_and_revision(client: AsyncClient, draft: Draft) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    fields = await edit_fields(client, path)
+    for name in fields:
+        data = {**fields, "title": "Outdated"}
+        del data[name]
+        assert (await client.post(path, data=data)).status_code == 409
+        data[name] = str(uuid.uuid4())
+        assert (await client.post(path, data=data)).status_code == 409
+    assert photo.title is None
+
+
 async def test_dates(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
     photo, _ = draft
     path = f"/photos/{photo.id}/edit"
@@ -47,7 +142,8 @@ async def test_dates(client: AsyncClient, draft: Draft, db_session: AsyncSession
         ("range", "1901-02-03", "1901-02-04", "day", "1901-02-03", "1901-02-04"),
         ("unknown", "1920", "", "unknown", None, None),
     ):
-        response = await client.post(
+        response = await save_draft(
+            client,
             path,
             data={
                 "date_mode": mode,
@@ -98,7 +194,7 @@ async def test_metadata_and_log(
         "notes": "Private note",
         "scope": "display_and_derivatives",
     }
-    assert (await client.post(path, data=data)).status_code == 303
+    assert (await save_draft(client, path, data)).status_code == 303
     assert photo.status == PhotoStatus.DRAFT and photo.credit == "Museum"
     assert photo.rights_uri == "https://creativecommons.org/licenses/by/4.0/"
     assert photo.photographer == "J. North" and photo.alt_text == "Two carriages"
@@ -111,7 +207,7 @@ async def test_metadata_and_log(
     assert permission.notes == "Private note"
     data.update(source=str(source.id), title="Town station")
     for _ in range(2):
-        assert (await client.post(path, data=data)).status_code == 303
+        assert (await save_draft(client, path, data)).status_code == 303
     entries = list(
         await db_session.scalars(select(ActivityEntry).order_by(ActivityEntry.created_at))
     )
@@ -120,7 +216,7 @@ async def test_metadata_and_log(
     assert len(edits) == 2
     assert edits[-1].before == {"title": "Station"}
     assert edits[-1].after == {"title": "Town station"}
-    assert (await client.post(path, data={"rights_status": "unknown"})).status_code == 303
+    assert (await save_draft(client, path, {"rights_status": "unknown"})).status_code == 303
     assert photo.license is None
 
 
@@ -136,7 +232,7 @@ async def test_draft_preserves_markdown(
     assert "<pre><code>1901 Station Street\n1902 Church Square  \n</code></pre>" in live.text
 
     data = {"title": "  Station  ", "text": text.replace("\n", newline)}
-    assert (await client.post(path + "/edit", data=data)).status_code == 303
+    assert (await save_draft(client, path + "/edit", data)).status_code == 303
     await db_session.refresh(photo)
     assert photo.text == text
     assert photo.title == "Station"
@@ -144,7 +240,7 @@ async def test_draft_preserves_markdown(
     assert saved.status_code == 200
     assert live.text in saved.text
 
-    assert (await client.post(path + "/edit", data={"text": " \r\n\t"})).status_code == 303
+    assert (await save_draft(client, path + "/edit", {"text": " \r\n\t"})).status_code == 303
     assert photo.text is None
 
 
@@ -156,7 +252,8 @@ async def test_invalid_draft(client: AsyncClient, draft: Draft, db_session: Asyn
     shared = ArchivalSource(name="Shared collection")
     db_session.add_all([foreign, shared])
     await db_session.commit()
-    invalid = await client.post(
+    invalid = await save_draft(
+        client,
         path,
         data={
             "title": "Unsaved",
@@ -175,7 +272,8 @@ async def test_invalid_draft(client: AsyncClient, draft: Draft, db_session: Asyn
     for key in ("source", "date-end", "license", "basis", "granted-on"):
         assert f'href="#{key}"' in invalid.text and f'id="{key}-error"' in invalid.text
     for start, end in [("1900-02-29", "1900-03-01"), ("1900", ""), ("1900", "1901-02")]:
-        response = await client.post(
+        response = await save_draft(
+            client,
             path,
             data={
                 "date_mode": "range",
@@ -187,7 +285,7 @@ async def test_invalid_draft(client: AsyncClient, draft: Draft, db_session: Asyn
         )
         assert response.status_code == 422 and "source-name-error" in response.text
         assert "source-url-error" in response.text
-    assert (await client.post(path, data={"source": str(shared.id)})).status_code == 303
+    assert (await save_draft(client, path, {"source": str(shared.id)})).status_code == 303
     assert photo.archival_source_id == shared.id
 
 
@@ -203,7 +301,8 @@ async def test_invalid_source_url(
     client: AsyncClient, draft: Draft, db_session: AsyncSession, url: str
 ) -> None:
     photo, _ = draft
-    response = await client.post(
+    response = await save_draft(
+        client,
         f"/photos/{photo.id}/edit",
         data={"source": "new", "source_name": "Town library", "source_url": url},
     )
@@ -219,7 +318,7 @@ async def test_documents(client: AsyncClient, draft: Draft, db_session: AsyncSes
     photo, _ = draft
     path = f"/photos/{photo.id}"
     evidence = {"documents": ("../web/private letter.pdf", b"evidence", "text/html")}
-    saved = await client.post(path + "/edit", files=evidence)
+    saved = await save_draft(client, path + "/edit", {}, files=evidence)
     assert saved.status_code == 303
     assert photo.use_permission.basis is None and not derivatives_allowed(photo)
     doc = (await db_session.scalars(select(PermissionDocument))).one()
@@ -247,9 +346,9 @@ async def test_documents(client: AsyncClient, draft: Draft, db_session: AsyncSes
     await db_session.commit()
     assert (await client.get(url)).content == b"evidence"
     assert "Photo municipality" not in (await client.get(path + "/edit")).text
-    move = await client.post(path + "/edit", data={"municipality_id": str(other.id)})
+    move = await save_draft(client, path + "/edit", {"municipality_id": str(other.id)})
     assert move.status_code == 404
-    removed = await client.post(path + "/edit", data={"remove_document": str(doc.id)})
+    removed = await save_draft(client, path + "/edit", {"remove_document": str(doc.id)})
     assert removed.status_code == 303
     assert not await files.exists(doc.storage_key)
     assert (await client.get(url)).status_code == 404
@@ -268,9 +367,10 @@ async def test_move_and_retry(
     other = await add_municipality(db_session, "dwight")
     queued = []
     monkeypatch.setattr(jobs.move_photo, "apply_async", lambda args, **kwargs: queued.extend(args))
-    await client.post(path + "/edit", data={"source": "new", "source_name": "Museum"})
+    await save_draft(client, path + "/edit", {"source": "new", "source_name": "Museum"})
     original_source = photo.archival_source_id
-    saved = await client.post(
+    saved = await save_draft(
+        client,
         path + "/edit",
         data={"municipality_id": str(other.id)},
         files={"documents": ("letter.txt", b"letter")},
@@ -283,7 +383,7 @@ async def test_move_and_retry(
     ).municipality_id == other.id
     assert (await client.get(path + "/original")).status_code == 200
     assert (
-        await client.post(path + "/edit", data={"municipality_id": str(TOWN)})
+        await save_draft(client, path + "/edit", {"municipality_id": str(TOWN)})
     ).status_code == 422
     doc = (await db_session.scalars(select(PermissionDocument))).one()
     url = path + "/documents/" + str(doc.id)

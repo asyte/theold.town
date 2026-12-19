@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_municipalities import PONTIAC_FORM
 from test_photo import _asset
+from test_photo_edit import save_draft
 from test_photo_placement import CAMERA, SUBJECT
 from test_photo_publication import Draft, ready
 from test_photo_upload import TOWN, client
@@ -181,7 +182,7 @@ async def test_preview(client: AsyncClient, ready: Draft, db_session: AsyncSessi
         "date_is_estimate": "1",
         "notes": "Private evidence",
     }
-    assert (await client.post(path + "/edit", data=fields)).status_code == 303
+    assert (await save_draft(client, path + "/edit", fields)).status_code == 303
     assert "About 1910\u20131920" in await listing(client)
     preview = path + "/preview"
     page = await client.get(preview)
