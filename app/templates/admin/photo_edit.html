@@ -5,11 +5,23 @@
 {% block content %}
 <p><a href="{{ path }}">{{ _("Back to photo") }}</a></p>
 <h1>{{ _("Edit photo") }}</h1>
+{% if not revision %}
+<div class="error-summary" role="alert" tabindex="-1" data-focus-on-load>
+  <h2 class="error-summary__title">{{ _("This draft has changed. Your edits were not saved.") }}</h2>
+  <p>{{ _("Copy any changes you want to keep from the form below, then apply them to the latest draft.") }}</p>
+  <a href="{{ path }}/edit">{{ _("Open the latest draft") }}</a>
+</div>
+{% else %}
 <p>{{ _("Save a draft at any time. Leave unknown details blank and mark estimates.") }}</p>
 {{ error_summary(errors) }}
+{% endif %}
 <form id="photo-edit" class="form photo-edit" action="{{ path }}/edit" method="post" novalidate
       data-failed="{{ _('Could not save the draft. Check your connection and try again.') }}">
   {{ csrf_field() }}
+  {% if revision %}
+    <input type="hidden" name="original_municipality_id" value="{{ photo.municipality_id }}">
+    <input type="hidden" name="edit_revision" value="{{ revision }}">
+  {% endif %}
   <div class="photo-reference">
     <img src="{{ path }}/original" alt="{{ photo.alt_text or _('Uploaded original') }}">
     <nav aria-label="{{ _('Photo details') }}">
@@ -19,7 +31,7 @@
       <a href="#permission">{{ _("Permission") }}</a>
       <a href="{{ path }}/placement">{{ _("Place photo") }}</a>
     </nav>
-    {{ button(_("Save draft")) }}
+    {% if revision %}{{ button(_("Save draft")) }}{% endif %}
     <p class="field-error" role="alert" id="save-error"></p>
   </div>
   <div>
@@ -101,7 +113,7 @@
       {{ select("municipality_id", _("Photo municipality"), towns, form.municipality_id, errors=errors,
           hint=_("Changing the municipality transfers this photo and its private documents to the new municipality. Its representatives will have access immediately.")) }}
     {% endif %}
-    {{ button(_("Save draft")) }}
+    {% if revision %}{{ button(_("Save draft")) }}{% endif %}
   </div>
 </form>
 {% endblock %}

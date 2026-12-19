@@ -44,6 +44,7 @@ function startEditor() {
   field("text").addEventListener("input", schedulePreview);
 
   // Ordinary saves use the native form. Multipart requests need the CSRF header.
+  if (!field("edit_revision")) return;
   document.getElementById("attachments").hidden = false;
   const documents = field("documents");
   documents.addEventListener("change", () => documents.setCustomValidity(""));
@@ -64,7 +65,7 @@ function startEditor() {
         method: "POST", redirect: "error", body: new FormData(form),
         headers: {"X-CSRF-Token": token, Accept: "application/json"},
       });
-      if (response.status === 422) {
+      if (response.status === 422 || response.status === 409) {
         const page = new DOMParser().parseFromString(await response.text(), "text/html");
         const main = page.getElementById("main");
         main.querySelector("#documents").files = documents.files;

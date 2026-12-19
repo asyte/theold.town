@@ -76,6 +76,12 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     expect(page.get_by_role("link", name="Replace image")).to_be_visible()
 
     page.get_by_role("link", name="Edit photo").click()
+    older = page.context.new_page()
+    older.goto(page.url)
+    older.get_by_label("Title", exact=True).fill("Unsaved station title")
+    older.get_by_label("Permission documents").set_input_files(
+        {"name": "old.txt", "mimeType": "text/plain", "buffer": b"Older letter"}
+    )
     page.get_by_label("Title", exact=True).fill("The old station")
     text = "\n    1901 Station Street\n    1902 Church Square\n\nA **steam train** arrives."
     page.get_by_label("Text", exact=True).fill(text)
@@ -101,6 +107,15 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     save.click()
     expect(page.get_by_text("Draft saved.")).to_be_visible()
     expect(page.get_by_role("link", name="Download letter.txt")).to_be_visible()
+    older.get_by_role("button", name="Save draft").last.click()
+    expect(older.locator(".error-summary")).to_be_focused()
+    expect(older.get_by_label("Title", exact=True)).to_have_value("Unsaved station title")
+    expect(older.get_by_role("button", name="Save draft")).to_have_count(0)
+    older.get_by_role("link", name="Open the latest draft").click()
+    expect(older.get_by_label("Title", exact=True)).to_have_value("The old station")
+    expect(older.get_by_role("link", name="Download letter.txt")).to_be_visible()
+    expect(older.get_by_role("link", name="Download old.txt")).to_have_count(0)
+    older.close()
     expect(page.locator("#date-end")).to_have_value("1920")
     expect(page.get_by_label("Title", exact=True)).to_have_value("The old station")
     expect(page.get_by_label("Text", exact=True)).to_have_value(text)

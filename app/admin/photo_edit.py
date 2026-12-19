@@ -1,5 +1,7 @@
 """Edit a draft and its private permission record in one transaction."""
 
+import hashlib
+import json
 import logging
 import uuid
 from datetime import date
@@ -65,7 +67,7 @@ async def _draft(
         .options(selectinload(Photograph.use_permission).selectinload(UsePermission.documents))
     )
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     photo = await db.scalar(scope_to_user(query, user, Photograph.municipality_id))
     if photo is None:
         raise HTTPException(404)
@@ -86,11 +88,20 @@ async def _sources(db: Database, photo: Photograph) -> dict[str, ArchivalSource]
     return {str(source.id): source for source in sources}
 
 
+def _revision(photo: Photograph, values: dict[str, str]) -> str:
+    # Permission edits and document changes need not touch the photograph row.
+    permission = photo.use_permission
+    documents = sorted(str(doc.id) for doc in permission.documents) if permission else []
+    state = [str(photo.id), photo.updated_at.isoformat(), values, documents]
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
 def _page(
     request: Request,
     photo: Photograph,
     sources: dict[str, ArchivalSource],
     values: dict[str, str],
+    revision: str | None,
     errors: dict[str, str],
     removed: set[str] | None = None,
 ) -> HTMLResponse:
@@ -104,6 +115,7 @@ def _page(
         "admin/photo_edit.html",
         {
             "photo": photo,
+            "revision": revision,
             "form": values,
             "errors": {key: _(message) for key, message in errors.items()},
             "is_admin": request.state.user.role == UserRole.ADMIN,
@@ -119,14 +131,15 @@ def _page(
             "removed": removed or set(),
         },
         headers=PRIVATE,
-        status_code=422 if errors else 200,
+        status_code=409 if revision is None else 422 if errors else 200,
     )
 
 
 @router.get("/edit")
 async def edit(request: Request, photo_id: uuid.UUID, db: Database, user: Editor) -> HTMLResponse:
     photo = await _draft(db, user, photo_id)
-    return _page(request, photo, await _sources(db, photo), fields.initial_values(photo), {})
+    values = fields.initial_values(photo)
+    return _page(request, photo, await _sources(db, photo), values, _revision(photo, values), {})
 
 
 @router.post("/preview")
@@ -281,11 +294,25 @@ async def _save(
 ) -> Response:
     _ = gettext(request)
     values = fields.initial_values(photo)
+    revision = _revision(photo, values)
     for key, value in data.items():
         if isinstance(value, str):
             value = value.replace("\r\n", "\n").replace("\r", "\n")
             # Indentation and trailing spaces are significant in Markdown.
             values[key] = value if key == "text" and not value.isspace() else value.strip()
+    if user.role != UserRole.ADMIN and values["municipality_id"] != str(photo.municipality_id):
+        raise HTTPException(404)
+    if "date_mode" in data:
+        values["date_is_estimate"] = "1" if data.get("date_is_estimate") == "1" else ""
+    sources = await _sources(db, photo)
+    removed = {str(key) for key in data.getlist("remove_document")}
+    if (
+        data.get("original_municipality_id") != str(photo.municipality_id)
+        or data.get("edit_revision") != revision
+    ):
+        # Keep their input for copying, but never pair it with the latest revision.
+        return _page(request, photo, sources, values, None, {}, removed)
+
     errors: dict[str, str] = {}
     for key in (
         *fields.PHOTO_FIELDS,
@@ -294,11 +321,8 @@ async def _save(
     ):
         if "\x00" in values.get(key, ""):
             errors[key] = N_("Remove invalid characters from this field.")
-    if "date_mode" in data:
-        values["date_is_estimate"] = "1" if data.get("date_is_estimate") == "1" else ""
     start, end, precision = fields.parse_date(values, errors)
     fields.validate(values, errors)
-    sources = await _sources(db, photo)
     if values["source"] not in ("", "new") and values["source"] not in sources:
         errors["source"] = N_("Choose a source from this municipality or a shared source.")
     uploads = [f for f in data.getlist("documents") if isinstance(f, UploadFile) and f.filename]
@@ -306,12 +330,9 @@ async def _save(
         errors["documents"] = N_("Choose a nonempty document with a valid filename.")
     if sum(f.size or 0 for f in uploads) > DOCUMENT_LIMIT:
         errors["documents"] = N_("Choose documents totaling at most 10 MiB.")
-    removed = {str(key) for key in data.getlist("remove_document")}
     town_id = photo.municipality_id
     pending = await db.get(PhotoMove, photo.id)
     if values["municipality_id"] != str(town_id):
-        if user.role != UserRole.ADMIN:
-            raise HTTPException(404)
         choices = {str(t.id): t.id for t in request.state.municipalities}
         if values["municipality_id"] not in choices:
             errors["municipality_id"] = N_("Choose a municipality.")
@@ -320,7 +341,7 @@ async def _save(
         else:
             town_id = choices[values["municipality_id"]]
     if errors:
-        return _page(request, photo, sources, values, errors, removed)
+        return _page(request, photo, sources, values, revision, errors, removed)
 
     town = await db.get_one(Municipality, photo.municipality_id)
     before = snapshot(photo)
