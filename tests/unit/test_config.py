@@ -64,21 +64,20 @@ def test_get_settings_is_cached() -> None:
 
 # --- Feature flags -------------------------------------------------------------
 
+S3_ENV = {
+    "STORAGE_BACKEND": "s3",
+    "S3_ACCESS_KEY_ID": "id",
+    "S3_SECRET_ACCESS_KEY": "secret",
+    "S3_PRIVATE_BUCKET": "private",
+    "S3_PUBLIC_BUCKET": "public",
+    "CDN_BASE_URL": "https://media.example.org",
+}
+
 FLAG_CASES = [
     ("email_enabled", {"SMTP_HOST": "smtp.example.com", "SMTP_FROM": "a@example.com"}),
     ("vision_enabled", {"GOOGLE_CLOUD_VISION_API_KEY": "key"}),
     ("translation_enabled", {"GOOGLE_CLOUD_TRANSLATION_API_KEY": "key"}),
-    (
-        "s3_enabled",
-        {
-            "STORAGE_BACKEND": "s3",
-            "S3_ACCESS_KEY_ID": "id",
-            "S3_SECRET_ACCESS_KEY": "secret",
-            "S3_PRIVATE_BUCKET": "private",
-            "S3_PUBLIC_BUCKET": "public",
-            "CDN_BASE_URL": "https://media.example.org",
-        },
-    ),
+    ("s3_enabled", S3_ENV),
 ]
 
 
@@ -135,6 +134,27 @@ def test_s3_backend_without_keys_names_them(monkeypatch: pytest.MonkeyPatch) -> 
     for name in ("S3_SECRET_ACCESS_KEY", "S3_PRIVATE_BUCKET", "S3_PUBLIC_BUCKET", "CDN_BASE_URL"):
         assert name in message
     assert "S3_ACCESS_KEY_ID" not in message
+    assert "must be different" not in message
+
+
+def test_s3_requires_separate_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in S3_ENV.items():
+        monkeypatch.setenv(name, value)
+    settings = load_settings(env_file=None)
+    assert settings.s3_private_bucket == "private"
+    assert settings.s3_public_bucket == "public"
+
+    monkeypatch.setenv("S3_PUBLIC_BUCKET", "private")
+    with pytest.raises(
+        ConfigError, match="S3_PRIVATE_BUCKET and S3_PUBLIC_BUCKET must be different"
+    ):
+        load_settings(env_file=None)
+
+
+def test_local_storage_ignores_matching_s3_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("S3_PRIVATE_BUCKET", "unused")
+    monkeypatch.setenv("S3_PUBLIC_BUCKET", "unused")
+    assert load_settings(env_file=None).storage_backend == "local"
 
 
 def test_unknown_storage_backend_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
