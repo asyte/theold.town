@@ -13,7 +13,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import false, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import passwords, throttle
@@ -217,17 +217,41 @@ async def test_a_bad_name_or_email_is_refused(
     assert (user.display_name, user.email) == ("Admin", EMAIL)
 
 
+@pytest.mark.parametrize("stale_check", [False, True])
 async def test_another_accounts_email_is_refused(
-    browser: Browser, db_session: AsyncSession, user: User
+    browser: Browser,
+    db_session: AsyncSession,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    stale_check: bool,
 ) -> None:
     db_session.add(User(email="other@example.org", display_name="Other", role=UserRole.ADMIN))
     await db_session.commit()
     client = await browser()
-    response = await post_form(client, "/account/profile", name="Admin", email="OTHER@example.org")
+    if stale_check:
+        # The availability check misses a concurrent change. PostgreSQL still
+        # enforces the real case-insensitive unique index on the update.
+        monkeypatch.setattr(User, "email_is", lambda address: false())
+    response = await post_form(client, "/account/profile", name="Rob", email="OTHER@example.org")
     assert response.status_code == 400
     assert "Another account already uses this email address." in response.text
     assert 'value="OTHER@example.org"' in response.text  # kept as typed
-    assert user.email == EMAIL
+    assert 'value="Rob"' in response.text
+    assert "This device" in response.text
+    assert (user.display_name, user.email) == ("Admin", EMAIL)
+    assert await events(db_session, SecurityEventKind.EMAIL_CHANGED) == []
+
+
+async def test_an_unrelated_unique_violation_is_not_an_email_error(
+    browser: Browser, db_session: AsyncSession
+) -> None:
+    client = await browser()
+    await db_session.execute(text("CREATE UNIQUE INDEX test_user_name ON app_user (display_name)"))
+    db_session.add(User(email="other@example.org", display_name="Other", role=UserRole.ADMIN))
+    await db_session.commit()
+    response = await post_form(client, "/account/profile", name="Other", email="free@example.org")
+    assert response.status_code == 500
+    assert "Another account already uses this email address." not in response.text
 
 
 # Password

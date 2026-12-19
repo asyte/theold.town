@@ -7,6 +7,7 @@ from sqlalchemy import delete
 
 from app.config import get_settings
 from app.db import get_sessionmaker, utc_now
+from app.logs import database_error_summary
 from app.models.job import FailedJob
 
 FAILED_JOB_RETENTION_DAYS = 90
@@ -30,6 +31,8 @@ async def record_failure(
     exc: BaseException,
     traceback: str,
 ) -> None:
+    # Celery's preformatted traceback can repeat the driver's private details.
+    summary = database_error_summary(exc)
     async with get_sessionmaker(get_settings())() as session:
         session.add(
             FailedJob(
@@ -39,8 +42,8 @@ async def record_failure(
                 kwargs=kwargs,
                 attempts=attempts,
                 error_type=_truncate(type(exc).__qualname__, 200),
-                error_message=_truncate(str(exc), MAX_MESSAGE_LENGTH),
-                traceback=_truncate(traceback, MAX_TRACEBACK_LENGTH),
+                error_message=_truncate(summary or str(exc), MAX_MESSAGE_LENGTH),
+                traceback="" if summary else _truncate(traceback, MAX_TRACEBACK_LENGTH),
             )
         )
         await session.commit()

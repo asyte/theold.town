@@ -5,14 +5,23 @@ import logging
 import re
 from collections.abc import Iterator
 
+import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app.auth.public import PUBLIC
 from app.config import Settings, get_settings
-from app.logs import HANDLER_MARK, _log_path, configure_logging, truncate_ip
+from app.logs import (
+    HANDLER_MARK,
+    JsonFormatter,
+    _log_path,
+    configure_logging,
+    text_formatter,
+    truncate_ip,
+)
 from app.main import create_app
 
 APEX = "theold.town"
@@ -221,6 +230,54 @@ def test_text_format_logs_the_traceback(capsys: pytest.CaptureFixture[str]) -> N
     assert f"ERROR   app.error [{response.headers['x-request-id']}]" in err
     assert "Traceback (most recent call last)" in err
     assert err.count("RuntimeError: boom") == 1
+
+
+@pytest.mark.parametrize("formatter", [JsonFormatter(), text_formatter()])
+def test_database_error_in_a_chain_replaces_even_a_cached_traceback(
+    formatter: logging.Formatter,
+) -> None:
+    marker = "private-chain@example.org"
+    driver = asyncpg.PostgresError.new(
+        {"C": "23505", "M": marker, "D": marker, "n": "uq_app_user_email_lower"}
+    )
+    statement = IntegrityError("INSERT " + marker, (marker,), driver)
+    wrapper = RuntimeError(f"Could not save {marker}")
+    wrapper.__cause__ = statement
+    wrapper.add_note(marker)
+    group = ExceptionGroup("group", [ValueError(marker), wrapper])
+    record = logging.LogRecord(
+        "app.error", logging.ERROR, __file__, 1, "save failed", (), (ExceptionGroup, group, None)
+    )
+    record.request_id = "test-request"
+    # A handler installed before ours can cache the full traceback on the record.
+    assert marker in logging.Formatter().format(record)
+    rendered = formatter.format(record)
+    assert marker not in rendered
+    assert "test-request" in rendered
+    assert "23505" in rendered
+    assert "uq_app_user_email_lower" in rendered
+    assert marker in record.exc_text  # the original record is unchanged
+
+
+@pytest.mark.parametrize("log_format", ["json", "text"])
+def test_database_exceptions_in_log_messages(
+    log_format: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_logging(get_settings().model_copy(update={"log_format": log_format}))
+    logger = logging.getLogger("app.example")
+    marker = "private-message@example.org"
+    driver = asyncpg.PostgresError.new({"C": "23505", "M": marker, "n": marker})
+    wrapper = RuntimeError(marker)
+    wrapper.__context__ = driver
+    driver.__context__ = wrapper
+    logger.warning("retrying: %s", wrapper)
+    logger.warning("error: %(reason)r", {"reason": IntegrityError(marker, (), ValueError(marker))})
+    logger.warning(asyncpg.DataError(marker), extra={"error": driver})
+    err = capsys.readouterr().err
+    assert marker not in err
+    assert "23505" in err
+    assert "IntegrityError" in err
+    assert "DataError" in err
 
 
 def test_500_page_falls_back_to_text(
