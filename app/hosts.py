@@ -64,6 +64,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import Depends, Request, Response
 from fastapi.routing import APIRoute
@@ -211,7 +212,15 @@ class HostMiddleware:
         netloc = self.settings.base_domain
         if site.port is not None:
             netloc += f":{site.port}"
-        url = f"{scope['scheme']}://{netloc}{scope.get('root_path', '')}{scope['path']}"
+        # Only raw_path distinguishes an escaped slash from a path separator.
+        if raw_path := scope.get("raw_path"):
+            path = quote(raw_path, safe="/%:@!$&'()*+,;=")
+        else:
+            path = quote(scope["path"])
+        root = scope.get("root_path", "").rstrip("/")
+        if root and scope["path"] != root and not scope["path"].startswith(root + "/"):
+            path = quote(root) + path
+        url = f"{scope['scheme']}://{netloc}{path}"
         if query := scope.get("query_string", b""):
             url += "?" + query.decode("latin-1")
         return RedirectResponse(url, status_code=301)
