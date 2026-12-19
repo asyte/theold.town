@@ -263,6 +263,38 @@ def test_password_reset_of_an_unknown_email_changes_nothing(db: Run) -> None:
     assert events(db) == []
 
 
+@pytest.mark.parametrize("change", ["rename", "reassign", "delete"])
+def test_password_reset_stops_if_the_account_changes_during_the_prompt(
+    db: Run, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    original = add_user(db)
+    other = add_user(db, "other@example.org")
+    expected_hashes = {user.id: user.password_hash for user in (original, other)}
+
+    async def change_account(session: AsyncSession) -> None:
+        if change == "delete":
+            await session.delete(original)
+            del expected_hashes[original.id]
+        else:
+            original.email = "renamed@example.org"
+            if change == "reassign":
+                await session.flush()  # Free the address before the other account takes it.
+                other.email = EMAIL
+        await session.commit()
+
+    def prompt(email: str) -> str:
+        assert email == EMAIL
+        db(change_account)
+        return NEW_PASSWORD
+
+    monkeypatch.setattr(cli, "_ask_new_password", prompt)
+    result = invoke("password", "reset", "--email", EMAIL)
+    assert result.exit_code == 1, result.output
+    assert "start again" in result.output
+    assert {user.id: user.password_hash for user in users(db)} == expected_hashes
+    assert events(db) == []
+
+
 # --- sessions end -------------------------------------------------------------
 
 

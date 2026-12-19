@@ -21,7 +21,7 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 | To | Run |
 | --- | --- |
 | Create the admin (asks for the password twice) | `theoldtown admin create --email EMAIL --name NAME` |
-| Reset a forgotten password (asks for it twice) | `theoldtown password reset --email EMAIL` |
+| Reset a forgotten password (asks twice and stops if the account or its email changes) | `theoldtown password reset --email EMAIL` |
 | Sign an account out on every device | `theoldtown sessions end --email EMAIL` |
 | List every account | `theoldtown user list` |
 | Correct a sign-in address, including one the browser refuses | `theoldtown user change-email --email OLD_EMAIL --new-email NEW_EMAIL` |

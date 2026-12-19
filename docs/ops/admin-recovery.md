@@ -28,6 +28,7 @@ Things to know:
 
 - Email addresses are matched ignoring case. For setup and changes, use an ASCII address with a dotted domain, such as `admin+maps@example.org`, up to 254 characters. For an international domain, use its ASCII (Punycode) spelling. The part before `@` must also be ASCII.
 - Passwords are typed at a hidden prompt, never on the command line, so they stay out of the shell history and the process list. A password must meet the same policy as on the account settings page: at least 12 characters, not a common password, not the account's email, not one character or short pattern repeated. A refused password is explained and asked for again. Ctrl+C stops without changing anything.
+- If the account disappears or its email changes while you enter the password, `password reset` exits with status 1 without changing any password or recording a reset. Run `theoldtown user list` to confirm the intended account's current address before starting again. The old address may now belong to someone else.
 - Each change is recorded as a security event with `source=cli` and no IP address. Once email sending exists (M3.004), the account's owner is also emailed about a reset password, ended sessions, or a deactivated or activated account.
 - A command that finds nothing to change (no sessions to end, an account already active) says so and records nothing.
 - Exit status: 0 when the command did its job or there was nothing to do; 1 when it was refused (unknown email, email already taken, invalid name); 2 when the options or the settings are wrong.
@@ -93,7 +94,7 @@ The admin cannot sign in because the password is lost. Their sessions on other d
 
 Someone else may know the password or have a signed-in session: an unknown device on the account settings page, a change nobody made, a lost laptop or phone. Take the account back first, then look into it.
 
-1. Set a new password, so the old one no longer works. Choose one never used before:
+1. Use `theoldtown user list` to confirm the account's current email. Set a new password you have never used before.
 
    ```sh
    theoldtown password reset --email admin@example.org
@@ -111,7 +112,7 @@ Someone else may know the password or have a signed-in session: an unknown devic
 
 4. Sign in with the new password. On the account settings page, check the name and email, and that the only session listed is the one just started.
 
-5. Check what changed while the account was in other hands (the activity log, from M1.020) and undo anything that was not yours. If the email address was changed, step 1 still worked: the commands find the account by the email it has now, which `user list` shows.
+5. Check what changed while the account was in other hands (the activity log, from M1.020) and undo anything that was not yours.
 
 6. If the server itself may have been reached, this is not enough: rotate `SECRET_KEY` and the other keys in `.env`, and follow the server's own incident steps.
 

@@ -33,6 +33,7 @@ import asyncio
 import json
 import tempfile
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -171,14 +172,21 @@ def reset_password(email: Email) -> None:
     """Set a new password for an account. Prompts for it twice."""
     email = email.strip()
 
-    async def find(db: AsyncSession) -> str:
-        return (await _find_user(db, email)).email
+    async def find(db: AsyncSession) -> tuple[uuid.UUID, str]:
+        user = await _find_user(db, email)
+        return user.id, user.email
 
-    stored_email = run_with_session(find)
+    user_id, stored_email = run_with_session(find)
     password_hash = hash_password_sync(_ask_new_password(stored_email))
 
     async def reset(db: AsyncSession) -> bool:
-        user = await _find_user(db, email)
+        # The address may have changed hands while the operator typed the password.
+        user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
+        if user is None or user.email != stored_email:
+            raise _fail(
+                "The account or its email changed. No password was reset. "
+                "Check `theoldtown user list` and start again."
+            )
         user.password_hash = password_hash
         # With the account's email key, so failed sign-ins stop delaying it (throttle).
         await record_event(
