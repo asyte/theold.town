@@ -63,6 +63,9 @@ BAD_KEYS = [
     "pontiac/web/a b.webp",
     "pontiac/web/caf\u00e9.webp",
     "pontiac/web/a\x00.webp",
+    "pontiac\n/web/a.webp",
+    "pontiac/web/album\n/a.webp",
+    "pontiac/web/a.webp\n",
     "Pontiac/web/a.webp",  # namespaces are lowercase
     "-pontiac/web/a.webp",
     ".meta/web/a.webp",

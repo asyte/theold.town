@@ -45,8 +45,8 @@ SITE_NAMESPACE = "_site"
 
 MAX_KEY_LENGTH = 512
 
-_NAMESPACE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-_NAME = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
+_NAMESPACE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_NAME = re.compile(r"[A-Za-z0-9._-]{1,255}")
 WINDOWS_DEVICE_NAMES = frozenset(
     {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
 )
@@ -58,7 +58,7 @@ class InvalidKeyError(ValueError):
 
 def check_namespace(namespace: str) -> str:
     """Return `namespace` if it is a valid namespace, else raise `InvalidKeyError`."""
-    if namespace != SITE_NAMESPACE and not _NAMESPACE.match(namespace):
+    if namespace != SITE_NAMESPACE and not _NAMESPACE.fullmatch(namespace):
         raise InvalidKeyError(
             f"namespace {namespace!r} must be lowercase letters, digits and hyphens"
         )
@@ -66,7 +66,7 @@ def check_namespace(namespace: str) -> str:
 
 
 def _check_name(name: str) -> None:
-    if not _NAME.match(name) or name in (".", "..") or name.endswith("."):
+    if not _NAME.fullmatch(name) or name in (".", "..") or name.endswith("."):
         raise InvalidKeyError(f"{name!r} is not allowed in a storage key")
     if name.split(".")[0].lower() in WINDOWS_DEVICE_NAMES:
         raise InvalidKeyError(f"{name!r} is a reserved device name on Windows")
