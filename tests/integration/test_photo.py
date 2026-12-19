@@ -1,5 +1,6 @@
 """Photograph constraints and relationships on PostgreSQL and PostGIS."""
 
+import hashlib
 import uuid
 from datetime import date
 
@@ -26,6 +27,7 @@ from app.models.photo import (
     PermissionDocument,
     PermissionScope,
     Photograph,
+    PhotoMove,
     PhotoStatus,
     UsePermission,
     WebFileSet,
@@ -113,6 +115,32 @@ async def test_migrate_altered_web_checksums(db_session: AsyncSession, photo: Ph
     assert version.matches_upload("b" * 64)
     assert version.matches_upload("c" * 64)
     assert not version.matches_upload("d" * 64)
+
+
+async def test_migrate_altered_thumbnails(db_session: AsyncSession, photo: Photograph) -> None:
+    restored = _asset(photo, ImageKind.RESTORED)
+    colorized = _asset(photo, ImageKind.COLORIZED)
+    missing = _asset(photo, ImageKind.RESTORED)
+    move = PhotoMove(photograph_id=photo.id, source="dwight")
+    db_session.add_all([restored, colorized, missing, move])
+    await db_session.flush()
+    # A move has copied only the restoration to the new municipality.
+    for asset, namespace, data in [
+        (restored, "pontiac", b"restoration thumbnail"),
+        (colorized, "dwight", b"colorization thumbnail"),
+    ]:
+        files = get_storage().namespace(namespace)
+        await files.put(asset.thumbnail_key, data, content_type="image/webp")
+
+    connection = await db_session.connection()
+    await connection.run_sync(downgrade, "a410de6c27eb")
+    await connection.run_sync(upgrade)
+    for version in (restored, colorized, missing):
+        await db_session.refresh(version)
+    assert restored.matches_upload(hashlib.sha256(b"restoration thumbnail").hexdigest())
+    assert colorized.matches_upload(hashlib.sha256(b"colorization thumbnail").hexdigest())
+    assert missing.thumbnail_checksum is None
+    assert "thumbnail_checksum" not in snapshot(restored)
 
 
 async def test_unique_original_and_multiple_versions(

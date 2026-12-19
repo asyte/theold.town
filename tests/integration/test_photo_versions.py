@@ -1,5 +1,6 @@
 """Version uploads, review and publication through the admin endpoints."""
 
+import hashlib
 from datetime import date
 from inspect import unwrap
 from urllib.parse import urlencode
@@ -195,6 +196,50 @@ async def test_invalid_version_actions(
     await db_session.commit()
     assert (await client.post(review, data=data)).status_code == 403
     assert color.checked_against_original_at is None
+
+
+@pytest.mark.parametrize("kind", ["colorized", "restored"])
+@pytest.mark.parametrize("backfilled", [True, False])
+async def test_altered_admin_thumbnail_cannot_replace_original(
+    client: AsyncClient,
+    ready: Draft,
+    db_session: AsyncSession,
+    queue: list[str],
+    kind: str,
+    backfilled: bool,
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    files = get_storage().namespace("pontiac")
+    original_data = await files.get(original.storage_key)
+    assert (await upload(client, photo, kind, PROJECT, width=1024)).status_code == 303
+    asset = await get_version(db_session, kind)
+    review = f"{path}/versions/{asset.id}/review"
+    assert (await client.post(review, data={"original_id": str(original.id)})).status_code == 303
+    checked_at = asset.checked_against_original_at
+    assert checked_at is not None
+
+    thumbnail = await client.get(f"{path}/thumbnail?version={asset.id}")
+    assert thumbnail.status_code == 200
+    assert thumbnail.content == await files.get(asset.thumbnail_key)
+    assert thumbnail.content != await files.get(asset.storage_key)
+    assert asset.thumbnail_checksum == hashlib.sha256(thumbnail.content).hexdigest()
+    if not backfilled:
+        # Simulate restoring a thumbnail that was missing during migration.
+        asset.thumbnail_checksum = None
+        await db_session.commit()
+    initial_size = await files.size()
+    result = await client.post(
+        f"/photos?replace={original.id}", headers=CONFIRMED, content=thumbnail.content
+    )
+    assert result.status_code == 422 and "cannot replace" in result.text
+    assert (await get_version(db_session, "original")).id == original.id
+    assert await files.get(original.storage_key) == original_data
+    assert await files.size() == initial_size
+    await db_session.refresh(asset)
+    assert asset.checked_against_original_at == checked_at
+    assert asset.checked_against_original_by == photo.created_by
+    assert not queue
 
 
 @pytest.mark.parametrize("kind", ["colorized", "restored"])

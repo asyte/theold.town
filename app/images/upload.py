@@ -36,10 +36,18 @@ async def _receive(data: AsyncIterable[bytes], path: Path, limit: int) -> str:
     return checksum.hexdigest()
 
 
-async def _chunks(path: Path) -> AsyncIterator[bytes]:
-    async with await anyio.open_file(path, "rb") as stream:
-        while chunk := await stream.read(256 * 1024):
-            yield chunk
+async def _store_webp(files: NamespaceStorage, key: str, path: Path) -> str:
+    """Hash the exact bytes sent to storage in the same pass."""
+    digest = hashlib.sha256()
+
+    async def chunks() -> AsyncIterator[bytes]:
+        async with await anyio.open_file(path, "rb") as stream:
+            while chunk := await stream.read(256 * 1024):
+                digest.update(chunk)
+                yield chunk
+
+    await files.put(key, chunks(), content_type=WEBP)
+    return digest.hexdigest()
 
 
 async def discard(files: NamespaceStorage, asset: ImageAsset) -> None:
@@ -86,17 +94,9 @@ async def store_image(
             mime_type=WEBP,
             file_size=image.original.stat().st_size,
         )
-        digest = hashlib.sha256()
-
-        async def stored_image() -> AsyncIterator[bytes]:
-            async for chunk in _chunks(image.original):
-                digest.update(chunk)
-                yield chunk
-
         try:
-            await files.put(asset.storage_key, stored_image(), content_type=WEBP)
-            asset.stored_checksum = digest.hexdigest()
-            await files.put(asset.thumbnail_key, _chunks(image.thumb), content_type=WEBP)
+            asset.stored_checksum = await _store_webp(files, asset.storage_key, image.original)
+            asset.thumbnail_checksum = await _store_webp(files, asset.thumbnail_key, image.thumb)
             yield asset
         except BaseException:
             with anyio.CancelScope(shield=True):

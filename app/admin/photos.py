@@ -1,6 +1,8 @@
 """Browse photographs and upload originals and additional versions."""
 
+import hashlib
 import uuid
+from contextlib import suppress
 from typing import Annotated
 
 import anyio
@@ -52,7 +54,7 @@ from app.models.photo import (
 )
 from app.models.user import User, UserRole
 from app.rights import CreativeCommons
-from app.storage import PRIVATE_DEFAULT, NamespaceStorage, Storage, StorageDep
+from app.storage import PRIVATE_DEFAULT, NamespaceStorage, NotFoundError, Storage, StorageDep
 from app.templating import templates
 
 router = APIRouter(prefix="/photos", route_class=site_route(SiteKind.ADMIN))
@@ -336,7 +338,12 @@ async def replacement_form(
 
 
 async def _attach_version(
-    db: Database, user: Editor, town: Municipality, asset: ImageAsset, replace: uuid.UUID | None
+    db: Database,
+    user: Editor,
+    town: Municipality,
+    files: NamespaceStorage,
+    asset: ImageAsset,
+    replace: uuid.UUID | None,
 ) -> tuple[Photograph, ImageAsset | None]:
     """Recheck ownership and rights under the publication lock after streaming."""
     photo = await db.scalar(
@@ -368,10 +375,17 @@ async def _attach_version(
         raise HTTPException(409)
     asset.sort_order = old.sort_order
     if asset.kind == ImageKind.ORIGINAL:
-        if any(v.kind in ALTERED and v.matches_upload(asset.checksum) for v in versions):
-            raise ImageError(N_("A restored or colorized image cannot replace the original."))
-        for version in versions:
-            if version.kind in ALTERED and version.checked_against_original_at:
+        altered = [v for v in versions if v.kind in ALTERED]
+        for version in altered:
+            # A thumbnail missing during migration may have since been restored.
+            if version.thumbnail_checksum is None:
+                with suppress(NotFoundError):
+                    data = await files.get(version.thumbnail_key)
+                    version.thumbnail_checksum = hashlib.sha256(data).hexdigest()
+            if version.matches_upload(asset.checksum):
+                raise ImageError(N_("A restored or colorized image cannot replace the original."))
+        for version in altered:
+            if version.checked_against_original_at:
                 before = snapshot(version)
                 version.checked_against_original_at = None
                 version.checked_against_original_by = None
@@ -442,7 +456,7 @@ async def upload(
                 asset.sharing_confirmed_by = user.id
                 asset.sharing_confirmed_at = utc_now()
             if photo_id:
-                photo, old = await _attach_version(db, user, town, asset, replace)
+                photo, old = await _attach_version(db, user, town, files, asset, replace)
             else:
                 photo = Photograph(
                     id=asset.photograph_id, municipality_id=town_id, created_by=user.id
