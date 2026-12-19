@@ -140,6 +140,13 @@ class Settings(BaseSettings):
     def _normalize_host_part(cls, value: str) -> str:
         return value.strip().strip(".").lower()
 
+    @field_validator("admin_subdomain")
+    @classmethod
+    def _check_admin_subdomain(cls, value: str) -> str:
+        if value == "www":
+            raise ValueError("www redirects to the base domain. Choose another subdomain.")
+        return value
+
     @field_validator("log_format", "log_level", mode="before")
     @classmethod
     def _case_insensitive(cls, value: object, info: ValidationInfo) -> object:
