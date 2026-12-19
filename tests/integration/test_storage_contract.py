@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import boto3
 import httpx
@@ -256,6 +257,21 @@ async def test_path_traversal_is_refused(storage: Storage, key: str) -> None:
         await storage.put(key, b"x", content_type="image/webp")
     with pytest.raises(InvalidKeyError):
         await storage.get(key)
+
+
+@pytest.mark.parametrize("key", ["pontiac\n/web/a.webp", "pontiac/web/a.webp\n"])
+async def test_trailing_newline_is_refused_before_backend_access(
+    storage: Storage, key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put, get = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(storage, "_put", put)
+    monkeypatch.setattr(storage, "_get", get)
+    with pytest.raises(InvalidKeyError):
+        await storage.put(key, b"x", content_type="image/webp")
+    with pytest.raises(InvalidKeyError):
+        await storage.get(key)
+    put.assert_not_called()
+    get.assert_not_called()
 
 
 # --- URLs -----------------------------------------------------------------------
