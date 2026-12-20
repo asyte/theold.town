@@ -173,14 +173,12 @@ def show_value(value: Any) -> str | None:
 
 async def _options(
     db: AsyncSession, user: User
-) -> tuple[list[tuple[uuid.UUID, str]], list[tuple[uuid.UUID, str]], list[str]]:
+) -> tuple[set[uuid.UUID], list[tuple[uuid.UUID, str]], list[str]]:
     """What the filters can choose from: the municipalities, users and entity types
     found in the entries `user` can see."""
     visible = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id).subquery()
-    municipalities = await db.execute(
-        select(Municipality.id, Municipality.name)
-        .where(Municipality.id.in_(select(visible.c.municipality_id)))
-        .order_by(Municipality.name, Municipality.id)
+    municipality_ids = await db.scalars(
+        select(visible.c.municipality_id).where(visible.c.municipality_id.is_not(None)).distinct()
     )
     actors = await db.execute(
         select(User.id, User.display_name)
@@ -191,7 +189,7 @@ async def _options(
         select(visible.c.entity_type).distinct().order_by(visible.c.entity_type)
     )
     return (
-        [(row.id, row.name) for row in municipalities],
+        set(municipality_ids),
         [(row.id, row.display_name) for row in actors],
         list(entity_types),
     )
@@ -252,7 +250,7 @@ async def activity_list(
         }
         for entry, name in rows
     ]
-    municipalities, actors, entity_types = await _options(db, user)
+    municipality_ids, actors, entity_types = await _options(db, user)
     _ = gettext(request)
     return templates.TemplateResponse(
         request,
@@ -262,7 +260,11 @@ async def activity_list(
             "filters": filters,
             "values": filters.values,
             "errors": filters.errors,
-            "municipality_options": [(str(found), name) for found, name in municipalities],
+            "municipality_options": [
+                (str(t.id), t.label)
+                for t in request.state.municipalities
+                if t.id in municipality_ids
+            ],
             "actor_options": [(str(actor_id), name) for actor_id, name in actors],
             "entity_options": [(found, found) for found in entity_types],
             "actions": [(found.value, _action_label(request, found)) for found in ActivityAction],

@@ -29,6 +29,7 @@ from app.admin.shell import (
     confirmation_page,
     current_municipality_id,
     flash,
+    municipality_choices,
 )
 from app.auth import passwords
 from app.config import get_settings
@@ -317,6 +318,27 @@ async def test_the_switcher_lists_municipalities_by_name(client: AsyncClient, ad
     await sign_in(client, admin)
     page = (await client.get("/")).text
     assert page.index(">Dwight</option>") < page.index(">Pontiac</option>")
+
+
+async def test_repeat_names_are_compared_as_displayed_and_only_within_scope(
+    db_session: AsyncSession, admin: User, representative: User
+) -> None:
+    town = await add_municipality(db_session, "pontiac-il")
+    town.name = "Pontiac"
+    first = await add_municipality(db_session, "lake-city-mn")
+    second = await add_municipality(db_session, "lake-city-fl")
+    first.name, second.name = "Lake City", "Lake  City"
+    await db_session.flush()
+
+    choices = await municipality_choices(db_session, admin)
+    assert {choice.id: choice.label for choice in choices} == {
+        DWIGHT.id: "Dwight",
+        first.id: "Lake City (lake-city-mn)",
+        second.id: "Lake City (lake-city-fl)",
+        PONTIAC.id: "Pontiac (pontiac)",
+        town.id: "Pontiac (pontiac-il)",
+    }
+    assert await municipality_choices(db_session, representative) == [PONTIAC]
 
 
 @pytest.mark.usefixtures("municipalities")

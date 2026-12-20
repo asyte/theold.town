@@ -118,7 +118,7 @@ def _page(
             "form": values,
             "errors": {key: _(message) for key, message in errors.items()},
             "is_admin": request.state.user.role == UserRole.ADMIN,
-            "towns": [(str(t.id), t.name) for t in request.state.municipalities],
+            "towns": [(str(t.id), t.label) for t in request.state.municipalities],
             "sources": [("", _("No source selected")), *options, ("new", _("Add a new source"))],
             "dates": [(k, _(v)) for k, v in fields.DATES.items()],
             "rights": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.RIGHTS.items())],
