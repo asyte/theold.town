@@ -197,6 +197,7 @@ class Services:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.tigerweb: dict[str, dict[str, Any]] = {"2665440": PONTIAC_OUTLINE}
+        self.lookup_properties: object = ANNECY
         self.down = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -215,7 +216,11 @@ class Services:
             found = [ANNECY] if "Annecy" in request.url.params["q"] else []
             return httpx.Response(200, json=found)
         if path == "/lookup" and request.url.params["osm_ids"] == "R6791758":
-            feature = {"type": "Feature", "properties": ANNECY, "geometry": ANNECY_OUTLINE}
+            feature = {
+                "type": "Feature",
+                "properties": self.lookup_properties,
+                "geometry": ANNECY_OUTLINE,
+            }
             return httpx.Response(200, json={"type": "FeatureCollection", "features": [feature]})
         return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
 
@@ -606,6 +611,17 @@ async def test_creating_outside_the_us_with_openstreetmap(
     assert (annecy.country, annecy.state_or_region) == ("FR", "Auvergne-Rhône-Alpes")
     assert (annecy.boundary_source, annecy.census_geoid) == (BoundarySource.NOMINATIM, None)
     assert annecy.tile_areas is not None and len(queued) == 1
+
+
+async def test_malformed_openstreetmap_lookup_returns_to_search(
+    client: httpx.AsyncClient, admin: User, services: Services
+) -> None:
+    await sign_in(client, admin)
+    services.lookup_properties = "invalid"
+    page = await client.get("/municipalities/new", params={"place": "osm:R6791758"})
+    assert page.status_code == 502
+    assert "OpenStreetMap did not answer. Try again in a minute." in page.text
+    assert 'data-place-search="/places/search"' in page.text
 
 
 async def test_openstreetmap_being_down_is_explained(
