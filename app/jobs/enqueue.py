@@ -5,6 +5,7 @@ change is committed. A savepoint release passes its jobs to the parent
 transaction. Only the outer commit sends them to the worker.
 """
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from celery import Task
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, SessionTransaction
+from sqlalchemy.util.concurrency import await_only, in_greenlet
 
 from app.jobs import broker
 from app.jobs.runner import MAX_COUNTDOWN
@@ -82,6 +84,15 @@ def _after_commit(session: Session) -> None:
     if transaction.parent is not None:
         queues.setdefault(transaction.parent, []).extend(jobs)
         return
+    # AsyncSession runs this synchronous hook in SQLAlchemy's greenlet. Yield
+    # back to the loop while one thread sends the batch in order.
+    if in_greenlet():
+        await_only(asyncio.to_thread(_send_batch, jobs))
+    else:
+        _send_batch(jobs)
+
+
+def _send_batch(jobs: list[_Pending]) -> None:
     for pending in jobs:
         try:
             _send(pending)

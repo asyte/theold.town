@@ -1,9 +1,13 @@
 """The job runner without a database or Redis: configuration, retries, `enqueue`."""
 
+import asyncio
+import threading
 from collections.abc import Iterator
 from typing import Any
+from unittest.mock import Mock, call
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 import app.jobs.failures
@@ -222,6 +226,61 @@ def test_enqueue_passes_countdown(monkeypatch: pytest.MonkeyPatch) -> None:
     enqueue(add, 1, 2, countdown=30)
     enqueue(add, 3, 4)
     assert sent == [((1, 2), {"countdown": 30}), ((3, 4), {})]
+
+
+@pytest.mark.asyncio
+async def test_other_coroutines_run_while_commit_sends_jobs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    release = threading.Event()
+    sent: list[tuple[int, int]] = []
+
+    def send(args: tuple[int, int]) -> None:
+        if args == (1, 2):
+            loop.call_soon_threadsafe(started.set)
+            if not release.wait(timeout=5):
+                return
+        sent.append(args)
+
+    async def unblock_send() -> None:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        release.set()
+
+    monkeypatch.setattr(add, "apply_async", send)
+    async with AsyncSession() as session:
+        # Model hooks queue through the synchronous side of the async session.
+        enqueue(add, 1, 2, session=session.sync_session)
+        async with session.begin_nested():
+            enqueue(add, 3, 4, session=session)
+        assert sent == []
+        await asyncio.gather(session.commit(), unblock_send())
+        assert sent == [(1, 2), (3, 4)]
+
+
+@pytest.mark.asyncio
+async def test_failed_send_releases_claim_and_continues_batch(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.jobs import broker
+
+    key = broker.dedupe_key(add.name, "same")
+    release = Mock()
+    send = Mock(side_effect=[ConnectionError("send failed"), None])
+    monkeypatch.setattr(broker, "claim", Mock(side_effect=["first", "retry", None]))
+    monkeypatch.setattr(broker, "release", release)
+    monkeypatch.setattr(add, "apply_async", send)
+    async with AsyncSession() as session, session.begin():
+        for value in range(3):
+            enqueue(add, value, 1, session=session, dedupe_key="same")
+
+    release.assert_called_once_with(key, "first")
+    assert send.call_args_list == [
+        call((0, 1), headers={"dedupe_key": key, "dedupe_token": "first"}),
+        call((1, 1), headers={"dedupe_key": key, "dedupe_token": "retry"}),
+    ]
+    assert f"Could not queue job {add.name} after commit" in caplog.text
 
 
 def test_released_savepoint_waits_for_outer_commit(eager_jobs: None, calls: list[Any]) -> None:
