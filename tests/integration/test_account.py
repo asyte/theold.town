@@ -307,6 +307,7 @@ async def test_a_wrong_current_password_is_refused(
     ("form", "message"),
     [
         (change_password(new="short one"), "Use at least 12 characters."),
+        (change_password(new="🚂é山x" * 32 + "!"), "Use at most 128 characters."),
         (change_password(new="password1234"), "This password is too common."),
         (change_password(new=EMAIL), "Do not use your email address as your password."),
         (change_password(again=NEW_PASSWORD + "!"), "The two new passwords are not the same."),

@@ -44,11 +44,12 @@ is `current-password`, the new ones `new-password`, so it offers to generate one
       autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
     {{ input("current_password", _("Current password"), type="password", errors=errors,
         attrs={"autocomplete": "current-password", "required": true}) }}
+    {# maxlength counts UTF-16 units and can cut a valid password short. The server counts code points. #}
     {{ input("new_password", _("New password"), type="password", errors=errors,
         hint=_("At least 12 characters. A few unrelated words make a good password."),
-        attrs={"autocomplete": "new-password", "minlength": 12, "maxlength": password_max, "required": true}) }}
+        attrs={"autocomplete": "new-password", "minlength": 12, "required": true}) }}
     {{ input("new_password_again", _("New password again"), type="password", errors=errors,
-        attrs={"autocomplete": "new-password", "maxlength": password_max, "required": true}) }}
+        attrs={"autocomplete": "new-password", "required": true}) }}
     {{ button(_("Change password")) }}
   </form>
 </section>
