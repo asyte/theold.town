@@ -117,7 +117,7 @@ def test_the_switcher_fits_a_phone_with_a_long_option(signed_in: Page, live_serv
     switcher = page.get_by_label("Municipality")
     # A native select can size itself to its longest option even when another is selected.
     for choice in CHOICES:
-        switcher.select_option(label=choice.name)
+        switcher.select_option(label=choice.label)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 

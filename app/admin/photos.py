@@ -108,7 +108,7 @@ def _form(
     town: Municipality | None = None,
 ) -> HTMLResponse:
     _ = gettext(request)
-    choices = [(str(choice.id), choice.name) for choice in request.state.municipalities]
+    choices = [(str(choice.id), choice.label) for choice in request.state.municipalities]
     return templates.TemplateResponse(
         request,
         "admin/photo_upload.html",

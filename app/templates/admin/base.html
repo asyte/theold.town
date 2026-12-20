@@ -42,7 +42,7 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
   <select id="municipality-switcher" name="municipality">
     {% if not chosen %}<option value="" selected>{{ _("Choose a municipality") }}</option>{% endif %}
     {% for choice in choices %}
-    <option value="{{ choice.id }}"{% if choice.id == chosen %} selected{% endif %}>{{ choice.name }}</option>
+    <option value="{{ choice.id }}"{% if choice.id == chosen %} selected{% endif %}>{{ choice.label }}</option>
     {% endfor %}
   </select>
   <input type="hidden" name="next" value="{{ switch_url }}">

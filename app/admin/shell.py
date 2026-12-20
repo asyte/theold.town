@@ -20,6 +20,7 @@ Jinja macros in `app/templates/admin/macros.html`.
 """
 
 import uuid
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal
@@ -50,15 +51,24 @@ FlashKind = Literal["success", "info", "error"]
 @dataclass(frozen=True)
 class MunicipalityChoice:
     id: uuid.UUID
-    name: str
+    label: str
 
 
 async def municipality_choices(db: AsyncSession, user: User) -> list[MunicipalityChoice]:
-    """The municipalities `user` may work on, by name."""
+    """Qualify repeated names only among the municipalities this user can see."""
     statement = scope_to_user(
-        select(Municipality.id, Municipality.name), user, Municipality.id
-    ).order_by(Municipality.name, Municipality.id)
-    return [MunicipalityChoice(id, name) for id, name in await db.execute(statement)]
+        select(Municipality.id, Municipality.name, Municipality.subdomain), user, Municipality.id
+    ).order_by(Municipality.name, Municipality.subdomain)
+    # Native select options collapse whitespace in their visible text.
+    towns = [
+        (id, " ".join(name.split()), subdomain)
+        for id, name, subdomain in await db.execute(statement)
+    ]
+    counts = Counter(name for _, name, _ in towns)
+    return [
+        MunicipalityChoice(id, f"{name} ({subdomain})" if counts[name] > 1 else name)
+        for id, name, subdomain in towns
+    ]
 
 
 def _current(choices: list[MunicipalityChoice], chosen: uuid.UUID | None) -> uuid.UUID | None:

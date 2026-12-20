@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import input, select, button, sort_header, pagination with context %}
-{% set heading = _("Photos in %(name)s", name=town.name) if town else _("Photos") %}
+{% set heading = _("Photos in %(name)s", name=town.label) if town else _("Photos") %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
