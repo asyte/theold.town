@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import logging
 import uuid
 from datetime import date
 from typing import Annotated
@@ -31,6 +30,7 @@ from app.db import utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import N_, gettext
 from app.images.jobs import move_photo
+from app.images.removals import discard, remove_retired, retire
 from app.jobs import enqueue
 from app.markdown import render_markdown
 from app.models.activity import ActivityAction
@@ -48,11 +48,10 @@ from app.models.photo import (
 )
 from app.models.user import UserRole
 from app.rights import CreativeCommons, RightsStatus
-from app.storage import PRIVATE_DEFAULT, NamespaceStorage, StorageDep
+from app.storage import PRIVATE_DEFAULT, StorageDep
 from app.templating import templates
 
 router = APIRouter(prefix="/photos/{photo_id}", route_class=site_route(SiteKind.ADMIN))
-logger = logging.getLogger(__name__)
 PRIVATE = {"Cache-Control": PRIVATE_DEFAULT}
 DOCUMENT_LIMIT = 10 * 1024 * 1024
 BINARY = "application/octet-stream"
@@ -259,14 +258,6 @@ async def _permission(
     return added, deleted
 
 
-async def _discard(files: NamespaceStorage, keys: list[str]) -> None:
-    for key in keys:
-        try:
-            await files.delete(key)
-        except Exception:
-            logger.exception("Could not remove private document %s", key)
-
-
 @router.post("/edit")
 async def save(
     request: Request,
@@ -367,7 +358,11 @@ async def _save(
     await record_activity(db, ActivityAction.UPDATED, photo, actor=user, before=before)
     added, deleted = await _permission(db, user, photo, values, uploads, removed)
     files = storage.namespace(town.storage_key)
-    added_keys = [doc.storage_key for doc in added]
+    retired = retire(db, files, *deleted)
+    if pending:
+        # An interrupted move may have left a copy in both municipalities.
+        retired.extend(retire(db, storage.namespace(pending.source), *deleted))
+    added_keys = [files.key(doc.storage_key) for doc in added]
     try:
         for doc, upload in zip(added, uploads, strict=True):
             await files.put(doc.storage_key, await upload.read(), content_type=BINARY)
@@ -375,12 +370,10 @@ async def _save(
         await db.commit()
     except BaseException:
         with anyio.CancelScope(shield=True):
-            await _discard(files, added_keys)
+            await discard(storage, added_keys)
         raise
-    await _discard(files, deleted)
-    if pending:
-        await _discard(storage.namespace(pending.source), deleted)
     path = f"/photos/{photo.id}/edit"
+    await remove_retired(db, storage, retired)
     if request.headers.get("Accept") == "application/json":
         return JSONResponse({"location": path}, headers=PRIVATE)
     return RedirectResponse(path, status_code=303)

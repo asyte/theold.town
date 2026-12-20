@@ -36,7 +36,8 @@ from app.hosts import SiteKind, site_route
 from app.i18n import N_, gettext
 from app.images import ImageError
 from app.images.jobs import update_web_images
-from app.images.upload import WEBP, FileTooLarge, discard, store_image
+from app.images.removals import remove_retired, retire
+from app.images.upload import WEBP, FileTooLarge, store_image
 from app.jobs import enqueue
 from app.markdown import render_markdown
 from app.models.activity import ActivityAction
@@ -447,6 +448,7 @@ async def upload(
         raise HTTPException(404)
     files = storage.namespace(town.storage_key)
     old = None
+    retired = []
     try:
         async with store_image(
             request.stream(), photo_id or uuid.uuid4(), files, settings, kind
@@ -457,6 +459,8 @@ async def upload(
                 asset.sharing_confirmed_at = utc_now()
             if photo_id:
                 photo, old = await _attach_version(db, user, town, files, asset, replace)
+                if old:
+                    retired = retire(db, files, old.storage_key, old.thumbnail_key)
             else:
                 photo = Photograph(
                     id=asset.photograph_id, municipality_id=town_id, created_by=user.id
@@ -486,9 +490,8 @@ async def upload(
         return JSONResponse(_("This file is too large. Choose a smaller file."), 413)
     except ImageError as exc:
         return JSONResponse(_(str(exc)), 422)
-    if old:
-        await discard(files, old)
     location = f"/photos/{photo.id}"
+    await remove_retired(db, storage, retired)
     # fetch follows a 303 itself, consuming the flash before the browser navigates.
     if request.headers.get("Accept") == "application/json":
         return JSONResponse({"location": location}, 201, headers={"Location": location})

@@ -16,7 +16,7 @@ from app.admin.version_form import KINDS, NO_ALTERATIONS
 from app.db import utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import gettext
-from app.images.upload import discard
+from app.images.removals import remove_retired, retire
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality
 from app.models.photo import (
@@ -137,10 +137,13 @@ async def delete_version(
     town = await db.get_one(Municipality, photo.municipality_id)
     await record_activity(db, ActivityAction.DELETED, asset, actor=user, municipality_id=town.id)
     await db.delete(asset)
+    files = storage.namespace(town.storage_key)
+    retired = retire(db, files, asset.storage_key, asset.thumbnail_key)
     flash(request, _("Version deleted."))
     await db.commit()
-    await discard(storage.namespace(town.storage_key), asset)
-    return RedirectResponse(f"/photos/{photo.id}#versions", status_code=303)
+    path = f"/photos/{photo.id}#versions"
+    await remove_retired(db, storage, retired)
+    return RedirectResponse(path, status_code=303)
 
 
 @router.post("/move")
