@@ -97,6 +97,18 @@ async def _get_json(http: httpx.AsyncClient, service: str, url: str, params: dic
         raise LookupFailed(f"{service}: {exc}") from exc
 
 
+def _features(data: object, service: str) -> list[dict[str, Any]]:
+    """An empty feature list means no match. A malformed one is a service failure."""
+    if not isinstance(data, dict):
+        raise LookupFailed(f"{service}: expected a GeoJSON object")
+    if "error" in data:
+        raise LookupFailed(f"{service}: {data['error']}")
+    features = data.get("features")
+    if not isinstance(features, list) or not all(isinstance(item, dict) for item in features):
+        raise LookupFailed(f"{service}: expected a list of feature objects")
+    return features
+
+
 async def tigerweb_outline(
     http: httpx.AsyncClient, settings: Settings, geoid: str
 ) -> Outline | None:
@@ -119,12 +131,8 @@ async def tigerweb_outline(
                 "f": "geojson",
             },
         )
-        if not isinstance(data, dict) or "error" in data:
-            raise LookupFailed(f"TIGERweb: {data.get('error') if isinstance(data, dict) else data}")
-        for feature in data.get("features") or []:
-            geometry = polygon_geometry(
-                feature.get("geometry") if isinstance(feature, dict) else None
-            )
+        for feature in _features(data, "TIGERweb"):
+            geometry = polygon_geometry(feature.get("geometry"))
             if geometry is not None:
                 return Outline(geometry, BoundarySource.TIGERWEB)
     return None
@@ -216,13 +224,11 @@ async def nominatim_lookup(
             **_POLYGON_PARAMS,
         },
     )
-    features = data.get("features") if isinstance(data, dict) else None
-    if not isinstance(features, list):
-        raise LookupFailed("Nominatim: the lookup did not answer with features")
-    for feature in features:
-        if not isinstance(feature, dict):
-            continue
-        found = _found(feature.get("properties") or {})
+    for feature in _features(data, "Nominatim"):
+        properties = feature.get("properties")
+        if not isinstance(properties, dict):
+            raise LookupFailed("Nominatim: expected a feature properties object")
+        found = _found(properties)
         if found is not None:
             geometry = polygon_geometry(feature.get("geometry"))
             outline = Outline(geometry, BoundarySource.NOMINATIM) if geometry else None

@@ -308,15 +308,31 @@ async def test_tigerweb_tries_cdps_and_reports_none(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
-async def test_tigerweb_errors_are_lookup_failures(settings: Settings) -> None:
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"error": {"message": "Invalid SQL statement"}},
+        [],
+        {},
+        {"features": 42},
+        {"features": {}},
+        {"features": [None]},
+    ],
+)
+async def test_tigerweb_errors_are_lookup_failures(settings: Settings, data: object) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"error": {"message": "Invalid SQL statement"}})
+        return httpx.Response(200, json=data)
 
     async with _mock(handler) as client:
         with pytest.raises(outlines.LookupFailed):
             await outlines.tigerweb_outline(client, settings, "2665440")
-    with pytest.raises(ValueError, match="GEOID"):
-        await outlines.tigerweb_outline(client, settings, "26654' OR '1'='1")
+
+
+@pytest.mark.asyncio
+async def test_tigerweb_rejects_invalid_geoids_before_lookup(settings: Settings) -> None:
+    async with _mock(lambda request: pytest.fail("Unexpected TIGERweb request")) as client:
+        with pytest.raises(ValueError, match="GEOID"):
+            await outlines.tigerweb_outline(client, settings, "26654' OR '1'='1")
 
 
 NOMINATIM_PONTIAC = {
@@ -379,6 +395,19 @@ async def test_nominatim_search_and_lookup(settings: Settings) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("feature", [None, {}, {"properties": []}, {"properties": "invalid"}])
+async def test_malformed_nominatim_feature_is_a_lookup_failure(
+    settings: Settings, feature: object
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"features": [feature]})
+
+    async with _mock(handler) as client:
+        with pytest.raises(outlines.LookupFailed, match="Nominatim"):
+            await outlines.nominatim_lookup(client, settings, "R134564")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["Point", [], {}])
 async def test_a_place_without_a_polygon_has_no_outline(settings: Settings, kind: Any) -> None:
     async with _mock(nominatim({"type": kind, "coordinates": [-83.29, 42.64]})) as client:
@@ -387,16 +416,22 @@ async def test_a_place_without_a_polygon_has_no_outline(settings: Settings, kind
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("tiger_status", [200, 503])
+@pytest.mark.parametrize(
+    ("tiger_status", "tiger_data"),
+    [(200, _feature_collection()), (503, {}), (200, {"features": 42})],
+)
 @pytest.mark.parametrize("geometry", [PONTIAC_OUTLINE, {"type": "Point"}, None])
 async def test_census_fallback_uses_one_nominatim_request(
-    settings: Settings, tiger_status: int, geometry: dict[str, Any] | None
+    settings: Settings,
+    tiger_status: int,
+    tiger_data: dict[str, Any],
+    geometry: dict[str, Any] | None,
 ) -> None:
     asked: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         if "/MapServer/" in request.url.path:
-            return httpx.Response(tiger_status, json=_feature_collection())
+            return httpx.Response(tiger_status, json=tiger_data)
         asked.append(request)
         match = dict(NOMINATIM_PONTIAC)
         if geometry is not None:
