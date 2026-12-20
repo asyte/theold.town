@@ -360,6 +360,7 @@ def _run_async[T](work: Awaitable[T]) -> T:
         try:
             return await work
         finally:
+            await dispose_engines()
             await close_storages()
 
     return asyncio.run(main())

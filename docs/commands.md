@@ -49,7 +49,7 @@ See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and
 | To | Run |
 | --- | --- |
 | Install the `pmtiles` program into `.venv` (safe to run again) | `python scripts/install-pmtiles.py` |
-| Make a new world overview map for the dashboard. With `--source`, keep the `YYYYMMDD.pmtiles` filename to record the build date. Other names give an unknown date. | `theoldtown basemap overview` or `theoldtown basemap overview --source PATH_OR_URL` |
+| Make a new world overview map for the dashboard. Publication needs the same PostgreSQL database as the worker. With `--source`, keep the `YYYYMMDD.pmtiles` filename to record the build date. Other names give an unknown date. | `theoldtown basemap overview` or `theoldtown basemap overview --source PATH_OR_URL` |
 | Cut an area from the basemap into a file. `--region` accepts a GeoJSON Polygon or MultiPolygon, bare or in a Feature. The command checks the region before contacting the source and replaces an existing file only after verification. | `theoldtown basemap extract pontiac.pmtiles --bbox=-88.66,40.85,-88.59,40.91` (optional `--source PATH_OR_URL`, `--max-zoom`, or `--region area.geojson` instead of `--bbox`) |
 | Save a full world build for offline recovery, using an available build date | `curl.exe -fO https://build.protomaps.com/YYYYMMDD.pmtiles` |
 | Retry a failed tile job for one municipality using its UUID | `python -m app.jobs enqueue app.tiles.generate_municipality_tiles MUNICIPALITY_ID` |

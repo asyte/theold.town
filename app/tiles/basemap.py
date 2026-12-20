@@ -42,8 +42,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy import text
 
 from app.config import Settings
+from app.db import get_engine
 from app.storage import NotFoundError, Storage
 from app.storage.base import IMMUTABLE, NamespaceStorage
 from app.storage.keys import SITE_NAMESPACE
@@ -318,6 +320,16 @@ async def upload_archive(namespace: NamespaceStorage, path: str, file: Path) -> 
     await namespace.put(path, _chunks(file), content_type=PMTILES_TYPE, cache_control=IMMUTABLE)
 
 
+@contextlib.asynccontextmanager
+async def _overview_lock(settings: Settings) -> AsyncIterator[None]:
+    """Serialize the CLI and worker across hosts, including when storage is on S3."""
+    async with get_engine(settings).begin() as connection:
+        await connection.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('theold.town'), hashtext('overview'))")
+        )
+        yield
+
+
 async def refresh_overview(
     storage: Storage,
     settings: Settings,
@@ -339,29 +351,30 @@ async def refresh_overview(
         logger.info("Cutting the overview map (zoom 0-%d) from %s", max_zoom, source)
         await asyncio.to_thread(extract, source, file, settings, max_zoom=max_zoom)
         path = await archive_path(file, OVERVIEW_PREFIX)
-        await upload_archive(site, path, file)
-
-    old = await current_overview(storage)
-    previous = old.path if old is not None and old.path != path else None
-    if previous is None and old is not None:
-        previous = old.previous
-    overview = Overview(
-        path=path,
-        build_day=build_day,
-        max_zoom=max_zoom,
-        made_at=datetime.now(UTC),
-        previous=previous,
-    )
-    await site.put(
-        OVERVIEW_MANIFEST,
-        overview.to_json(),
-        content_type="application/json",
-        cache_control=MANIFEST_CACHE,
-    )
-    # The file two refreshes back is no longer anyone's.
-    stale = old.previous if old is not None else None
-    if stale is not None and stale not in (path, previous):
-        with contextlib.suppress(NotFoundError):
-            await site.delete(stale)
+        # A rebuild can reuse the previous archive's path. Another publisher must
+        # not retire it between our upload and the manifest switch, or vice versa.
+        async with _overview_lock(settings):
+            await upload_archive(site, path, file)
+            old = await current_overview(storage)
+            previous = None
+            if old is not None:
+                previous = old.previous if old.path == path else old.path
+            overview = Overview(
+                path=path,
+                build_day=build_day,
+                max_zoom=max_zoom,
+                made_at=datetime.now(UTC),
+                previous=previous,
+            )
+            await site.put(
+                OVERVIEW_MANIFEST,
+                overview.to_json(),
+                content_type="application/json",
+                cache_control=MANIFEST_CACHE,
+            )
+            stale = old.previous if old is not None else None
+            if stale is not None and stale not in (path, previous):
+                with contextlib.suppress(NotFoundError):
+                    await site.delete(stale)
     logger.info("The overview map is now %s (build date %s)", path, build_day or "unknown")
     return overview

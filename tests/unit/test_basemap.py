@@ -9,6 +9,7 @@ Without it they are skipped, except in CI (when `CI` is set), where they fail.
 import asyncio
 import json
 import subprocess
+from contextlib import nullcontext
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -249,8 +250,16 @@ def test_bad_extraction_requests_are_refused(
 # The overview map
 
 
+@pytest.fixture
+def single_publisher(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real PostgreSQL lock is exercised in test_overview_refresh."""
+    monkeypatch.setattr(basemap, "_overview_lock", lambda settings: nullcontext())
+
+
 @pytest.mark.asyncio
-async def test_the_overview_map_is_stored_and_replaced(pmtiles: str, settings: Settings) -> None:
+async def test_the_overview_map_is_stored_and_replaced(
+    pmtiles: str, settings: Settings, single_publisher: None
+) -> None:
     storage = get_storage(settings)
     site = storage.namespace(SITE_NAMESPACE)
     assert await current_overview(storage) is None
@@ -283,7 +292,7 @@ async def test_the_overview_map_is_stored_and_replaced(pmtiles: str, settings: S
 
 @pytest.mark.asyncio
 async def test_the_overview_comes_from_the_newest_build(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, single_publisher: None
 ) -> None:
     async def newest(_client: httpx.AsyncClient, builds_url: str) -> basemap.Build:
         assert builds_url == "https://build.protomaps.com"
@@ -424,7 +433,12 @@ def test_the_cli_needs_one_good_area(area: list[str], tmp_path: Path) -> None:
     [("20251215.pmtiles", "2025-12-15"), ("local.pmtiles", None), ("20250229.pmtiles", None)],
 )
 def test_the_cli_makes_the_overview(
-    pmtiles: str, tmp_path: Path, settings: Settings, filename: str, day: str | None
+    pmtiles: str,
+    tmp_path: Path,
+    settings: Settings,
+    filename: str,
+    day: str | None,
+    single_publisher: None,
 ) -> None:
     source = tmp_path / filename
     source.write_bytes(FIXTURE.read_bytes())
@@ -451,7 +465,7 @@ def test_configured_build_requires_an_absolute_path_and_a_valid_date(
 
 
 def test_basemap_commands_share_the_local_build_unless_overridden(
-    pmtiles: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    pmtiles: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, single_publisher: None
 ) -> None:
     source = tmp_path / "20251215.pmtiles"
     source.write_bytes(FIXTURE.read_bytes())
