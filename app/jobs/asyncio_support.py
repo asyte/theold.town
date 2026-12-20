@@ -41,6 +41,20 @@ def _reset_worker_loop(**kwargs: object) -> None:
     _worker_loop = asyncio.new_event_loop()
 
 
+def run_on_worker_loop[T](coro: Coroutine[Any, Any, T]) -> T:
+    """Finish the coroutine before the worker reuses its loop."""
+    loop = get_worker_loop()
+    task = loop.create_task(coro)
+    try:
+        return loop.run_until_complete(task)
+    finally:
+        # A soft time limit can interrupt the loop while the job is awaiting I/O.
+        # Drain cancellation without replacing the timeout with a cleanup error.
+        if not task.done():
+            task.cancel()
+            loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
+
+
 def run_async_task[**P, T](
     coro_func: Callable[P, Coroutine[Any, Any, T]],
 ) -> Callable[P, T]:
@@ -49,6 +63,6 @@ def run_async_task[**P, T](
     @functools.wraps(coro_func)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
         """Run the task body to completion on the worker's loop."""
-        return get_worker_loop().run_until_complete(coro_func(*args, **kwargs))
+        return run_on_worker_loop(coro_func(*args, **kwargs))
 
     return wrapper
