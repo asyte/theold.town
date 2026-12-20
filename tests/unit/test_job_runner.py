@@ -7,12 +7,14 @@ from typing import Any
 from unittest.mock import Mock, call
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 import app.jobs.failures
 from app.jobs import PermanentJobError, celery_app, enqueue, job
 from app.jobs.__main__ import main as jobs_cli
+from app.jobs.asyncio_support import get_worker_loop
 from app.jobs.runner import (
     DEFAULT_MAX_RETRIES,
     HARD_LIMIT_GRACE,
@@ -50,6 +52,21 @@ async def fails_twice() -> str:
 async def permanent() -> None:
     CALLS.append("permanent")
     raise PermanentJobError("the photo is gone")
+
+
+@job(name="tests.unit.interrupted")
+async def interrupted(cleanup_fails: bool) -> None:
+    ready = asyncio.Event()
+    asyncio.get_running_loop().call_soon(ready.set)
+    CALLS.append("started")
+    try:
+        await ready.wait()
+        CALLS.append("resumed")
+    finally:
+        await asyncio.sleep(0)
+        CALLS.append("cleanup")
+        if cleanup_fails:
+            raise RuntimeError("cleanup failed")
 
 
 @job(name="tests.unit.private", private_args=True, max_retries=0)
@@ -184,6 +201,34 @@ def test_permanent_error_is_not_retried(
     enqueue(permanent)
     assert calls == ["permanent"]
     assert [f["attempts"] for f in failures] == [1]
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_soft_timeout_drains_job_before_failure_and_next_job(
+    eager_jobs: None, calls: list[Any], monkeypatch: pytest.MonkeyPatch, cleanup_fails: bool
+) -> None:
+    loop = get_worker_loop()
+    run_forever = loop.run_forever
+    timeout = SoftTimeLimitExceeded()
+
+    def interrupt_after_one_turn() -> None:
+        # Simulate a signal outside the suspended coroutine, before its I/O is ready.
+        monkeypatch.setattr(loop, "run_forever", run_forever)
+        loop.call_soon(loop.stop)
+        run_forever()
+        raise timeout
+
+    async def record(**fields: Any) -> None:
+        calls.append(("failed", fields["exc"], fields["attempts"]))
+
+    monkeypatch.setattr(loop, "run_forever", interrupt_after_one_turn)
+    monkeypatch.setattr(app.jobs.failures, "record_failure", record)
+    enqueue(interrupted, cleanup_fails)
+    enqueue(add, 2, 3)
+
+    assert calls == ["started", "cleanup", ("failed", timeout, 1), ("add", 2, 3)]
+    assert get_worker_loop() is loop
+    assert not asyncio.all_tasks(loop)
 
 
 def test_private_arguments_are_not_recorded(

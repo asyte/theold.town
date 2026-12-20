@@ -21,7 +21,7 @@ import app
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.jobs import broker
-from app.jobs.asyncio_support import get_worker_loop, run_async_task
+from app.jobs.asyncio_support import run_async_task, run_on_worker_loop
 from app.logs import bind_request_id, configure_logging, reset_request_id
 
 logger = logging.getLogger("app.jobs")
@@ -148,7 +148,7 @@ class JobTask[**P, R](Task[P, R]):
         if not self.request.is_eager:
             broker.forget_starts(task_id)
         try:
-            get_worker_loop().run_until_complete(
+            run_on_worker_loop(
                 record_failure(
                     task_name=self.name,
                     task_id=task_id,
