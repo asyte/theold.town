@@ -150,7 +150,6 @@ async def _page(
             "others": sum(not row["current"] for row in sessions),
             "name_max": DISPLAY_NAME_MAX_LENGTH,
             "email_max": EMAIL_MAX_LENGTH,
-            "password_max": MAX_LENGTH,
             "field_ids": FIELD_IDS,
         },
         status_code=forms.status_code,

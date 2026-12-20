@@ -1,4 +1,4 @@
-"""Addresses set through the CLI and profile must work in the real sign-in form."""
+"""Credentials set through the CLI and account settings must work in the sign-in form."""
 
 from conftest import PASSWORD, in_thread, run_db
 from playwright.sync_api import Page, expect
@@ -10,10 +10,10 @@ from app.cli import cli
 from app.models.user import User, UserRole
 
 
-def sign_in(page: Page, live_server: str, email: str) -> None:
+def sign_in(page: Page, live_server: str, email: str, password: str = PASSWORD) -> None:
     page.goto(live_server + "/sign-in")
     page.get_by_label("Email").fill(email)
-    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_label("Password").fill(password)
     page.get_by_role("button", name="Sign in").click()
     expect(page).to_have_url(live_server + "/")
 
@@ -37,6 +37,28 @@ def test_sign_in_after_setup_and_profile_edit(page: Page, live_server: str) -> N
     page.get_by_role("button", name="Sign out").click()
     expect(page).to_have_url(live_server + "/sign-in")
     sign_in(page, live_server, new_email)
+
+
+def test_sign_in_after_unicode_password_change(
+    page: Page, live_server: str, admin_user: str
+) -> None:
+    sign_in(page, live_server, admin_user)
+    page.goto(live_server + "/account")
+    page.get_by_label("Current password").fill(PASSWORD)
+
+    # B051: 128 code points, but each train takes two UTF-16 units in the browser.
+    password = "🚂é山x" * 32
+    page.context.grant_permissions(["clipboard-write"], origin=live_server)
+    page.evaluate("text => navigator.clipboard.writeText(text)", password)
+    for label in ("New password", "New password again"):
+        field = page.get_by_label(label, exact=True)
+        field.press("Control+v")
+        expect(field).to_have_value(password)
+    page.get_by_role("button", name="Change password").click()
+    expect(page).to_have_url(live_server + "/account?done=password")
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url(live_server + "/sign-in")
+    sign_in(page, live_server, admin_user, password)
 
 
 def test_sign_in_after_cli_recovery(page: Page, live_server: str, database_url: str) -> None:
