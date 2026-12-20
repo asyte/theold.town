@@ -65,7 +65,8 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
     </div>
     <p class="form__hint" data-draw-help hidden>{{ _("To draw, click each corner on the map, then click the first corner or press Enter. To change an area, click it, then drag its corners or the points between them; drag inside it to move it. Escape stops drawing.") }}</p>
     {% endif %}
-    <p class="map-estimate" data-estimate aria-live="polite"
+    <p class="map-estimate" id="tile-areas-estimate" data-estimate aria-live="polite"
+      data-invalid="{{ _('The map could not read the tile areas. Correct the GeoJSON or edit the map to replace the text.') }}"
       data-template="{{ _('About %(size)s MB of map tiles, up to zoom %(zoom)s.', size='{size}', zoom=max_zoom) }}"
       data-empty="{{ _('Draw a tile area to see how large its map tiles will be.') }}">
       {%- if estimate -%}

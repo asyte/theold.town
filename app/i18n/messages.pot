@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 15:42+0000\n"
+"POT-Creation-Date: 2026-12-20 23:36+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1739,6 +1739,12 @@ msgid ""
 "To draw, click each corner on the map, then click the first corner or "
 "press Enter. To change an area, click it, then drag its corners or the "
 "points between them; drag inside it to move it. Escape stops drawing."
+msgstr ""
+
+#: app/templates/admin/municipality_map.html
+msgid ""
+"The map could not read the tile areas. Correct the GeoJSON or edit the "
+"map to replace the text."
 msgstr ""
 
 #: app/templates/admin/municipality_map.html
