@@ -1,7 +1,9 @@
 """Draft metadata, audit history and permission files across municipality boundaries."""
 
 import re
+import sys
 import uuid
+from contextlib import aclosing
 from datetime import date
 from inspect import unwrap
 from unittest.mock import AsyncMock
@@ -10,6 +12,7 @@ import pytest
 from dbsupport import add_municipality
 from httpx import AsyncClient, Response
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_upload import TOWN, client
 from test_web_images import draft, queue
@@ -23,6 +26,7 @@ from app.models.photo import (
     Photograph,
     PhotoMove,
     PhotoStatus,
+    PrivateFileRemoval,
     UsePermission,
     derivatives_allowed,
 )
@@ -357,6 +361,106 @@ async def test_documents(client: AsyncClient, draft: Draft, db_session: AsyncSes
     )
     client.cookies.clear()
     assert (await client.get(url)).is_redirect
+
+
+async def test_remove_document_during_download(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    await save_draft(client, path, {}, files={"documents": ("letter.txt", b"letter")})
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    files = get_storage().namespace("pontiac")
+    async with aclosing(files.stream(doc.storage_key)) as download:
+        assert await anext(download) == b"letter"
+        removed = await save_draft(client, path, {"remove_document": str(doc.id)})
+        assert removed.status_code == 303
+        assert await db_session.scalar(select(PermissionDocument)) is None
+        # Windows denies unlink while the download is open. Linux allows it.
+        if sys.platform == "win32":
+            assert await files.exists(doc.storage_key)
+            assert await db_session.get(PrivateFileRemoval, files.key(doc.storage_key))
+    await unwrap(jobs.reconcile_web_images.run)()
+    assert not await files.exists(doc.storage_key)
+    assert await db_session.scalar(select(PrivateFileRemoval)) is None
+
+
+async def test_retry_document_removal_after_move(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo, asset = draft
+    path = f"/photos/{photo.id}/edit"
+    other = await add_municipality(db_session, "dwight")
+    monkeypatch.setattr(jobs.move_photo, "apply_async", lambda *args, **kwargs: None)
+    await save_draft(
+        client, path, {"municipality_id": str(other.id)}, files={"documents": ("grant", b"grant")}
+    )
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    storage = get_storage()
+    old, new = storage.namespace("pontiac"), storage.namespace("dwight")
+    # The move copied the document but stopped before deleting the source.
+    await new.put(doc.storage_key, b"grant", content_type="application/octet-stream")
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "delete", AsyncMock(side_effect=OSError("offline")))
+        removed = await save_draft(client, path, {"remove_document": str(doc.id)})
+        assert removed.status_code == 303
+    assert set(await db_session.scalars(select(PrivateFileRemoval.key))) == {
+        old.key(doc.storage_key),
+        new.key(doc.storage_key),
+    }
+    await unwrap(jobs.move_photo.run)(str(photo.id))
+    await old.delete(doc.storage_key)  # Already missing by the time the retry runs.
+    await unwrap(jobs.reconcile_web_images.run)()
+    assert await db_session.scalar(select(PrivateFileRemoval)) is None
+    assert not await new.exists(doc.storage_key)
+    assert await new.exists(asset.storage_key)
+
+
+async def test_document_removal_rolls_back_with_edit(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    await save_draft(client, path, {}, files={"documents": ("letter", b"letter")})
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    key = get_storage().namespace("pontiac").key(doc.storage_key)
+    data = {**await edit_fields(client, path), "remove_document": str(doc.id)}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, "commit", AsyncMock(side_effect=RuntimeError("commit failed")))
+        assert (await client.post(path, data=data)).status_code == 500
+    await db_session.flush()
+    assert await db_session.get(PrivateFileRemoval, key)
+    assert await db_session.scalar(select(PermissionDocument)) is None
+    await db_session.rollback()
+    await unwrap(jobs.reconcile_web_images.run)()
+    assert await db_session.scalar(select(PrivateFileRemoval)) is None
+    assert await db_session.scalar(select(PermissionDocument)) is not None
+    assert await get_storage().get(key) == b"letter"
+
+
+async def test_interrupted_cleanup_after_commit(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    await save_draft(client, path, {}, files={"documents": ("letter", b"letter")})
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    key = get_storage().namespace("pontiac").key(doc.storage_key)
+    data = {**await edit_fields(client, path), "remove_document": str(doc.id)}
+    commit = db_session.commit
+
+    async def interrupt_cleanup() -> None:
+        await commit()
+        monkeypatch.setattr(db_session, "commit", AsyncMock(side_effect=SQLAlchemyError()))
+
+    monkeypatch.setattr(db_session, "commit", interrupt_cleanup)
+    assert (await client.post(path, data=data)).status_code == 303
+    assert not await get_storage().exists(key)
+    assert await db_session.get(PrivateFileRemoval, key)
+    monkeypatch.setattr(db_session, "commit", commit)
+    await unwrap(jobs.reconcile_web_images.run)()
+    assert await db_session.scalar(select(PrivateFileRemoval)) is None
 
 
 async def test_move_and_retry(

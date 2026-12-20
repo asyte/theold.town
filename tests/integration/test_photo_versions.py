@@ -3,6 +3,7 @@
 import hashlib
 from datetime import date
 from inspect import unwrap
+from unittest.mock import AsyncMock
 from urllib.parse import urlencode
 
 import pytest
@@ -171,6 +172,50 @@ async def test_defaults_order_and_delete(
             ActivityEntry.entity_id == color.id, ActivityEntry.action == ActivityAction.DELETED
         )
     )
+
+
+@pytest.mark.parametrize("replace", [True, False])
+async def test_retry_retired_image(
+    client: AsyncClient,
+    draft: Draft,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    replace: bool,
+) -> None:
+    photo, original = draft
+    files = get_storage().namespace("pontiac")
+    if replace:
+        retired = original
+    else:
+        assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+        retired = await get_version(db_session, "present_day")
+
+    delete = files.storage.delete
+
+    async def locked(key: str) -> None:
+        if key == files.key(retired.storage_key):
+            raise PermissionError("download in progress")
+        await delete(key)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(files.storage, "delete", locked)
+        if replace:
+            response = await upload(client, photo, "original", {}, old=original)
+        else:
+            response = await client.post(f"/photos/{photo.id}/versions/{retired.id}/delete")
+        assert response.status_code == 303
+        await unwrap(reconcile_web_images.run)()
+        assert await files.exists(retired.storage_key)
+        assert not await files.exists(retired.thumbnail_key)
+
+    retry = AsyncMock(wraps=delete)
+    monkeypatch.setattr(files.storage, "delete", retry)
+    await unwrap(reconcile_web_images.run)()
+    await unwrap(reconcile_web_images.run)()
+    retry.assert_awaited_once_with(files.key(retired.storage_key))
+    assert not await files.exists(retired.storage_key)
+    active = await get_version(db_session, "original")
+    assert await files.exists(active.storage_key) and await files.exists(active.thumbnail_key)
 
 
 async def test_invalid_version_actions(

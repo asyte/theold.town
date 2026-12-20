@@ -1,7 +1,6 @@
 """Stream one scan to temporary disk, then store just the two private WebPs."""
 
 import hashlib
-import logging
 import uuid
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,10 +11,10 @@ import anyio
 
 from app.config import Settings
 from app.images import PreparedImage, prepare_image
+from app.images.removals import discard
 from app.models.photo import ImageAsset, ImageKind
 from app.storage import NamespaceStorage
 
-logger = logging.getLogger(__name__)
 WEBP = "image/webp"
 
 
@@ -48,15 +47,6 @@ async def _store_webp(files: NamespaceStorage, key: str, path: Path) -> str:
 
     await files.put(key, chunks(), content_type=WEBP)
     return digest.hexdigest()
-
-
-async def discard(files: NamespaceStorage, asset: ImageAsset) -> None:
-    """A cleanup failure must not mask a failed upload or undo a committed one."""
-    for key in (asset.storage_key, asset.thumbnail_key):
-        try:
-            await files.delete(key)
-        except Exception:  # Local or S3 backend, including transport errors.
-            logger.exception("Could not remove private image %s", key)
 
 
 @asynccontextmanager
@@ -100,5 +90,7 @@ async def store_image(
             yield asset
         except BaseException:
             with anyio.CancelScope(shield=True):
-                await discard(files, asset)
+                await discard(
+                    files.storage, [files.key(asset.storage_key), files.key(asset.thumbnail_key)]
+                )
             raise

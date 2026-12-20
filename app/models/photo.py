@@ -341,6 +341,17 @@ class PhotoMove(Base):
     source: Mapped[str]
 
 
+class PrivateFileRemoval(Base):
+    """A retired file, including its namespace, until storage confirms deletion."""
+
+    __tablename__ = "private_file_removal"
+    __table_args__ = (
+        CheckConstraint("key ~ '^[^/]+/(originals|thumbs|permissions)/'", name="private_folder"),
+    )
+
+    key: Mapped[str] = mapped_column(String(MAX_KEY_LENGTH), primary_key=True)
+
+
 class WebFileSet(Base):
     """Everything a worker might have written, including interrupted uploads.
 

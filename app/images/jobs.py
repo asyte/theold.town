@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import utc_now
 from app.images import web_images
+from app.images.removals import remove_retired
 from app.jobs import enqueue, job, job_session
 from app.models.municipality import Municipality
 from app.models.photo import (
@@ -19,6 +20,7 @@ from app.models.photo import (
     PermissionDocument,
     Photograph,
     PhotoMove,
+    PrivateFileRemoval,
     WebFileSet,
 )
 from app.storage import IMMUTABLE, NamespaceStorage, get_storage
@@ -230,3 +232,14 @@ async def reconcile_web_images() -> None:
         )
         for key in [*retired, *unfinished]:
             enqueue(update_web_images, str(key), dedupe_key=str(key))
+
+        # Advance past locked files, committing successful deletions in batches.
+        key_column = PrivateFileRemoval.key
+        after = ""
+        while keys := (
+            await db.scalars(
+                select(key_column).where(key_column > after).order_by(key_column).limit(100)
+            )
+        ).all():
+            await remove_retired(db, get_storage(), keys)
+            after = keys[-1]
