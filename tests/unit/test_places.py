@@ -198,6 +198,28 @@ def test_blank_county_code_is_reported() -> None:
         gazetteer.parse_counties(["GEOID|NAME", " |Livingston County"])
 
 
+@pytest.mark.parametrize(
+    ("file", "source", "geoid"),
+    [
+        (gazetteer.PLACES, "places", "0811810"),
+        (gazetteer.SUBDIVISIONS, "county subdivisions", "1710561028"),
+        (gazetteer.COUNTIES, "counties", "17105"),
+    ],
+)
+@pytest.mark.parametrize("suffix", ["", "0000", "X", "\N{FULLWIDTH DIGIT ZERO}"])
+def test_geoid_requires_the_correct_number_of_ascii_digits_for_each_file(
+    tmp_path: Path, file: str, source: str, geoid: str, suffix: str
+) -> None:
+    paths = gazetteer.find_files(GAZETTEER)
+    content = paths[file].read_text(encoding="utf-8")
+    paths[file] = tmp_path / paths[file].name
+    invalid = geoid[:-1] + suffix
+    paths[file].write_text(content.replace(f"|{geoid}|", f"|{invalid}|", 1), encoding="utf-8")
+    error = rf"{source} file, line 2: .*GEOID.*{len(geoid)} ASCII digits"
+    with pytest.raises(gazetteer.GazetteerError, match=error):
+        gazetteer.parse(paths)
+
+
 def _mock(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 

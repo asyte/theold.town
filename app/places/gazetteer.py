@@ -62,6 +62,12 @@ _PLACE_COLUMNS = _COUNTY_COLUMNS | {
     "INTPTLAT",
     "INTPTLONG",
 }
+# Source for error messages, required columns and number of digits in the GEOID.
+_FILE_FORMATS = {
+    PLACES: ("the places file", _PLACE_COLUMNS, 7),
+    SUBDIVISIONS: ("the county subdivisions file", _PLACE_COLUMNS, 10),
+    COUNTIES: ("the counties file", _COUNTY_COLUMNS, 5),
+}
 
 SUBDIVISION_KINDS = frozenset(
     {"township", "charter township", "town", "plantation", "gore", "grant", "purchase", "location"}
@@ -154,7 +160,8 @@ def read_lines(path: Path) -> list[str]:
         raise GazetteerError(f"could not read {path}: {exc}") from exc
 
 
-def _rows(lines: Iterable[str], source: str, required: frozenset[str]) -> Iterator[dict[str, str]]:
+def _rows(lines: Iterable[str], file: str) -> Iterator[dict[str, str]]:
+    source, required, geoid_length = _FILE_FORMATS[file]
     reader = csv.reader(lines, delimiter="|")
     try:
         header = [column.strip() for column in next(reader)]
@@ -169,12 +176,15 @@ def _rows(lines: Iterable[str], source: str, required: frozenset[str]) -> Iterat
         if len(values) != len(header):
             raise GazetteerError(f"{source}, line {line_number}: expected {len(header)} columns")
         row = {key: value.strip() for key, value in zip(header, values, strict=True)}
-        if not row["GEOID"]:
+        geoid = row["GEOID"]
+        if not geoid:
             raise GazetteerError(f"{source}, line {line_number}: missing GEOID")
-        if not row["NAME"]:
+        if len(geoid) != geoid_length or not geoid.isascii() or not geoid.isdigit():
             raise GazetteerError(
-                f"{source}, line {line_number}: missing NAME for GEOID {row['GEOID']}"
+                f"{source}, line {line_number}: GEOID must have {geoid_length} ASCII digits"
             )
+        if not row["NAME"]:
+            raise GazetteerError(f"{source}, line {line_number}: missing NAME for GEOID {geoid}")
         yield row
 
 
@@ -200,7 +210,7 @@ def fold(text: str) -> str:
 
 def parse_counties(lines: Iterable[str]) -> dict[str, str]:
     """County names by their 5-digit GEOID."""
-    rows = _rows(lines, "the counties file", _COUNTY_COLUMNS)
+    rows = _rows(lines, COUNTIES)
     return {row["GEOID"]: row["NAME"] for row in rows}
 
 
@@ -228,7 +238,7 @@ def _row(
 def parse_places(lines: Iterable[str]) -> list[dict[str, Any]]:
     """The places to keep, as `place` rows."""
     found = []
-    for row in _rows(lines, "the places file", _PLACE_COLUMNS):
+    for row in _rows(lines, PLACES):
         if row["FUNCSTAT"] in _SKIPPED_PLACE_STATUS or row["USPS"] not in STATE_NAMES:
             continue
         name, kind = split_kind(row["NAME"])
@@ -242,7 +252,7 @@ def parse_subdivisions(
     """The county subdivisions to keep, as `place` rows. `place_codes` are the
     places' ANSI codes: a subdivision with one of them repeats that place."""
     found = []
-    for row in _rows(lines, "the county subdivisions file", _PLACE_COLUMNS):
+    for row in _rows(lines, SUBDIVISIONS):
         if (
             row["FUNCSTAT"] in _SKIPPED_SUBDIVISION_STATUS
             or row["USPS"] not in STATE_NAMES
@@ -275,7 +285,7 @@ def parse(paths: dict[str, Path]) -> list[dict[str, Any]]:
     places = parse_places(place_lines)
     if not places:
         raise GazetteerError("the places file holds no places")
-    place_codes = {row["ANSICODE"] for row in _rows(place_lines, "the places file", _PLACE_COLUMNS)}
+    place_codes = {row["ANSICODE"] for row in _rows(place_lines, PLACES)}
     counties = parse_counties(read_lines(paths[COUNTIES]))
     if not counties:
         raise GazetteerError("the counties file holds no counties")
