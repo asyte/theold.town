@@ -35,6 +35,7 @@ from app.models.security_event import SecurityEvent, SecurityEventKind, Security
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 from app.places import gazetteer
+from app.places.search import search_places
 
 EMAIL = "admin@example.org"
 PASSWORD = "plum orchard by the mill race"
@@ -492,3 +493,20 @@ def test_header_only_refresh_preserves_places_and_labels(
     assert result.exit_code == 1
     assert f"Nothing imported: the {source} file holds no" in result.output
     assert db(labels) == before
+
+
+def test_refresh_with_a_lost_leading_zero_preserves_search_results(db: Run, tmp_path: Path) -> None:
+    async def find_city(session: AsyncSession) -> list[str]:
+        return [place.geoid for place in await search_places(session, "canon city")]
+
+    assert invoke("places", "import", "--from", str(GAZETTEER)).exit_code == 0
+    folder = shutil.copytree(GAZETTEER, tmp_path / "refresh")
+    path = gazetteer.find_files(folder)[gazetteer.PLACES]
+    content = path.read_text(encoding="utf-8")
+    path.write_text(content.replace("|0811810|", "|811810|", 1), encoding="utf-8")
+
+    result = invoke("places", "import", "--from", str(folder))
+    assert result.exit_code == 1
+    assert "Nothing imported: the places file, line 2" in result.output
+    assert count_places(db) == 12
+    assert db(find_city) == ["0811810"]
