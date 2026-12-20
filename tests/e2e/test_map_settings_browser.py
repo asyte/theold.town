@@ -110,6 +110,77 @@ def pontiac(database_url: str) -> dict[str, Any]:
     return found[0]
 
 
+def draw_square(page: Page) -> None:
+    # A square around the centre of the map, corner by corner, closed on the first.
+    draw = page.get_by_role("button", name="Draw an area")
+    draw.click()
+    expect(draw).to_have_attribute("aria-pressed", "true")
+    # The whole map in the window, so focusing it on the first click scrolls nothing.
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    page.locator("[data-map]").scroll_into_view_if_needed()
+    box = page.locator("[data-map] canvas").bounding_box()
+    assert box is not None
+    middle_x, middle_y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    corners = [(-80, -60), (80, -60), (80, 60), (-80, 60), (-80, -60)]
+    for dx, dy in corners:
+        # Moved there first, as a hand would: Terra Draw follows the pointer.
+        page.mouse.move(middle_x + dx, middle_y + dy, steps=5)
+        page.mouse.click(middle_x + dx, middle_y + dy)
+        page.wait_for_timeout(300)
+
+
+def test_drawing_after_invalid_geojson(
+    signed_in: Page, live_server: str, database_url: str
+) -> None:
+    page = signed_in
+    problems: list[str] = []
+    page.on("pageerror", lambda error: problems.append(str(error)))
+    page.goto(live_server + map_settings.map_path(pontiac(database_url)["id"]))
+    expect(page.locator("[data-map-settings]")).to_have_attribute(
+        "data-draw-ready", "true", timeout=30_000
+    )
+    page.get_by_text("The tile areas as GeoJSON").click()
+    field = page.locator("#tile-areas")
+    estimate = page.locator("[data-estimate]")
+    malformed = '{"type":"Polygon","coordinates":[[-88,40],[-88,41],[-87,40],[-88,40]]}'
+    field.fill(malformed)
+    field.blur()
+    expect(field).to_have_value(malformed)
+    expect(field).to_have_attribute("aria-invalid", "true")
+    expect(field).to_have_attribute("aria-errormessage", "tile-areas-estimate")
+    expect(estimate).to_contain_text("Correct the GeoJSON")
+
+    draw_square(page)
+    expect(field).to_have_value(re.compile(r'^\{"type":"MultiPolygon"'))
+    drawn = json.loads(field.input_value())
+    assert len(drawn["coordinates"]) == 1 and len(drawn["coordinates"][0][0]) == 5
+    assert field.get_attribute("aria-invalid") is None
+    expect(estimate).to_contain_text("MB of map tiles")
+
+    # Even a partly readable paste must leave the square available for editing.
+    other = json.loads(malformed)["coordinates"]
+    for bad_ring in ([], [*other[:2], None, other[-1]], [[-88, "40"], *other[1:]]):
+        pasted = json.dumps({"type": "MultiPolygon", "coordinates": [[other], [bad_ring]]})
+        field.fill(pasted)
+        field.blur()
+        expect(field).to_have_value(pasted)
+        expect(field).to_have_attribute("aria-invalid", "true")
+    page.get_by_role("button", name="Change an area").click()
+    page.locator("[data-map] canvas").click()
+    page.get_by_role("button", name="Delete the selected area").click()
+    expect(field).to_have_value("")
+    assert field.get_attribute("aria-invalid") is None
+
+    field.fill("{")
+    field.blur()
+    expect(field).to_have_attribute("aria-invalid", "true")
+    field.fill(json.dumps({"type": "Polygon", "coordinates": [other]}))
+    field.blur()
+    assert field.get_attribute("aria-invalid") is None
+    expect(estimate).to_contain_text("MB of map tiles")
+    assert problems == []
+
+
 def test_drawing_a_tile_area_and_saving_it(
     signed_in: Page,
     live_server: str,
@@ -138,22 +209,7 @@ def test_drawing_a_tile_area_and_saving_it(
     results = axe.run(page)
     assert results.violations_count == 0, results.generate_report()
 
-    # A square around the centre of the map, corner by corner, closed on the first.
-    draw = page.get_by_role("button", name="Draw an area")
-    draw.click()
-    expect(draw).to_have_attribute("aria-pressed", "true")
-    # The whole map in the window, so focusing it on the first click scrolls nothing.
-    page.set_viewport_size({"width": 1280, "height": 1000})
-    page.locator("[data-map]").scroll_into_view_if_needed()
-    box = page.locator("[data-map] canvas").bounding_box()
-    assert box is not None
-    middle_x, middle_y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-    corners = [(-80, -60), (80, -60), (80, 60), (-80, 60), (-80, -60)]
-    for dx, dy in corners:
-        # Moved there first, as a hand would: Terra Draw follows the pointer.
-        page.mouse.move(middle_x + dx, middle_y + dy, steps=5)
-        page.mouse.click(middle_x + dx, middle_y + dy)
-        page.wait_for_timeout(300)
+    draw_square(page)
 
     field = page.locator("#tile-areas")
     expect(field).to_have_value(re.compile(r'^\{"type":"MultiPolygon"'))

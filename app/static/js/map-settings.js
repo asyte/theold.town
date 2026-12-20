@@ -33,18 +33,35 @@ function round(value) {
   return Math.round(value * scale) / scale;
 }
 
-// The outer rings of a GeoJSON Polygon or MultiPolygon given as text; [] if it
-// cannot be read.
+function validRing(ring) {
+  if (!Array.isArray(ring) || ring.length < 4) return false;
+  for (const position of ring) {
+    if (!Array.isArray(position)) return false;
+    const [lng, lat] = position;
+    if (!Number.isFinite(lng) || Math.abs(lng) > 180 || !Number.isFinite(lat) || Math.abs(lat) > 90) return false;
+  }
+  const last = ring[ring.length - 1];
+  return ring[0][0] === last[0] && ring[0][1] === last[1];
+}
+
+// A blank field clears the map. Reject a malformed paste as a whole so it
+// cannot replace the previous drawing with only part of a MultiPolygon.
 function outerRings(text) {
+  if (!text.trim()) return [];
   let geometry;
   try {
     geometry = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
-  if (!geometry || !Array.isArray(geometry.coordinates)) return [];
-  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
-  return polygons.filter((polygon) => Array.isArray(polygon) && Array.isArray(polygon[0])).map((polygon) => polygon[0]);
+  if (!geometry || !Array.isArray(geometry.coordinates)) return null;
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  if (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon") return null;
+  if (!polygons.length) return null;
+  for (const polygon of polygons) {
+    if (!Array.isArray(polygon) || !polygon.length || !polygon.every(validRing)) return null;
+  }
+  return polygons.map((polygon) => polygon[0]);
 }
 
 // The estimate, as in app/tiles/estimate.py.
@@ -150,12 +167,22 @@ async function setUp(container, map) {
   let loading = false;
   // Selection also fires change events for properties and handles. Compare only
   // completed outer rings, since the original field can contain holes and more digits.
-  let lastDrawing;
+  let lastDrawing = "";
   // Rings Terra Draw refused to load (it checks shapes): kept as they are, so a
   // change elsewhere does not drop them.
   let kept = [];
 
   function showEstimate(rings) {
+    if (rings === null) {
+      estimate.textContent = estimate.dataset.invalid;
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-errormessage", estimate.id);
+      return;
+    }
+    if (field.hasAttribute("aria-errormessage")) {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-errormessage");
+    }
     if (rings.length === 0) {
       estimate.textContent = estimate.dataset.empty;
       return;
@@ -165,20 +192,26 @@ async function setUp(container, map) {
   }
 
   function load(text) {
-    loading = true;
-    draw.clear();
-    const features = outerRings(text).map((ring) => ({
+    const rings = outerRings(text);
+    showEstimate(rings);
+    if (rings === null) return [];
+    const features = rings.map((ring) => ({
       id: draw.getFeatureId(),
       type: "Feature",
       geometry: { type: "Polygon", coordinates: [ring.map(([lng, lat]) => [round(lng), round(lat)])] },
       properties: { mode: "polygon" },
     }));
-    const results = draw.addFeatures(features);
-    kept = features.filter((_feature, index) => !results[index]?.valid).map((feature) => feature.geometry.coordinates[0]);
-    lastDrawing = serialize(drawnRings());
-    deleteButton.disabled = true;
-    loading = false;
-    showEstimate(outerRings(text));
+    loading = true;
+    try {
+      draw.clear();
+      const results = draw.addFeatures(features);
+      kept = features.filter((_feature, index) => !results[index]?.valid).map((feature) => feature.geometry.coordinates[0]);
+      lastDrawing = serialize(drawnRings());
+      deleteButton.disabled = true;
+    } finally {
+      loading = false;
+    }
+    return rings;
   }
 
   function drawnRings() {
@@ -234,8 +267,7 @@ async function setUp(container, map) {
     if (event.key === "Escape" && draw.getMode() === "polygon") setMode("static");
   });
 
-  load(field.value);
-  const rings = outerRings(field.value);
+  const rings = load(field.value);
   if (!data.savedView && rings.length) map.fitBounds(bounds(rings), { padding: 32, animate: false });
 
   const useView = document.querySelector("[data-use-view]");
