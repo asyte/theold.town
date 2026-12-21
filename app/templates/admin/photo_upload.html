@@ -1,4 +1,7 @@
 {% extends "admin/base.html" %}
+{% if replace %}
+{% set post_return_url = "/photos/" ~ photo.id ~ "/replace?version=" ~ replace.id %}
+{% endif %}
 {% from "admin/macros.html" import input, select, checkbox, button with context %}
 {% set heading = _("Replace image") if replace else (_("Add version") if photo else _("New photo")) %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
