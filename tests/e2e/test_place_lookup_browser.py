@@ -152,8 +152,32 @@ def test_typing_pont_and_creating_pontiac_from_its_outline(
     assert found == [(BoundarySource.TIGERWEB, "2665440", TilesStatus.PENDING, 11)]
 
 
-@pytest.mark.parametrize("change", ["country", "name"])
-def test_changing_the_search_discards_keyboard_suggestions(
+def test_tabbing_to_search_cancels_the_pending_lookup(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.clock.install(time=datetime(2026, 12, 19, tzinfo=UTC))
+    page.goto(live_server + "/municipalities/new")
+    page.clock.pause_at(datetime(2026, 12, 19, 0, 1, tzinfo=UTC))
+    page.evaluate("""() => {
+        const fetch = window.fetch;
+        window.lookups = [];
+        window.fetch = (url, options) => {
+            if (url.startsWith("/places/search")) window.lookups.push(url);
+            return fetch(url, options);
+        };
+    }""")
+    name = page.get_by_role("combobox", name="Name")
+    name.fill("Pont")
+    name.press("Tab")
+    page.clock.fast_forward(500)
+
+    expect(page.get_by_role("button", name="Search")).to_be_focused()
+    assert page.evaluate("window.lookups") == []
+    expect(name).to_have_attribute("aria-expanded", "false")
+    expect(page.get_by_role("listbox")).to_be_hidden()
+
+
+@pytest.mark.parametrize("change", ["country", "name", "blur"])
+def test_only_an_unchanged_search_can_reopen_keyboard_suggestions(
     signed_in: Page, live_server: str, change: str
 ) -> None:
     page = signed_in
@@ -166,6 +190,13 @@ def test_changing_the_search_discards_keyboard_suggestions(
     name.press("ArrowDown")
     expect(suggestions.get_by_role("option").first).to_have_attribute("aria-selected", "true")
 
+    if change == "blur":
+        name.press("Tab")
+        expect(suggestions).to_be_hidden()
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("ArrowDown")
+        expect(suggestions.get_by_role("option", selected=True)).to_contain_text("Pontiac")
+        return
     if change == "country":
         page.get_by_label("Country").select_option("FR")
     else:
@@ -177,7 +208,7 @@ def test_changing_the_search_discards_keyboard_suggestions(
     expect(page.locator("[data-place-search] [role=option]")).to_have_count(0)
 
 
-@pytest.mark.parametrize("change", ["country", "name"])
+@pytest.mark.parametrize("change", ["country", "name", "blur"])
 def test_a_late_response_cannot_restore_old_suggestions(
     signed_in: Page, live_server: str, change: str
 ) -> None:
@@ -200,13 +231,24 @@ def test_a_late_response_cannot_restore_old_suggestions(
     name.fill("Pont")
     page.wait_for_function("() => !!window.finishPont")
     suggestions = page.get_by_role("listbox", name="Suggested places")
-    if change == "country":
+    if change == "blur":
+        name.press("Tab")
+    elif change == "country":
         page.get_by_label("Country").select_option("FR")
     else:
         name.fill("Ink")
         expect(suggestions).to_contain_text("Inkster")
 
     page.evaluate("window.finishPont()")
+    if change == "blur":
+        search = page.get_by_role("button", name="Search")
+        expect(search).to_be_focused()
+        expect(name).to_have_attribute("aria-expanded", "false")
+        expect(suggestions).to_be_hidden()
+        expect(page.locator("[data-place-search-status]")).to_be_empty()
+        search.click()
+        expect(page.get_by_role("heading", name="Places found")).to_be_visible()
+        return
     name.press("ArrowDown")
     if change == "country":
         expect(suggestions).to_be_hidden()

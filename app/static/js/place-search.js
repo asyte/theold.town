@@ -36,17 +36,17 @@ function setUp(container) {
   const isUS = () => !country || country.value === "US";
 
   function close() {
+    window.clearTimeout(timer);
+    request?.abort();
+    request = null;
     list.hidden = true;
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     active = -1;
   }
 
-  // Escape and blur allow ArrowDown to reopen the same search. Edits invalidate it.
+  // Escape and blur keep completed results for ArrowDown. Edits invalidate them.
   function resetSearch() {
-    window.clearTimeout(timer);
-    request?.abort();
-    request = null;
     close();
     results = [];
     list.replaceChildren();
