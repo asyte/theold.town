@@ -127,7 +127,7 @@ markupsafe==3.0.4
     #   mako
 mdurl==0.1.2
     # via markdown-it-py
-multidict==6.9.1
+multidict==7.3.0
     # via
     #   aiobotocore
     #   aiohttp
