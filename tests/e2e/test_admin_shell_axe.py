@@ -182,6 +182,39 @@ def test_stacked_tables_keep_their_labels(
                 expect(row.locator("ins")).to_have_text("Pontiac")
 
 
+def test_activity_filters_fit_a_phone_with_long_options(
+    signed_in: Page, live_server: str, database_url: str, admin_user: str
+) -> None:
+    town_name = "M" * 100
+    actor_name = "A" * 100
+
+    async def add(db: AsyncSession) -> None:
+        town = await add_municipality(db, "long-name")
+        town.name = town_name
+        actor = (await db.scalars(select(User).where(User.email == admin_user))).one()
+        actor.display_name = actor_name
+        db.add(
+            ActivityEntry(
+                actor_id=actor.id,
+                action=ActivityAction.CREATED,
+                entity_type="municipality",
+                entity_id=town.id,
+                municipality_id=town.id,
+            )
+        )
+
+    run_db(database_url, add)
+    page = signed_in
+    page.goto(live_server + "/activity")
+    filters = page.get_by_role("form", name="Filter the activity log")
+    for width in (320, 375):
+        page.set_viewport_size({"width": width, "height": 800})
+        for town, actor in [("All", "Anyone"), (town_name, actor_name)]:
+            filters.get_by_label("Municipality").select_option(label=town)
+            filters.get_by_label("Who").select_option(label=actor)
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
 def test_the_activity_log_with_a_filter_error(signed_in: Page, live_server: str) -> None:
     page = signed_in
     page.goto(live_server + "/activity?from=yesterday")
