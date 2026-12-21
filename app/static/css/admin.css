@@ -334,6 +334,15 @@
   margin-block-end: var(--space-3);
 }
 
+/* A long option can set the field's minimum width even when "All" is selected. */
+.filter-form .form__field {
+  min-width: 0;
+}
+
+.filter-form select {
+  max-width: 100%;
+}
+
 .filter-form__actions {
   display: flex;
   gap: var(--space-3);
