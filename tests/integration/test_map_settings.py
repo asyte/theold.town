@@ -610,6 +610,33 @@ async def test_unusable_areas_are_refused(
     assert queued == []
 
 
+@pytest.mark.parametrize(
+    "longitude", ["1e309", "9" * 320, "181"], ids=["infinity", "large-integer", "out-of-range"]
+)
+async def test_invalid_longitude_keeps_the_text_without_estimating_tiles(
+    signed_in: AsyncClient,
+    db_session: AsyncSession,
+    pontiac: Municipality,
+    queued: list[Any],
+    longitude: str,
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    before = await geometry(db_session, pontiac.id)
+    activity = await entries(db_session, pontiac.id)
+    queued.clear()
+
+    # Paste the number literally so 1e309 reaches the form as valid JSON.
+    areas = json.dumps(DOWNTOWN).replace("-88.62", longitude)
+    response = await save(signed_in, pontiac, areas, zoom="12")
+    assert response.status_code == 400
+    assert field_errors(response.text, "tile-areas")
+    assert shown_areas(response) == areas
+    assert ">About " not in response.text
+    assert await geometry(db_session, pontiac.id) == before
+    assert await entries(db_session, pontiac.id) == activity
+    assert queued == []
+
+
 @pytest.mark.parametrize("kind", [[], {}])
 async def test_invalid_geojson_type_redisplays_the_saved_map(
     signed_in: AsyncClient,
