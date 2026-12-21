@@ -525,7 +525,7 @@
   border: 2px dashed #2b2b2b;
 }
 
-.map-tools {
+.map-tools:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);

@@ -22,7 +22,7 @@ import pytest
 from axe_playwright_python.sync_playwright import Axe
 from conftest import PASSWORD, in_thread, run_db
 from geoalchemy2 import WKTElement
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, expect
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -129,6 +129,28 @@ def draw_square(page: Page) -> None:
         page.wait_for_timeout(300)
 
 
+@pytest.mark.parametrize("javascript", [False, True], ids=["no-script", "terra-draw-fails"])
+def test_map_settings_without_drawing_tools(
+    browser: Browser, signed_in: Page, live_server: str, database_url: str, javascript: bool
+) -> None:
+    with browser.new_context(
+        java_script_enabled=javascript,
+        storage_state=signed_in.context.storage_state(),
+        viewport={"width": 320, "height": 640},
+    ) as context:
+        page = context.new_page()
+        if javascript:
+            page.route("**/terra-draw-*/index.js*", lambda route: route.abort())
+        page.goto(live_server + map_settings.map_path(pontiac(database_url)["id"]))
+        if javascript:
+            expect(page.locator("[data-map-settings]")).to_have_attribute(
+                "data-draw-error", re.compile(".+"), timeout=30_000
+            )
+        expect(page.locator("[data-draw-tools]")).to_have_css("display", "none")
+        page.get_by_text("The tile areas as GeoJSON").click()
+        expect(page.locator("#tile-areas")).to_be_editable()
+
+
 def test_drawing_after_invalid_geojson(
     signed_in: Page, live_server: str, database_url: str
 ) -> None:
@@ -202,6 +224,7 @@ def test_drawing_a_tile_area_and_saving_it(
     expect(page.get_by_role("heading", name="Map settings of Pontiac")).to_be_visible()
     tools = page.locator("[data-map-settings]")
     expect(tools).to_have_attribute("data-draw-ready", "true", timeout=30_000)
+    expect(page.locator("[data-draw-tools]")).to_have_css("display", "flex")
     assert page.locator("[data-map]").get_attribute("data-map-error") is None
     assert tools.get_attribute("data-draw-error") is None
     estimate = page.locator("[data-estimate]")
