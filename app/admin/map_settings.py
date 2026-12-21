@@ -56,6 +56,7 @@ from app.places.boundary import (
     MAX_OUTLINE_LENGTH,
     VIEW_MAX_ZOOM,
     clean_outline,
+    is_outline,
     polygon_geometry,
     view_bounds,
     view_meets_areas,
@@ -155,13 +156,11 @@ def _parse(geojson: str) -> dict[str, Any] | None:
 
 def _estimate(request: Request, settings: Settings, geojson: str) -> str | None:
     """The estimated size of the tiles for `geojson`, in the page's language."""
-    geometry = polygon_geometry(_parse(geojson)) if geojson else None
-    if geometry is None:
+    geometry = _parse(geojson) if geojson else None
+    # An error page can still contain the rejected coordinates for correction.
+    if not is_outline(geometry, allow_repair=True):
         return None
-    try:
-        _tiles, size = estimate_bytes(geometry, settings.tiles_max_zoom)
-    except (KeyError, IndexError, TypeError, ValueError):
-        return None
+    _tiles, size = estimate_bytes(geometry, settings.tiles_max_zoom)
     return format_decimal(size / 1e6, "#,##0.0", locale=page_locale(request))
 
 
