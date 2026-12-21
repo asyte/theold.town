@@ -426,6 +426,39 @@ async def test_switch_after_photo_publish_error(
 
 
 @pytest.mark.usefixtures("municipalities")
+@pytest.mark.parametrize("kind", [ImageKind.ORIGINAL, ImageKind.COLORIZED])
+async def test_switch_keeps_the_replacement_target(
+    client: AsyncClient, admin: User, db_session: AsyncSession, kind: ImageKind
+) -> None:
+    photo = Photograph(municipality_id=PONTIAC.id)
+    db_session.add(photo)
+    await db_session.flush()
+    original = _asset(photo, ImageKind.ORIGINAL)
+    colorized = _asset(photo, ImageKind.COLORIZED)
+    db_session.add_all([original, colorized])
+    await db_session.commit()
+    await sign_in(client, admin)
+
+    path = f"/photos/{photo.id}/replace"
+    target = original if kind == ImageKind.ORIGINAL else colorized
+    confirmation = await client.get(path if target is original else f"{path}?version={target.id}")
+    field = f'name="asset_id" value="{target.id}"'
+    assert field in confirmation.text
+    upload = await client.post(
+        path, data={"csrf_token": csrf_token(confirmation.text), "asset_id": str(target.id)}
+    )
+    assert upload.status_code == 200
+
+    returned = await client.post(
+        "/municipality", data=switch_form(upload.text, DWIGHT), follow_redirects=True
+    )
+    assert returned.status_code == 200
+    assert returned.url.params["version"] == str(target.id)
+    assert f'<option value="{DWIGHT.id}" selected>Dwight</option>' in returned.text
+    assert field in returned.text
+
+
+@pytest.mark.usefixtures("municipalities")
 @pytest.mark.parametrize("value", [str(uuid.uuid4()), "not-an-id"])
 async def test_switching_to_a_municipality_not_offered_is_not_found(
     client: AsyncClient, db_session: AsyncSession, admin: User, value: str
