@@ -46,9 +46,9 @@ babel==2.19.0
     # via theold-town (pyproject.toml)
 billiard==4.3.2
     # via celery
-boto3==1.40.61
+boto3==1.45.3
     # via aiobotocore
-botocore==1.40.61
+botocore==1.45.3
     # via
     #   aiobotocore
     #   boto3
@@ -81,7 +81,7 @@ colorama==0.4.6
     # via
     #   theold-town (pyproject.toml)
     #   typer
-fastapi==0.168.0
+fastapi==0.168.3
     # via theold-town (pyproject.toml)
 frozenlist==1.8.0
     # via
@@ -117,7 +117,7 @@ kombu==5.7.0
     # via celery
 mako==1.4.3
     # via alembic
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via
     #   rich
     #   theold-town (pyproject.toml)
@@ -134,9 +134,9 @@ multidict==6.9.1
     #   yarl
 nh3==0.3.8
     # via theold-town (pyproject.toml)
-opentelemetry-api==1.46.1
+opentelemetry-api==1.46.2
     # via fastapi
-packaging==26.3
+packaging==26.4
     # via
     #   geoalchemy2
     #   kombu
@@ -168,19 +168,19 @@ python-dotenv==1.2.4
     # via
     #   pydantic-settings
     #   theold-town (pyproject.toml)
-python-multipart==0.0.34
+python-multipart==0.0.36
     # via theold-town (pyproject.toml)
 pyvips==3.2.0
     # via theold-town (pyproject.toml)
 pyvips-binary==8.18.8
     # via pyvips
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via theold-town (pyproject.toml)
-redis==8.2.0
+redis==8.2.1
     # via kombu
 rich==15.0.0
     # via typer
-s3transfer==0.14.0
+s3transfer==0.19.4
     # via boto3
 shellingham==1.5.4
     # via typer
@@ -193,7 +193,7 @@ sqlalchemy==2.1.10
     #   theold-town (pyproject.toml)
 starlette==1.10.0
     # via fastapi
-typer==0.29.3
+typer==0.29.4
     # via theold-town (pyproject.toml)
 typing-extensions==4.16.0
     # via
@@ -221,9 +221,9 @@ tzdata==2026.6
     #   tzlocal
 tzlocal==5.4.5
     # via celery
-urllib3==2.8.0
+urllib3==2.8.1
     # via botocore
-uvicorn==0.57.0
+uvicorn==0.58.0
     # via theold-town (pyproject.toml)
 vine==5.1.0
     # via
