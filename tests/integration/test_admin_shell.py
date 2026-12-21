@@ -104,6 +104,10 @@ def app_with_test_routes(db_session: AsyncSession) -> FastAPI:
     async def current(request: Request) -> PlainTextResponse:
         return PlainTextResponse(str(current_municipality_id(request)))
 
+    @app.get("/test/fragment")
+    async def fragment() -> HTMLResponse:
+        return HTMLResponse("<p>Fragment</p>")
+
     @app.get("/test/confirm")
     async def confirm(request: Request) -> HTMLResponse:
         return confirmation_page(
@@ -116,6 +120,15 @@ def app_with_test_routes(db_session: AsyncSession) -> FastAPI:
             cancel_url="/photos/1",
             fields={"photo": "1"},
         )
+
+    @app.get("/test/another-save")
+    async def another_save(
+        request: Request, db: Annotated[AsyncSession, Depends(get_session)]
+    ) -> HTMLResponse:
+        page = await confirm(request)
+        flash(request, "Later save")
+        await db.commit()
+        return page
 
     return app
 
@@ -249,6 +262,23 @@ async def test_a_flash_is_shown_once_on_the_next_page(
     assert '<div class="flash-messages" role="status" data-announce>' in page
     assert '<p class="flash flash--success">Photo &lt;b&gt;saved&lt;/b&gt;.</p>' in page
     assert await flashes_on_session(db_session) == []
+    assert "flash--success" not in (await client.get("/")).text
+
+
+async def test_only_the_status_region_takes_queued_messages(
+    client: AsyncClient, admin: User
+) -> None:
+    await sign_in(client, admin)
+    for text in ("First save", "Second save"):
+        assert (await client.get("/test/flash", params={"text": text})).status_code == 303
+    assert (await client.get("/test/fragment")).text == "<p>Fragment</p>"
+
+    page = (await client.get("/test/another-save")).text
+    assert page.count("First save") == page.count("Second save") == 1
+    assert page.index("First save") < page.index("Second save")
+    assert "Later save" not in page
+    later = (await client.get("/")).text
+    assert later.count("flash--success") == 1 and "Later save" in later
     assert "flash--success" not in (await client.get("/")).text
 
 

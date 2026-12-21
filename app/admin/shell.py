@@ -10,8 +10,8 @@
 - **Flash messages.** `flash(request, text)` keeps a message on the session, to be
   shown on the next page the browser opens (usually the one a form post redirects
   to). It is saved with the caller's commit, so a change rolled back leaves no
-  message. `app/auth/sessions.py` takes the messages off the session on the next
-  GET; `admin/base.html` shows them in a `role="status"` region.
+  message. `show_flashes` clears the messages only after a GET renders the
+  `role="status"` region in `admin/base.html`.
 - **Confirmation pages.** A destructive action is a POST from a page that says what
   will happen (`confirmation_page`), never a JavaScript `confirm()`.
 
@@ -21,7 +21,7 @@ Jinja macros in `app/templates/admin/macros.html`.
 
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -139,6 +139,39 @@ def flash(request: Request, text: str, kind: FlashKind = "success") -> None:
         return
     # A new list, so SQLAlchemy sees the change.
     session.flashes = [*(session.flashes or []), {"kind": kind, "text": text}]
+
+
+async def show_flashes(
+    request: Request, db: Annotated[AsyncSession, Depends(get_session)]
+) -> AsyncIterator[None]:
+    """Only a rendered admin page takes messages. A refused POST keeps them too."""
+    session: UserSession | None = getattr(request.state, "user_session", None)
+    if request.method != "GET" or session is None or not session.flashes:
+        yield
+        return
+
+    pending = session.flashes
+    shown = False
+
+    def take_flashes() -> list[dict[str, str]]:
+        nonlocal shown
+        shown = True
+        return pending
+
+    request.state.take_flashes = take_flashes
+    try:
+        yield
+    finally:
+        del request.state.take_flashes
+
+    if not shown:
+        return
+    # Another tab may have saved a change while this page was rendering.
+    # Remove only the messages the page showed, keeping any appended since.
+    current = await db.get(UserSession, session.id, with_for_update=True, populate_existing=True)
+    if current and current.flashes and current.flashes[: len(pending)] == pending:
+        current.flashes = current.flashes[len(pending) :] or None
+        await db.commit()
 
 
 def confirmation_page(

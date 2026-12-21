@@ -67,7 +67,12 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(admin_guard), Depends(admin_shell.load_shell)],
+        dependencies=[
+            Depends(admin_guard),
+            Depends(admin_shell.load_shell),
+            # Clear messages after rendering, before the browser can request another page.
+            Depends(admin_shell.show_flashes, scope="function"),
+        ],
     )
     if settings is None:
         settings = get_settings()
