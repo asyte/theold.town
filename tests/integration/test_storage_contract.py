@@ -316,6 +316,28 @@ async def test_purge_without_a_cdn_does_nothing(storage: Storage) -> None:
 # --- Local disk only --------------------------------------------------------------
 
 
+async def test_local_metadata_at_filename_limit(local_storage: LocalStorage) -> None:
+    # The longest name is also the legacy metadata filename for the shortest.
+    prefix = "pontiac/web/" + "a" * 250
+    meta = local_storage.area_root(Area.PUBLIC) / ".meta"
+    objects = {
+        prefix: (b"short", "image/png"),
+        prefix + "b": (b"long", "image/webp"),
+        prefix + ".json": (b"longest", "image/jpeg"),
+    }
+    for key, (data, content_type) in objects.items():
+        await local_storage.put(key, data, content_type=content_type, cache_control=IMMUTABLE)
+    assert (meta / (prefix + ".json")).is_file()
+
+    for key, (data, content_type) in objects.items():
+        assert await local_storage.get(key) == data
+        info = await local_storage.head(key)
+        assert (info.content_type, info.cache_control) == (content_type, IMMUTABLE)
+        await local_storage.delete(key)
+        assert not await local_storage.exists(key)
+    assert not any(path.is_file() for path in meta.rglob("*"))
+
+
 async def test_long_original_metadata_path(tmp_path: Path) -> None:
     # With an 88-character root the object path is 249 characters and the JSON
     # path is 260. A longer pytest temporary directory exercises the same limit.

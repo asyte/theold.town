@@ -83,8 +83,14 @@ class LocalStorage(Storage):
         return self._inside(self.area_root(key.area), *key.parts)
 
     def _meta_path(self, key: Key) -> Path:
+        root = self.area_root(key.area) / _META
         parts = key.parts
-        return self._inside(self.area_root(key.area) / _META, *parts[:-1], parts[-1] + ".json")
+        filename = parts[-1] + ".json"
+        if len(filename) > 255:
+            # Keep the full key without a suffix. No namespace can be named
+            # .long, so these records cannot collide with existing JSON files.
+            return self._inside(root, ".long", *parts)
+        return self._inside(root, *parts[:-1], filename)
 
     # --- Storage -------------------------------------------------------------
 
