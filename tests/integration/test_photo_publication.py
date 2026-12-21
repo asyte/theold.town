@@ -224,6 +224,48 @@ async def test_every_colorization_needs_label_and_review(
     assert set(queue) == {str(asset.id) for asset in (original, first, second)}
 
 
+async def test_private_permission_after_publication(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = ready
+    path = f"/photos/{photo.id}"
+    grant = {
+        "rights_status": "in_copyright_with_permission",
+        "basis": "permission_granted",
+        "granted_by": "Station museum",
+        "granted_on": "2025-01-01",
+        "scope": "display_only",
+        "notes": "Private <note>",
+    }
+    saved = await save_draft(
+        client, path + "/edit", grant, files={"documents": ("letter.txt", b"grant")}
+    )
+    assert saved.status_code == 303
+    document = f"{path}/documents/{photo.use_permission.documents[0].id}"
+    assert document in (await client.get(path + "/edit")).text
+    assert document not in (await client.get(path)).text
+    user = (await db_session.scalars(select(User))).one()
+    other = await add_municipality(db_session, "dwight")
+    for action in ("publish", "unpublish", "archive"):
+        assert (await client.post(f"{path}/{action}")).status_code == 303
+        page = await client.get(path)
+        assert page.status_code == 200 and page.headers["cache-control"] == "private, no-store"
+        assert f'href="{document}"' in page.text and "Download letter.txt" in page.text
+        assert "Permission granted" in page.text and "Station museum" in page.text
+        assert "2025-01-01" in page.text and "Display only" in page.text
+        assert "Private &lt;note&gt;" in page.text and "remove_document" not in page.text
+        assert (await client.get(path + "/edit")).status_code == 404
+        assert (await client.get(document)).content == b"grant"
+
+        user.role = UserRole.REPRESENTATIVE
+        user.municipality_id = other.id
+        await db_session.commit()
+        assert (await client.get(path)).status_code == 404
+        assert (await client.get(document)).status_code == 404
+        user.municipality_id = TOWN
+        await db_session.commit()
+
+
 @pytest.mark.parametrize("hide", ["unpublish", "archive"])
 async def test_publication_and_removal(
     client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str], hide: str

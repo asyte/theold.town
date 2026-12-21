@@ -701,6 +701,7 @@
   font-weight: 600;
 }
 
+.permission-notes,
 #rendered-text pre {
   white-space: pre-wrap;
 }

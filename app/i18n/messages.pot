@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-20 23:36+0000\n"
+"POT-Creation-Date: 2026-12-21 11:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1861,6 +1861,49 @@ msgstr ""
 msgid "Preparing web copies…"
 msgstr ""
 
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Permission to show this photo"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Private"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid ""
+"Only the admin and this municipality’s representatives can see these "
+"details and documents."
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Basis"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Granted by"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Date granted"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Scope"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Private notes"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+msgid "Permission documents"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
+#, python-format
+msgid "Download %(name)s"
+msgstr ""
+
 #: app/templates/admin/photo_detail.html
 msgid "Versions"
 msgstr ""
@@ -2095,24 +2138,6 @@ msgid "Include any credit required by the license."
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Permission to show this photo"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Private"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid ""
-"Only the admin and this municipality’s representatives can see these "
-"details and documents."
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Basis"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
 msgid ""
 "Public domain means no copyright limits display. Record how you "
 "established this."
@@ -2143,33 +2168,8 @@ msgid ""
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Granted by"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Date granted"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Scope"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Private notes"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-#, python-format
-msgid "Download %(name)s"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
 #, python-format
 msgid "Delete %(name)s when I save this draft"
-msgstr ""
-
-#: app/templates/admin/photo_edit.html
-msgid "Permission documents"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html

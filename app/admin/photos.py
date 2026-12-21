@@ -21,7 +21,7 @@ from starlette.exceptions import HTTPException
 from app.activity import record_activity, snapshot
 from app.admin import photo_list
 from app.admin.nav import NavItem, navigation
-from app.admin.photo_form import RIGHTS, date_label
+from app.admin.photo_form import BASES, RIGHTS, SCOPES, date_label
 from app.admin.shell import confirmation_page, current_municipality_id, flash
 from app.admin.version_form import KINDS, NO_ALTERATIONS, describe_version
 from app.auth.authorization import (
@@ -177,6 +177,9 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
     photo, asset, town = original
     _ = gettext(request)
     await db.refresh(photo, ["use_permission"])
+    permission = photo.use_permission if photo.status != PhotoStatus.DRAFT else None
+    if permission:
+        await db.refresh(permission, ["documents"])
     versions = await db.execute(
         select(ImageAsset, User.display_name)
         .outerjoin(User, User.id == ImageAsset.checked_against_original_by)
@@ -198,6 +201,9 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "asset": asset,
             "town": town,
             "warning": warning,
+            "permission": permission,
+            "basis": _(BASES[permission.basis]) if permission and permission.basis else None,
+            "scope": _(SCOPES[permission.scope]) if permission and permission.scope else None,
             "versions": versions.all(),
             "kinds": {key: _(label) for key, label in KINDS.items()},
             "rights": {key: _(label) for key, label in RIGHTS.items()},
