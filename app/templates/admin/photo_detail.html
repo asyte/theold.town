@@ -47,6 +47,27 @@
 </form>
 {% endif %}
 {% set path = "/photos/" ~ photo.id %}
+{% if permission %}
+<section class="private-permission" aria-labelledby="permission">
+  <h2 id="permission">{{ _("Permission to show this photo") }}</h2>
+  <p><strong>{{ _("Private") }}</strong> · {{ _("Only the admin and this municipality’s representatives can see these details and documents.") }}</p>
+  <dl>
+    {% if basis %}<dt>{{ _("Basis") }}</dt><dd>{{ basis }}</dd>{% endif %}
+    {% if permission.granted_by %}<dt>{{ _("Granted by") }}</dt><dd>{{ permission.granted_by }}</dd>{% endif %}
+    {% if permission.granted_on %}<dt>{{ _("Date granted") }}</dt><dd>{{ permission.granted_on }}</dd>{% endif %}
+    {% if scope %}<dt>{{ _("Scope") }}</dt><dd>{{ scope }}</dd>{% endif %}
+    {% if permission.notes %}<dt>{{ _("Private notes") }}</dt><dd class="permission-notes">{{ permission.notes }}</dd>{% endif %}
+  </dl>
+  {% if permission.documents %}
+  <h3>{{ _("Permission documents") }}</h3>
+  <ul>
+    {% for doc in permission.documents %}
+    <li><a href="{{ path }}/documents/{{ doc.id }}">{{ _("Download %(name)s", name=doc.filename) }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
 <h2 id="versions">{{ _("Versions") }}</h2>
 {% if blocked %}<p>{{ blocked }}</p>{% endif %}
 {% if not moving %}
