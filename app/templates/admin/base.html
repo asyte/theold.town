@@ -6,9 +6,9 @@ shares (app/admin/shell.py).
   Nothing shows to a visitor who has not signed in (the sign-in page).
 - Municipality switcher: only for a user with several municipalities to choose
   from (`request.state.municipalities`, set by `load_shell`).
-- Flash messages (`request.state.flashes`, taken off the session by the page's
-  GET): in a role="status" region above the content, which static/js/admin.js
-  fills again after loading so screen readers announce it.
+- Flash messages (`request.state.take_flashes` on GET): in a role="status"
+  region above the content, which static/js/admin.js fills again after loading
+  so screen readers announce it.
 
 Pages import their form, table and pagination macros from admin/macros.html. -#}
 {% extends "base.html" %}
@@ -52,7 +52,7 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
 {% endif %}
 {% endblock %}
 {% block messages %}
-{% set flashes = request.state.flashes or [] %}
+{% set flashes = request.state.take_flashes() if request.state.take_flashes else [] %}
 <div class="flash-messages" role="status" data-announce>
   {% for message in flashes %}
   <p class="flash flash--{{ message.kind }}">{{ message.text }}</p>

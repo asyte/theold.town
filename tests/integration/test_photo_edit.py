@@ -58,6 +58,30 @@ async def save_draft(
     return await client.post(path, data={**await edit_fields(client, path), **data}, files=files)
 
 
+@pytest.mark.parametrize("intervening", ["search", "thumbnail", "redirect"])
+async def test_draft_confirmation_survives_background_get(
+    client: AsyncClient, draft: Draft, intervening: str
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    saved = await save_draft(client, path, {"title": "Station"})
+    assert saved.status_code == 303
+
+    if intervening == "search":
+        response = await client.get("/places/search?q=Pont")
+        assert response.status_code == 200 and "results" in response.json()
+    elif intervening == "thumbnail":
+        response = await client.get(f"/photos/{photo.id}/thumbnail")
+        assert response.status_code == 200 and response.headers["content-type"] == "image/webp"
+    else:
+        assert (await client.get("/sign-in")).status_code == 303
+
+    page = await client.get(saved.headers["location"])
+    assert page.status_code == 200
+    assert page.text.count("Draft saved.") == 1
+    assert "Draft saved." not in (await client.get(path)).text
+
+
 async def test_stale_save_after_move(
     client: AsyncClient, draft: Draft, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
