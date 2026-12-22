@@ -7,7 +7,7 @@
 // Each element with data-map gets a map. Its data attributes say where things are:
 //   data-maplibre  the MapLibre module (a static_url, so it is cached by version)
 //   data-style     the style (app/static/map/style.json)
-//   data-tiles     the PMTiles file
+//   data-tiles     the PMTiles file, omitted for an outline without a basemap
 //   data-locale    MapLibre's interface strings, translated (JSON)
 //   data-outline   optional: a GeoJSON Polygon or MultiPolygon to draw; the map
 //                  opens fitted to it, unless data-fit is "false"
@@ -26,6 +26,7 @@ function sameOrigin(path) {
 }
 
 async function loadStyle(url, tilesUrl) {
+  if (!tilesUrl) return { version: 8, sources: {}, layers: [] };
   const response = await fetch(url);
   if (!response.ok) throw new Error(`style: ${response.status}`);
   const style = await response.json();
@@ -43,13 +44,21 @@ const OUTLINE_COLOUR = "#7a3a12"; // --color-link in base.css
 function outlineBounds(geometry) {
   const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
   let west = 180, south = 90, east = -180, north = -90;
+  let wrappedWest = 360, wrappedEast = 0;
   for (const polygon of polygons) {
     for (const [lng, lat] of polygon[0]) {
       west = Math.min(west, lng);
       east = Math.max(east, lng);
+      // Parts on opposite sides of the date line can be neighbours.
+      const wrapped = lng < 0 ? lng + 360 : lng;
+      wrappedWest = Math.min(wrappedWest, wrapped);
+      wrappedEast = Math.max(wrappedEast, wrapped);
       south = Math.min(south, lat);
       north = Math.max(north, lat);
     }
+  }
+  if (wrappedEast - wrappedWest < east - west && east - west > 180) {
+    return [[wrappedWest, south], [wrappedEast, north]];
   }
   return [[west, south], [east, north]];
 }
@@ -74,25 +83,24 @@ async function showMap(element) {
   const data = element.dataset;
   const module = await import(data.maplibre);
   const maplibregl = module.default ?? module;
-  if (!showMap.protocol) {
+  if (data.tiles && !showMap.protocol) {
     // pmtiles.js (loaded before this script) reads the archive with range requests.
     showMap.protocol = new window.pmtiles.Protocol();
     maplibregl.addProtocol("pmtiles", showMap.protocol.tile);
   }
+  const outline = data.outline ? JSON.parse(data.outline) : null;
+  const fit = outline && data.fit !== "false";
   const map = new maplibregl.Map({
     container: element,
     style: await loadStyle(data.style, data.tiles),
-    center: [Number(data.lng ?? 0), Number(data.lat ?? 20)],
-    zoom: Number(data.zoom ?? 1),
+    ...(fit
+      ? { bounds: outlineBounds(outline), fitBoundsOptions: { padding: 32 } }
+      : { center: [Number(data.lng ?? 0), Number(data.lat ?? 20)], zoom: Number(data.zoom ?? 1) }),
     maxZoom: 15,
     attributionControl: { compact: false },
     locale: data.locale ? JSON.parse(data.locale) : {},
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
-  const outline = data.outline ? JSON.parse(data.outline) : null;
-  if (outline && data.fit !== "false") {
-    map.fitBounds(outlineBounds(outline), { padding: 32, animate: false });
-  }
   map.on("load", () => {
     if (outline) drawOutline(map, outline);
     element.dataset.mapReady = "true";
