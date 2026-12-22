@@ -99,7 +99,7 @@ def test_the_dashboard_with_a_flash_and_the_switcher(signed_in: Page, live_serve
     page.goto(live_server + "/test/flash")
     expect(page.get_by_role("heading", name="Dashboard", level=1)).to_be_visible()
     expect(page.get_by_role("status").first).to_have_text("The photo is saved.")
-    expect(page.get_by_label("Municipality")).to_be_visible()
+    expect(page.get_by_role("combobox", name="Municipality")).to_be_visible()
     nav = page.get_by_role("navigation", name="Main")
     expect(nav.get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
     assert_accessible(page)
@@ -114,7 +114,7 @@ def test_the_switcher_fits_a_phone_with_a_long_option(signed_in: Page, live_serv
     page = signed_in
     page.set_viewport_size({"width": 375, "height": 800})
     page.goto(live_server + "/account")
-    switcher = page.get_by_label("Municipality")
+    switcher = page.get_by_role("combobox", name="Municipality")
     # A native select can size itself to its longest option even when another is selected.
     for choice in CHOICES:
         switcher.select_option(label=choice.label)

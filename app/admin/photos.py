@@ -59,7 +59,7 @@ from app.storage import PRIVATE_DEFAULT, NamespaceStorage, NotFoundError, Storag
 from app.templating import templates
 
 router = APIRouter(prefix="/photos", route_class=site_route(SiteKind.ADMIN))
-navigation.register(NavItem("photos", N_("Photos"), "/photos"))
+navigation.register(NavItem("photos", N_("Photos"), "/photos", municipality=True))
 
 Database = Annotated[AsyncSession, Depends(get_session)]
 Editor = Annotated[User, Depends(require_user)]

@@ -19,24 +19,34 @@
   max-width: none;
 }
 
-/* Let the header's flex item shrink below the width of the longest option. */
-.site-nav {
-  min-width: 0;
-}
-
 /* The current page's navigation item. */
-.site-nav__list a[aria-current="page"] {
+.site-nav__list a[aria-current="page"],
+.municipality-nav a[aria-current="page"] {
   font-weight: 700;
   text-decoration-thickness: 3px;
 }
 
-/* Municipality switcher (admin/base.html), beside the navigation. */
-.municipality-switcher {
+/* Municipality links share a row with the name or switcher. */
+.municipality-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-  margin-block-start: var(--space-2);
+  min-width: 0;
+  flex-basis: 100%;
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.municipality-nav .button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.municipality-switcher {
+  /* Let Switch and Photos wrap together on narrow screens. */
+  display: contents;
 }
 
 .municipality-switcher label {
@@ -52,6 +62,17 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 4px;
+}
+
+@media (max-width: 30rem) {
+  .municipality-switcher select {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .municipality-nav span {
+    flex: 1 1 12rem;
+  }
 }
 
 /* Flash messages (admin/base.html). Empty when there are none. */
