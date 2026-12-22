@@ -125,6 +125,13 @@ def switch(page: Page, name: str) -> None:
     page.get_by_role("button", name="Switch", exact=True).click()
 
 
+def assert_dashboard_heading(page: Page, name: str) -> None:
+    expect(page.locator("h1")).to_have_text([name])
+    main = page.get_by_role("main")
+    expect(main).not_to_contain_text("Welcome,")
+    expect(main).not_to_contain_text("A summary of photos, flags and alerts will appear here.")
+
+
 def assert_fitted(page: Page, polygons: list[list[list[list[float]]]]) -> None:
     element = page.locator("[data-map]")
     expect(element).to_have_attribute("data-map-ready", "true", timeout=30_000)
@@ -169,20 +176,24 @@ def test_dashboard_fits_each_selection(
         "document.addEventListener('map:ready', e => window.dashboardMap = e.detail.map, true)"
     )
     switch(page, "Pontiac")
+    assert_dashboard_heading(page, "Pontiac")
     assert_fitted(page, PONTIAC)
     expect(page.locator("[data-map]")).to_have_attribute(
         "data-tiles", "/media/pontiac/tiles/local.pmtiles"
     )
     switch(page, "Dwight")
+    assert_dashboard_heading(page, "Dwight")
     assert_fitted(page, DWIGHT)
     tiles = page.locator("[data-map]").get_attribute("data-tiles")
     assert tiles == ("/media/_site/tiles/overview-test.pmtiles" if overview else None)
     page.reload()
+    assert_dashboard_heading(page, "Dwight")
     assert_fitted(page, DWIGHT)
     switch(page, "Islands")
     assert_fitted(page, ISLANDS)
     assert page.evaluate("Math.abs(window.dashboardMap.getCenter().lng)") > 179
     switch(page, "Empty")
+    assert_dashboard_heading(page, "Empty")
     expect(page.locator("[data-map]")).to_have_count(0)
 
     async def check_defaults(db: AsyncSession) -> None:

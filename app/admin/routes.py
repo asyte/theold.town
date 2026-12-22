@@ -50,7 +50,7 @@ async def dashboard(
     storage: StorageDep,
 ) -> HTMLResponse:
     headers = {"Cache-Control": "no-store"}
-    context: dict[str, object] = {"user": user, "outline": None}
+    context: dict[str, object] = {"user": user, "town": None, "outline": None}
     chosen = current_municipality_id(request)
     if chosen is not None:
         # Return only the shape we draw. NULL and empty polygons have no extent.
@@ -66,10 +66,10 @@ async def dashboard(
             .where(Municipality.id == chosen)
         )
         row = (await db.execute(scope_to_user(statement, user, Municipality.id))).one_or_none()
-        if row is not None and row.outline:
+        if row is not None:
             town, outline = row
-            context.update(
-                town=town, outline=outline, tiles_url=await editor_tiles_url(storage, town)
-            )
-            headers.update(map_page_headers(settings))
+            context.update(town=town, outline=outline)
+            if outline:
+                context["tiles_url"] = await editor_tiles_url(storage, town)
+                headers.update(map_page_headers(settings))
     return templates.TemplateResponse(request, "admin/home.html", context, headers=headers)

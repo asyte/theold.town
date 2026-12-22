@@ -8,9 +8,13 @@ counts, flags waiting for review and alerts. -#}
 {% if outline %}{{ map_head() }}{% endif %}
 {% endblock %}
 {% block content %}
+{% if town %}
+<h1>{{ town.name }}</h1>
+{% else %}
 <h1>{{ _("Dashboard") }}</h1>
 <p>{{ _("Welcome, %(name)s.", name=user.display_name) }}</p>
 <p>{{ _("A summary of photos, flags and alerts will appear here.") }}</p>
+{% endif %}
 {% if outline %}
 {{ map(tiles_url, _("Map of %(name)s", name=town.name), outline=outline) }}
 {% endif %}
