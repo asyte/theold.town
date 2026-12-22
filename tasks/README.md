@@ -4,8 +4,8 @@ This folder breaks [docs/design.md](../docs/design.md) (v0.5) into milestones an
 
 ## Conventions
 
-- **Milestones:** roadmap phase 1 is split into `M1` core platform (admin side), `M2` public map and `M3` public website and launch. Phases 2–4 are one milestone each: `M4` historical exploration, `M5` tours, representatives and expansion, `M6` augmented reality and 3D. Each milestone has a folder (`M1/` and so on).
-- **Task ID:** `M{milestone}.{task:03d}`, for example `M1.017`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
+- **Milestones:** roadmap phase 1 covers `M1` core platform (admin side), `M1.5` admin improvements and refactors, `M2` public map and `M3` public website and launch. Phases 2–4 are one milestone each: `M4` historical exploration, `M5` tours, representatives and expansion, `M6` augmented reality and 3D. Each milestone has a folder (`M1/` and so on).
+- **Task ID:** `M{milestone}.{task:03d}`, for example `M1.017` or `M1.5.001`. Within a milestone, tasks are numbered in a sensible build order and grouped by area (see the tables below).
 - **Status:** `Open` or `Closed`. A task is `Closed` once it is done; deferred tasks stay `Open` and say so in their Context. Update the `Status:` line in the task file as work moves. When a task is closed, move its file into its milestone's `closed/` folder (for example `M1/closed/`) and update the links to it in this README and in other tasks.
 - **Needs:** task IDs that must be `Closed` first. `none` means the task can start at any time. Each later milestone starts once the previous milestone's final task is done (for example `M3.015`), plus any specific dependencies.
 - **Groundwork:** tasks marked *(groundwork)* are not features named in the design doc. They are plumbing or checks that the doc's features depend on (CI, logging, the job queue, the security review and so on). Each says in its Context which feature it supports.
@@ -46,7 +46,7 @@ Tooling assumed by the tasks (stack is "preliminary" in the design doc, so chang
 
 ## Milestones
 
-Roadmap phase 1 is split into three milestones (M1 core platform, M2 public map, M3 public website and launch); phases 2, 3 and 4 are one milestone each (M4, M5, M6). Tasks are grouped by area within each milestone.
+M1.5 collects follow-up work on the core platform between M1 and M2. Tasks are grouped by area within each milestone.
 
 ### M1: Core platform
 
@@ -110,6 +110,14 @@ Roadmap phase 1, part 1 of 3 (admin side). Folder: [M1/](M1/)
 | [M1.034](M1/closed/M1.034-publishing-workflow.md) | Publishing workflow and historical standards checks | M1.032 M1.033 M1.031 |
 | [M1.035](M1/closed/M1.035-photo-list-and-preview.md) | Admin photo list, preview and cover photo | M1.032 |
 | [M1.036](M1/closed/M1.036-image-versions.md) | Restored, colorized and present-day versions | M1.030 M1.031 |
+
+### M1.5: Admin improvements and refactors
+
+Follow-up changes to the M1 admin experience. Folder: [M1.5/](M1.5/)
+
+| Task | Title | Needs |
+| --- | --- | --- |
+| [M1.5.001](M1.5/closed/M1.5.001-remove-dashboard-world-map.md) | Remove the world map from the admin dashboard | M1.021 M1.025 |
 
 ### M2: Public map
 

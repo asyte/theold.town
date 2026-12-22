@@ -33,7 +33,7 @@ Builds stay online for about a week. For online discovery, `latest_build` (`app/
 | Which overview file is current | `_site/tiles/overview.json`, public | the same |
 | Each municipality's tiles | `{municipality}/tiles/`, public | the tile generation job (M1.027) |
 
-The overview map is shown on the admin dashboard now, and on the homepage later (M5.013). The map settings page draws on it too, until the municipality's own tiles are made. Its file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
+The admin panel uses the overview to show a new municipality's official outline and as the background in Map settings until the municipality has its own tiles. The homepage will use it later (M5.013). The file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
 
 **Refresh** happens on the 2nd of January, April, July and October (Celery beat, `app/jobs/celeryconfig.py`). To refresh by hand, run this on the server:
 
@@ -43,9 +43,9 @@ The overview map is shown on the admin dashboard now, and on the homepage later 
 
 The command and every worker publishing to the same storage must connect to the same PostgreSQL database, even with a local source file. Refreshes can extract maps concurrently. A PostgreSQL advisory lock makes each publisher wait for the previous one to finish uploading its archive, switching the manifest and deleting the expired file.
 
-The overview manifest records the source build date in `build_day` and the UTC refresh time in `made_at`. When you pass a file or URL with `--source`, keep the original `YYYYMMDD.pmtiles` filename. If the name does not match or the date is invalid, `build_day` is `null` and the command and dashboard report an unknown date.
+The overview manifest records the source build date in `build_day` and the UTC refresh time in `made_at`. When you pass a file or URL with `--source`, keep the original `YYYYMMDD.pmtiles` filename. If the name does not match or the date is invalid, `build_day` is `null` and the command reports an unknown date.
 
-**After the first deploy**, run `theoldtown basemap overview` once; until then the dashboard says the world map has not been made yet. Run `theoldtown places import` too, for the list new municipalities are found in ([places.md](places.md)).
+**After the first deploy**, run `theoldtown basemap overview` and check the build date in its output. Run `theoldtown places import` to load the [list of places](places.md). To verify the overview, open **Municipalities → New municipality** and choose a place with an official outline. Check that the outline appears over the map. You can leave without saving.
 
 ## If the builds disappear
 
