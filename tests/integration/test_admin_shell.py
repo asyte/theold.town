@@ -217,7 +217,10 @@ async def test_dashboard_skips_maps_without_a_selection_or_extent(
             "/municipality", data=switch_form(initial.text, PONTIAC), follow_redirects=True
         )
     read.assert_not_called()
+    assert "<h1>Dashboard</h1>" in initial.text
+    assert "Welcome, Admin." in initial.text
     assert "A summary of photos, flags and alerts will appear here." in initial.text
+    assert "<h1>Pontiac</h1>" in selected.text
     for response in (initial, selected):
         assert response.status_code == 200
         assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
@@ -370,7 +373,11 @@ async def test_no_switcher_with_one_municipality(
 ) -> None:
     await add_municipality(db_session, "pontiac", PONTIAC.id)
     await sign_in(client, admin)
-    assert "municipality-switcher" not in (await client.get("/")).text
+    page = (await client.get("/")).text
+    assert "municipality-switcher" not in page
+    assert "<h1>Pontiac</h1>" in page
+    assert "Welcome," not in page
+    assert "A summary of photos, flags and alerts will appear here." not in page
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
 
 
