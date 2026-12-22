@@ -121,6 +121,7 @@ Follow-up changes to the M1 admin experience. Folder: [M1.5/](M1.5/)
 | [M1.5.002](M1.5/closed/M1.5.002-fit-selected-municipality.md) | Fit the dashboard map to the selected municipality | M1.5.001 M1.026 M1.027 M1.037 |
 | [M1.5.003](M1.5/closed/M1.5.003-municipality-dashboard-heading.md) | Use the selected municipality's name as the dashboard heading | M1.021 M1.023 |
 | [M1.5.004](M1.5/closed/M1.5.004-municipality-photo-navigation.md) | Move Photos into prominent navigation for the selected municipality | M1.021 M1.035 |
+| [M1.5.005](M1.5/closed/M1.5.005-photo-filter-panel.md) | Open photo filters in a pop-out panel and apply them together | M1.035 |
 
 ### M2: Public map
 
