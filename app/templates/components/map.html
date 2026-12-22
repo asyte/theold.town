@@ -23,7 +23,7 @@ when it moves to a new version. -#}
 {% endmacro %}
 
 {#- `label` names the map for screen readers (MapLibre puts it on the map's canvas,
-which it makes a landmark region). `tiles_url` is the PMTiles file. `outline`, a
+which it makes a landmark region). Omit the PMTiles URL for an outline alone. `outline`, a
 GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it
 unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). -#}
 {% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none, fit=true) %}
@@ -38,7 +38,7 @@ unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). -#}
   data-map
   data-maplibre="{{ static_url(maplibre_dir ~ '/maplibre-gl.mjs') }}"
   data-style="{{ static_url('map/style.json') }}"
-  data-tiles="{{ tiles_url }}"
+  {% if tiles_url %}data-tiles="{{ tiles_url }}"{% endif %}
   data-zoom="{{ zoom }}" data-lat="{{ lat }}" data-lng="{{ lng }}"
   {%- if outline %} data-outline="{{ outline }}"{% if not fit %} data-fit="false"{% endif %}{% endif %}
   data-locale='{{ locale|tojson }}'></div>

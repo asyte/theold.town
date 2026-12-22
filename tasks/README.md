@@ -118,6 +118,7 @@ Follow-up changes to the M1 admin experience. Folder: [M1.5/](M1.5/)
 | Task | Title | Needs |
 | --- | --- | --- |
 | [M1.5.001](M1.5/closed/M1.5.001-remove-dashboard-world-map.md) | Remove the world map from the admin dashboard | M1.021 M1.025 |
+| [M1.5.002](M1.5/closed/M1.5.002-fit-selected-municipality.md) | Fit the dashboard map to the selected municipality | M1.5.001 M1.026 M1.027 M1.037 |
 
 ### M2: Public map
 

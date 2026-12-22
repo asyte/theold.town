@@ -1,9 +1,21 @@
 {#- The dashboard (app/admin/routes.py): a placeholder until M3.011 adds the
 counts, flags waiting for review and alerts. -#}
 {% extends "admin/base.html" %}
+{% from "components/map.html" import map_head, map, map_scripts with context %}
 {% block title %}{{ _("Dashboard") }} – {{ _("The Old Town admin") }}{% endblock %}
+{% block head %}
+{{ super() }}
+{% if outline %}{{ map_head() }}{% endif %}
+{% endblock %}
 {% block content %}
 <h1>{{ _("Dashboard") }}</h1>
 <p>{{ _("Welcome, %(name)s.", name=user.display_name) }}</p>
 <p>{{ _("A summary of photos, flags and alerts will appear here.") }}</p>
+{% if outline %}
+{{ map(tiles_url, _("Map of %(name)s", name=town.name), outline=outline) }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if outline %}{{ map_scripts() }}{% endif %}
 {% endblock %}

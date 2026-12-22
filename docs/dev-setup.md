@@ -120,7 +120,7 @@ This starts the processes listed in `Procfile.dev`. First it runs the database m
 - <http://pontiac.localhost>: a municipality's site, once it is published. A draft answers 404; open it from its page in the admin panel with "Preview the site". An archived municipality's site answers 410, and a name no municipality has answers 404.
 - <http://localhost/healthz>: the app's version and whether it reaches the database (any host)
 
-Run `theoldtown basemap overview` once to build the map used during municipality setup and in Map settings before local tiles are ready. It takes about a minute. See [ops/basemap.md](ops/basemap.md).
+Run `theoldtown basemap overview` once to build the map used during municipality setup and as a background on the dashboard and in Map settings before local tiles are ready. It takes about a minute. See [ops/basemap.md](ops/basemap.md).
 
 A new municipality is found by name from the US Census list of places: run `theoldtown places import` once to load it (about 10 seconds; see [ops/places.md](ops/places.md)).
 

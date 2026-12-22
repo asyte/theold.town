@@ -19,8 +19,9 @@ import pytest_asyncio
 from dbsupport import add_municipality
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from geoalchemy2 import WKTElement
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo import _asset
 
@@ -35,10 +36,11 @@ from app.auth import passwords
 from app.config import get_settings
 from app.db import get_session
 from app.main import create_app
+from app.models.municipality import Municipality
 from app.models.photo import ImageKind, Photograph
 from app.models.session import UserSession
 from app.models.user import User, UserRole
-from app.security_headers import CONTENT_SECURITY_POLICY
+from app.security_headers import CONTENT_SECURITY_POLICY, map_page_headers
 from app.storage import get_storage
 
 pytestmark = pytest.mark.asyncio
@@ -198,20 +200,53 @@ async def test_a_signed_in_admin_lands_on_the_dashboard(client: AsyncClient, adm
 
 
 @pytest.mark.usefixtures("municipalities")
-async def test_dashboard_without_a_selection_skips_the_overview(
-    client: AsyncClient, admin: User
+async def test_dashboard_skips_maps_without_a_selection_or_extent(
+    client: AsyncClient, admin: User, db_session: AsyncSession
 ) -> None:
+    town = await db_session.get(Municipality, PONTIAC.id)
+    assert town is not None
+    town.tile_areas = WKTElement("MULTIPOLYGON EMPTY", srid=4326)
+    town.default_center = WKTElement("POINT(-88 41)", srid=4326)
+    town.default_zoom = 12
+    await db_session.commit()
     await sign_in(client, admin)
     storage = get_storage()
     with patch.object(storage, "get", wraps=storage.get) as read:
-        response = await client.get("/")
+        initial = await client.get("/")
+        selected = await client.post(
+            "/municipality", data=switch_form(initial.text, PONTIAC), follow_redirects=True
+        )
     read.assert_not_called()
+    assert "A summary of photos, flags and alerts will appear here." in initial.text
+    for response in (initial, selected):
+        assert response.status_code == 200
+        assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
+        assert "data-map" not in response.text
+        assert "maplibre" not in response.text
+        assert "World map" not in response.text
+        assert "theoldtown basemap overview" not in response.text
+
+
+async def test_dashboard_ignores_an_inaccessible_session_choice(
+    client: AsyncClient, representative: User, db_session: AsyncSession
+) -> None:
+    await sign_in(client, representative)
+    await db_session.execute(update(UserSession).values(municipality_id=DWIGHT.id))
+    await db_session.execute(
+        update(Municipality).values(
+            tile_areas=WKTElement("MULTIPOLYGON(((-89 40,-88 40,-88 42,-89 40)))", srid=4326),
+            tiles_path="tiles/local.pmtiles",
+        )
+    )
+    await db_session.commit()
+    response = await client.get("/")
     assert response.status_code == 200
-    assert response.headers["content-security-policy"] == CONTENT_SECURITY_POLICY
-    assert "A summary of photos, flags and alerts will appear here." in response.text
-    assert "overview-heading" not in response.text
-    assert "OpenStreetMap" not in response.text
-    assert "Make it on the server" not in response.text
+    assert 'data-tiles="/media/pontiac/tiles/local.pmtiles"' in response.text
+    assert "dwight" not in response.text.lower()
+    assert (
+        response.headers["content-security-policy"]
+        == map_page_headers(get_settings())["Content-Security-Policy"]
+    )
 
 
 async def test_the_navigation_works(client: AsyncClient, admin: User) -> None:

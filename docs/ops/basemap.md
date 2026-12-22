@@ -33,7 +33,9 @@ Builds stay online for about a week. For online discovery, `latest_build` (`app/
 | Which overview file is current | `_site/tiles/overview.json`, public | the same |
 | Each municipality's tiles | `{municipality}/tiles/`, public | the tile generation job (M1.027) |
 
-The admin panel uses the overview to show a new municipality's official outline and as the background in Map settings until the municipality has its own tiles. The homepage will use it later (M5.013). The file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
+The admin panel uses the overview to show a new municipality's official outline and as the background on the dashboard and in Map settings until the municipality has its own tiles. The homepage will use it later (M5.013). The file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
+
+The dashboard fits the selected municipality's official outline, or its saved tile areas if the outline is missing. It can show the outline alone before any tiles are available. With no selection or no usable area, the dashboard omits the map. Panning and zooming on the dashboard leave the saved default view intact.
 
 **Refresh** happens on the 2nd of January, April, July and October (Celery beat, `app/jobs/celeryconfig.py`). To refresh by hand, run this on the server:
 
