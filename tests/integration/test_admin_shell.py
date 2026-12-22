@@ -155,17 +155,18 @@ async def sign_in(client: AsyncClient, user: User) -> None:
 
 
 class Nav(HTMLParser):
-    """The links of the main navigation, with whether each is marked current."""
+    """Links in one navigation landmark, with whether each is marked current."""
 
-    def __init__(self, html: str) -> None:
+    def __init__(self, html: str, landmark: str = "Main") -> None:
         super().__init__()
+        self.landmark = landmark
         self.inside = False
         self.links: list[tuple[str, bool]] = []
         self.feed(html)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         found = dict(attrs)
-        if tag == "nav" and found.get("class") == "site-nav":
+        if tag == "nav" and found.get("aria-label") == self.landmark:
             self.inside = True
         elif tag == "a" and self.inside:
             self.links.append((found["href"] or "", found.get("aria-current") == "page"))
@@ -192,7 +193,6 @@ async def test_a_signed_in_admin_lands_on_the_dashboard(client: AsyncClient, adm
     assert Nav(response.text).links == [
         ("/", True),
         ("/municipalities", False),
-        ("/photos", False),
         ("/activity", False),
         ("/account", False),
     ]
@@ -254,7 +254,7 @@ async def test_dashboard_ignores_an_inaccessible_session_choice(
 
 async def test_the_navigation_works(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
-    for path in ("/municipalities", "/photos", "/activity", "/account"):
+    for path in ("/municipalities", "/activity", "/account"):
         response = await client.get(path)
         assert response.status_code == 200
         assert [href for href, current in Nav(response.text).links if current] == [path]
@@ -268,14 +268,21 @@ async def test_representatives_see_only_their_items(
     assert [href for href, _ in Nav(response.text).links] == [
         "/",
         "/municipalities",
-        "/photos",
         "/account",
     ]
+    assert Nav(response.text, "Municipality").links == [("/photos", False)]
+    assert "<strong>Pontiac</strong>" in response.text
+    assert "Dwight" not in response.text
+    for path in ("/photos", "/photos/new"):
+        page = await client.get(path)
+        assert page.status_code == 200
+        assert Nav(page.text, "Municipality").links == [("/photos", True)]
 
 
 async def test_no_navigation_before_signing_in(client: AsyncClient) -> None:
     response = await client.get("/sign-in")
     assert Nav(response.text).links == []
+    assert Nav(response.text, "Municipality").links == []
     assert "municipality-switcher" not in response.text
 
 
@@ -364,7 +371,12 @@ def switch_form(page: str, choice: MunicipalityChoice) -> dict[str, str]:
 
 async def test_no_switcher_without_municipalities(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
-    assert "municipality-switcher" not in (await client.get("/")).text
+    page = (await client.get("/")).text
+    assert "municipality-switcher" not in page
+    assert Nav(page, "Municipality").links == []
+    photos = (await client.get("/photos")).text
+    assert "Create a municipality before uploading a photo." in photos
+    assert Nav(photos, "Municipality").links == [("/photos", True)]
     assert (await client.get("/test/current")).text == "None"
 
 
@@ -375,6 +387,9 @@ async def test_no_switcher_with_one_municipality(
     await sign_in(client, admin)
     page = (await client.get("/")).text
     assert "municipality-switcher" not in page
+    assert "<strong>Pontiac</strong>" in page
+    assert Nav(page, "Municipality").links == [("/photos", False)]
+    assert page.count('href="/photos"') == 1
     assert "<h1>Pontiac</h1>" in page
     assert "Welcome," not in page
     assert "A summary of photos, flags and alerts will appear here." not in page
@@ -426,6 +441,8 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     page = (await client.get("/activity?action=published")).text
     assert '<label for="municipality-switcher">Municipality</label>' in page
     assert '<option value="" selected>Choose a municipality</option>' in page
+    assert "Choose a municipality and press Switch before opening Photos." in page
+    assert 'href="/photos"' not in page
     assert f'<option value="{DWIGHT.id}">Dwight</option>' in page
     assert (await client.get("/test/current")).text == "None"
 
@@ -437,6 +454,8 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     assert await db_session.scalar(select(UserSession.municipality_id)) == PONTIAC.id
     page = (await client.get("/")).text
     assert f'<option value="{PONTIAC.id}" selected>Pontiac</option>' in page
+    assert Nav(page, "Municipality").links == [("/photos", False)]
+    assert page.count('href="/photos"') == 1
     assert "Choose a municipality" not in page
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
 

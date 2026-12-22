@@ -4,8 +4,8 @@ shares (app/admin/shell.py).
 - Navigation: `nav_items(request)`, the items registered in app/admin/nav.py that
   the signed-in user may see; the current page's item has aria-current="page".
   Nothing shows to a visitor who has not signed in (the sign-in page).
-- Municipality switcher: only for a user with several municipalities to choose
-  from (`request.state.municipalities`, set by `load_shell`).
+- Municipality navigation: show the only choice by name or offer the switcher
+  for several choices (`request.state.municipalities`, set by `load_shell`).
 - Flash messages (`request.state.take_flashes` on GET): in a role="status"
   region above the content, which static/js/admin.js fills again after loading
   so screen readers announce it.
@@ -33,9 +33,18 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
     </form>
   </li>
 </ul>
+{% endif %}
+{% endblock %}
+{% block municipality_nav %}
+{% if request.state.user %}
 {% set choices = request.state.municipalities or [] %}
-{% if choices|length > 1 %}
 {% set chosen = request.state.municipality_id %}
+{% set items = nav_items(request, municipality=true) %}
+{# Direct photo URLs still mark the current section before a selection. #}
+{% if not chosen %}{% set items = items|selectattr("current")|list %}{% endif %}
+{% if choices or items %}
+<nav class="municipality-nav" aria-label="{{ _('Municipality') }}">
+{% if choices|length > 1 %}
 <form class="municipality-switcher" method="post" action="/municipality">
   {{ csrf_field() }}
   <label for="municipality-switcher">{{ _("Municipality") }}</label>
@@ -48,6 +57,16 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
   <input type="hidden" name="next" value="{{ switch_url }}">
   <button class="button button--secondary" type="submit">{{ _("Switch") }}</button>
 </form>
+{% elif choices %}
+<strong>{{ choices[0].label }}</strong>
+{% endif %}
+{% for item in items %}
+<a class="button" href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+{% endfor %}
+{% if choices and not chosen and not items %}
+<span>{{ _("Choose a municipality and press Switch before opening Photos.") }}</span>
+{% endif %}
+</nav>
 {% endif %}
 {% endif %}
 {% endblock %}

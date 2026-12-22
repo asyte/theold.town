@@ -3,13 +3,12 @@
 A feature registers its item where it defines its routes, so the link appears only
 once the feature exists:
 
-    navigation.register(NavItem("photos", N_("Photos"), "/photos"))
+    navigation.register(NavItem("photos", N_("Photos"), "/photos", municipality=True))
 
-Items are shown in the panel's fixed order (`ORDER`: Dashboard, Municipalities,
-Photos, Flags, Policy pages, Activity log, Account), whatever order the modules are
-imported in. An item with `roles` is shown only to users with one of those roles
-(the admin-only pages); hiding a link is no protection, so its routes still need
-`require_admin` or the like.
+The main links and those beside the municipality switcher each follow `ORDER`,
+whatever order the modules are imported in. An item with `roles` is shown only
+to users with one of those roles (the admin-only pages); hiding a link is no
+protection, so its routes still need `require_admin` or the like.
 
 `admin/base.html` renders the list from `nav_items(request)`, a template global. It
 reads the role from `request.state.user_role`, a plain copy that stays readable on
@@ -45,6 +44,8 @@ class NavItem:
     path: str
     roles: frozenset[UserRole] | None = None
     """Shown only to these roles; None for every signed-in user."""
+    municipality: bool = False
+    """Show beside the municipality selection instead of in the main list."""
 
     def visible_to(self, role: UserRole | str | None) -> bool:
         if role is None:
@@ -96,9 +97,10 @@ navigation = Navigation()
 ADMIN_ONLY = frozenset({UserRole.ADMIN})
 
 
-def nav_items(request: Request, registry: Navigation | None = None) -> list[ShownItem]:
-    """The items the signed-in user sees, translated, the current page's marked.
-    Empty when no one is signed in."""
+def nav_items(
+    request: Request, registry: Navigation | None = None, *, municipality: bool = False
+) -> list[ShownItem]:
+    """Visible links for the main or municipality navigation, with the current page marked."""
     registry = registry or navigation
     if getattr(request.state, "user", None) is None:
         return []
@@ -108,4 +110,5 @@ def nav_items(request: Request, registry: Navigation | None = None) -> list[Show
     return [
         ShownItem(label=_(item.label), path=item.path, current=item.is_current(path))
         for item in registry.visible(role)
+        if item.municipality == municipality
     ]
