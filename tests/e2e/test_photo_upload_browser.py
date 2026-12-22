@@ -1,6 +1,7 @@
 """A large scan goes over the wire unchanged, after a local warning."""
 
 import hashlib
+import re
 
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
@@ -128,16 +129,19 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     page.get_by_role("link", name="Unlocated drafts").click()
     expect(page.get_by_label("Status", exact=True)).to_have_value("draft")
     expect(page.get_by_label("Location", exact=True)).to_have_value("no")
-    expect(page.locator("tbody")).to_contain_text("The old station")
-    date_sort = page.get_by_role("link", name="Date")
+    station = page.get_by_role("link", name="The old station Draft")
+    expect(station).to_be_visible()
+    expect(station.locator("img")).to_have_js_property("naturalWidth", 320)
+    date_sort = page.get_by_role("link", name=re.compile("^Date"))
     expect(date_sort).to_be_visible()
     date_sort.click()
-    expect(page.locator("th[aria-sort=ascending]")).to_contain_text("Date")
+    expect(page.locator(".sort-link[aria-current]")).to_contain_text("Date")
     expect(page.get_by_label("Location", exact=True)).to_have_value("no")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     results = Axe().run(page)
     assert results.violations_count == 0, results.generate_report()
-    page.get_by_role("link", name="Preview The old station").click()
+    station.click()
+    page.get_by_role("link", name="Preview", exact=True).click()
     expect(page.get_by_text("Preview, not public")).to_be_visible()
     expect(page.locator("article strong")).to_have_text("steam train")
     expect(page.locator("article pre code")).to_be_visible()

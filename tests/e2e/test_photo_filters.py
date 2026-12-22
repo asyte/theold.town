@@ -1,5 +1,6 @@
 """Apply photo filters together, keeping the list unchanged until submission."""
 
+import re
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -36,7 +37,7 @@ def test_photo_filters(
     search = panel.get_by_label("Title or address")
     status = panel.get_by_label("Status")
     apply = panel.get_by_role("button", name="Apply Filters")
-    titles = page.get_by_role("rowheader")
+    titles = page.locator(".photo-tile__label span")
     count = page.locator('p[role="status"]')
     pages = page.get_by_role("navigation", name="Pages")
     expect(panel).to_be_hidden()
@@ -72,7 +73,9 @@ def test_photo_filters(
     expect(count).to_have_text("3 photos")
     expect(pages).to_contain_text("Page 1 of 2")
     expect(titles).to_have_text(["Station C", "Station B"])
-    expect(page.locator('th[aria-sort="descending"]')).to_contain_text("Title")
+    expect(page.locator(".sort-link[aria-current]")).to_have_accessible_name(
+        re.compile("Title.*descending.*sort ascending")
+    )
     filters = {
         "q": "Station",
         "status": "draft",
