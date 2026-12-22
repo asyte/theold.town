@@ -61,9 +61,12 @@ async def test_filters_and_search(
 
     page = await listing(client)
     assert 'href="?status=draft&amp;located=no"' in page
-    assert f"{path}/thumbnail" in page and "None missing" in page
-    assert "<td>AR-ready</td>" in page and "<td>Not AR-ready</td>" in page
-    assert "2 photos" in page and "photo-list__badge" in page
+    assert f"{path}/thumbnail" in page and "2 photos" in page
+    assert "Railway station</span> Published" in page
+    assert "Market 50%</span> Draft" in page
+    assert "<table" not in page and "photo-list__badge" not in page
+    for sort in photo_list.SORTS:
+        assert path in await listing(client, sort=sort)
     for params in [
         {"status": "draft", "located": "no"},
         {"colorized": "yes"},
@@ -126,13 +129,11 @@ async def test_present_day_requirements(
 
     result = await client.post(path + "/publish")
     assert result.status_code == 422 and "sharing confirmation for image 2" in result.text
-    assert "Missing</span> Present-day photo details" in await listing(client)
     for key in ("any", "present_day"):
         assert path in await listing(client, missing=key)
 
     setattr(asset, field, value)
     await db_session.commit()
-    assert "None missing" in await listing(client)
     for key in ("any", "present_day"):
         assert path not in await listing(client, missing=key)
     assert (await client.post(path + "/publish")).status_code == 303
@@ -157,13 +158,14 @@ async def test_scope_and_page_links(
     assert switch.status_code == 303
     first = await listing(client, q="Depot", status="draft", sort="title", dir="asc")
     assert "Depot A" in first and "Depot B" not in first and "Depot Z" not in first
-    assert 'aria-sort="ascending"' in first and "Page 1 of 2" in first
+    assert 'aria-current="true">Title' in first and "Page 1 of 2" in first
+    assert 'role="img" tabindex="0"' in first and "/thumbnail" not in first
     link = re.search(r'href="([^"]+)" rel="next"', first)
     assert link
     second = await client.get("/photos" + unescape(link[1]))
     assert "Depot Z" in second.text and "Page 2 of 2" in second.text
     assert 'value="Depot"' in second.text and 'value="draft" selected' in second.text
-    assert 'aria-sort="ascending"' in second.text
+    assert 'aria-current="true">Title' in second.text
     assert "Depot Z" in await listing(client, sort="title", dir="desc")
     invalid = await listing(client, sort="badcolumn", dir="sideways", page="abc")
     assert 'name="sort" value="created"' in invalid and "Page 1 of 2" in invalid
@@ -183,9 +185,11 @@ async def test_preview(client: AsyncClient, ready: Draft, db_session: AsyncSessi
         "notes": "Private evidence",
     }
     assert (await save_draft(client, path + "/edit", fields)).status_code == 303
-    assert "About 1910\u20131920" in await listing(client)
+    assert "About 1910\u20131920" not in await listing(client)
     preview = path + "/preview"
+    assert preview in (await client.get(path)).text
     page = await client.get(preview)
+    assert "About 1910\u20131920" in page.text
     assert page.status_code == 200 and page.headers["cache-control"] == "private, no-store"
     assert "Preview, not public" in page.text and "The station" in page.text
     assert f'src="{path}/original"' in page.text and "Steam train at the station" in page.text
@@ -198,7 +202,7 @@ async def test_preview(client: AsyncClient, ready: Draft, db_session: AsyncSessi
     user.municipality_id = TOWN
     await db_session.commit()
     assert (await client.get(preview)).status_code == 404
-    assert preview not in await listing(client)
+    assert preview not in (await client.get(path)).text
     client.cookies.clear()
     assert "/sign-in" in (await client.get(preview)).headers["location"]
 

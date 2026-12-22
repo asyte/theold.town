@@ -655,44 +655,117 @@
   margin-block-end: 0;
 }
 
-.photo-list img {
-  display: block;
-  width: 8rem;
-  max-width: 100%;
-  height: 5rem;
-  object-fit: contain;
-  object-position: left;
-  margin-block-end: var(--space-1);
+.photo-results,
+.photo-results nav,
+.photo-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
 }
 
-.photo-list__preview {
-  display: block;
-  width: fit-content;
-  margin-block-start: var(--space-1);
+.photo-results {
+  justify-content: space-between;
+  border-block-start: 1px solid var(--color-border);
+  padding-block: var(--space-2);
 }
 
-.photo-list__badge {
-  display: inline-block;
-  padding-inline: var(--space-1);
-  border-radius: 4px;
-  color: var(--color-error);
-  background: var(--color-error-bg);
-  font-weight: 600;
+.photo-results p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.photo-results .sort-link:not([aria-current]) {
+  font-weight: 400;
+}
+
+.photo-results .sort-link__arrow {
+  margin-inline-start: var(--space-1);
+}
+
+.photo-key,
+.photo-grid {
+  list-style: none;
+  padding: 0;
+}
+
+.photo-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}
+
+.photo-key li::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  border: 4px solid var(--status-color);
+  border-radius: 3px;
+}
+
+[data-status="draft"] { --status-color: #2771b4; }
+[data-status="published"] { --status-color: #16804b; }
+[data-status="unpublished"] { --status-color: #bc6200; }
+[data-status="archived"] { --status-color: #66636a; }
+[data-status="hidden_by_claim"] { --status-color: #b22350; }
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+}
+
+/* Separate the status border from the image, even if they have the same color.
+ * The placeholder remains visible if the private thumbnail fails to load. */
+.photo-tile {
+  display: block;
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border: 4px solid var(--status-color);
+  border-radius: 0.5rem;
+  padding: 2px;
+  background: var(--color-surface) url("../img/missing-photo.svg") center / 2.5rem no-repeat;
+}
+
+.photo-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.photo-tile__label {
+  display: none;
+  position: absolute;
+  inset: auto 2px 2px;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.photo-tile:is(:hover, :focus) .photo-tile__label {
+  display: block;
+}
+
+.photo-tile__label span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 40rem) {
-  .photo-list thead tr {
-    display: flex;
-    flex-wrap: wrap;
+  .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
   }
 
-  .photo-list thead th:last-child {
-    display: none;
-  }
-
-  .photo-list th,
-  .photo-list td {
-    padding-block: var(--space-1);
+  .photo-tile {
+    aspect-ratio: 1;
   }
 }
 

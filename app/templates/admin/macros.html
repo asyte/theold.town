@@ -154,13 +154,19 @@ read it first. Only when there are errors. -#}
 "desc") are the current order; following the link sorts by this column, ascending,
 or the other way if it is already the sorted column. -#}
 {% macro sort_header(label, key, sort, direction, query={}) -%}
+<th scope="col"{% if key == sort %} aria-sort="{{ 'ascending' if direction == 'asc' else 'descending' }}"{% endif %}>
+  {{ sort_link(label, key, sort, direction, query, in_table=true) }}
+</th>
+{%- endmacro %}
+
+{% macro sort_link(label, key, sort, direction, query={}, in_table=false) -%}
 {% set active = key == sort %}
 {% set next_direction = "desc" if active and direction == "asc" else "asc" %}
-<th scope="col"{% if active %} aria-sort="{{ 'ascending' if direction == 'asc' else 'descending' }}"{% endif %}>
-  <a class="sort-link" href="{{ query_url(query, sort=key, dir=next_direction) }}">{{ label }}
-    {%- if active %}<span class="sort-link__arrow" aria-hidden="true">{{ " ▲" if direction == "asc" else " ▼" }}</span>{% endif -%}
-    <span class="visually-hidden">{{ _(", sort descending") if next_direction == "desc" else _(", sort ascending") }}</span></a>
-</th>
+<a class="sort-link" href="{{ query_url(query, sort=key, dir=next_direction) }}"{% if active and not in_table %} aria-current="true"{% endif %}>{{ label }}
+  {%- if active %}<span class="sort-link__arrow" aria-hidden="true">{{ " ▲" if direction == "asc" else " ▼" }}</span>
+  {%- if not in_table %}<span class="visually-hidden">{{ _(", ascending") if direction == "asc" else _(", descending") }}</span>{% endif %}
+  {%- endif -%}
+  <span class="visually-hidden">{{ _(", sort descending") if next_direction == "desc" else _(", sort ascending") }}</span></a>
 {%- endmacro %}
 
 {#- Previous and next links and "Page 2 of 5", when there is more than one page.

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 15:09+0000\n"
+"POT-Creation-Date: 2026-12-22 15:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -682,11 +682,11 @@ msgstr ""
 msgid "Image review"
 msgstr ""
 
-#: app/admin/photo_list.py app/templates/admin/photos.html
+#: app/admin/photo_list.py
 msgid "Located"
 msgstr ""
 
-#: app/admin/photo_list.py app/templates/admin/photos.html
+#: app/admin/photo_list.py
 msgid "Unlocated"
 msgstr ""
 
@@ -1328,6 +1328,14 @@ msgid "There is a problem"
 msgstr ""
 
 #: app/templates/admin/macros.html
+msgid ", ascending"
+msgstr ""
+
+#: app/templates/admin/macros.html
+msgid ", descending"
+msgstr ""
+
+#: app/templates/admin/macros.html
 msgid ", sort descending"
 msgstr ""
 
@@ -1818,7 +1826,7 @@ msgstr ""
 msgid "Place photo"
 msgstr ""
 
-#: app/templates/admin/photo_detail.html app/templates/admin/photos.html
+#: app/templates/admin/photo_detail.html
 msgid "Preview"
 msgstr ""
 
@@ -2465,27 +2473,23 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: app/templates/admin/photos.html
+msgid "Sort photos"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Sort by"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Upload date"
+msgstr ""
+
+#: app/templates/admin/photos.html
 msgid "Date"
 msgstr ""
 
 #: app/templates/admin/photos.html
 msgid "AR-ready"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Missing requirements"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Not AR-ready"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Missing"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "None missing"
 msgstr ""
 
 #: app/templates/admin/photos.html

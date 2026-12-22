@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% from "admin/macros.html" import input, select, button, sort_header, pagination with context %}
+{% from "admin/macros.html" import input, select, button, sort_link, pagination with context %}
 {% set heading = _("Photos in %(name)s", name=town.label) if town else _("Photos") %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
@@ -31,46 +31,42 @@
     </div>
   </form>
 </dialog>
-<p role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
-{% if rows %}
-<table class="data-table photo-list">
-  <thead>
-    <tr>
-      {{ sort_header(_("Title"), "title", sort, direction, query=filters) }}
-      {{ sort_header(_("Date"), "date", sort, direction, query=filters) }}
-      {{ sort_header(_("Status"), "status", sort, direction, query=filters) }}
-      {{ sort_header(_("Location"), "located", sort, direction, query=filters) }}
-      {{ sort_header(_("AR-ready"), "ar_ready", sort, direction, query=filters) }}
-      <th scope="col">{{ _("Missing requirements") }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for row in rows %}
-    {% set photo = row.photo %}
-    {% set title = photo.title or _("Untitled photo") %}
-    {% set path = "/photos/" ~ photo.id %}
-    <tr>
-      <th scope="row">
-        {% if row.original %}
-        <a href="{{ path }}"><img src="{{ path }}/thumbnail" alt="" loading="lazy">{{ title }}</a>
-        {% if is_admin and photo.status == "draft" %}
-        <a class="photo-list__preview" href="{{ path }}/preview">{{ _("Preview") }}<span class="visually-hidden"> {{ title }}</span></a>
-        {% endif %}
-        {% else %}{{ title }}{% endif %}
-      </th>
-      <td>{{ row.date }}</td>
-      <td>{{ options.status[photo.status] }}</td>
-      <td>{{ _("Located") if row.located else _("Unlocated") }}</td>
-      <td>{{ _("AR-ready") if row.ready else _("Not AR-ready") }}</td>
-      <td>
-        {% if row.missing %}
-        <span class="photo-list__badge">{{ _("Missing") }}</span> {{ row.missing|join(", ") }}
-        {% else %}{{ _("None missing") }}{% endif %}
-      </td>
-    </tr>
+<div class="photo-results">
+  <p role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
+  {% if photos %}
+  <nav aria-label="{{ _('Sort photos') }}">
+    {{ _("Sort by") }}
+    {% for key, label in [("created", _("Upload date")), ("title", _("Title")), ("date", _("Date")),
+                          ("status", _("Status")), ("located", _("Location")), ("ar_ready", _("AR-ready"))] %}
+    {{ sort_link(label, key, sort, direction, query=filters) }}
     {% endfor %}
-  </tbody>
-</table>
+  </nav>
+  {% endif %}
+</div>
+{% if photos %}
+<ul class="photo-key">
+  {% for status, label in options.status.items() %}
+  <li data-status="{{ status }}">{{ label }}</li>
+  {% endfor %}
+</ul>
+<ul class="photo-grid">
+  {% for photo in photos %}
+  {% set title = photo.title or _("Untitled photo") %}
+  {% set status = options.status[photo.status] %}
+  {# The detail route requires an original. Keep incomplete records keyboard discoverable. #}
+  {% set tag = "a" if photo.original else "span" %}
+  <li>
+    <{{ tag }} class="photo-tile" data-status="{{ photo.status }}"
+       {% if photo.original %}href="/photos/{{ photo.id }}"{% else %}role="img" tabindex="0"{% endif %}
+       aria-labelledby="photo-{{ photo.id }}">
+      {% if photo.original %}
+      <img src="/photos/{{ photo.id }}/thumbnail" alt="" loading="lazy">
+      {% endif %}
+      <span class="photo-tile__label" id="photo-{{ photo.id }}"><span>{{ title }}</span> {{ status }}</span>
+    </{{ tag }}>
+  </li>
+  {% endfor %}
+</ul>
 {{ pagination(page, pages, query=paging) }}
 {% else %}
 <p>{{ _("No photos match these filters.") if filters else _("There are no photos yet.") }}</p>

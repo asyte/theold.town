@@ -1,8 +1,4 @@
-"""The selected municipality's work list. Filter and page in PostgreSQL.
-
-The badges cover publication requirements recorded in the database. The final
-storage check stays with publication so browsing never reads every private file.
-"""
+"""Filter, sort and page the selected municipality's photo grid in PostgreSQL."""
 
 import math
 
@@ -10,9 +6,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
 
-from app.admin.photo_form import date_label
 from app.admin.shell import current_municipality_id
 from app.auth.authorization import scope_to_user
 from app.i18n import N_, gettext
@@ -27,7 +21,7 @@ from app.models.photo import (
     PhotoStatus,
     UsePermission,
 )
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.rights import CreativeCommons
 from app.storage import PRIVATE_DEFAULT
 from app.templating import templates
@@ -63,7 +57,7 @@ def _has_image(condition: ColumnElement[bool]) -> ColumnElement[bool]:
 
 
 def _requirements() -> dict[str, tuple[str, ColumnElement[bool]]]:
-    """One predicate per filter, also used to label the rows on the current page."""
+    """Filter on recorded requirements. Only publication checks private storage."""
     grant = UsePermission.basis == PermissionBasis.PERMISSION_GRANTED
     colorized = ImageAsset.kind == ImageKind.COLORIZED
     restored = ImageAsset.kind == ImageKind.RESTORED
@@ -174,7 +168,16 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
         "missing": {"any": _("Any missing requirement"), **missing},
     }
     filters = {key: params[key] for key, choices in options.items() if params.get(key) in choices}
-    query = select(Photograph).outerjoin(GeographicLocation).outerjoin(Photograph.use_permission)
+    query = (
+        select(
+            Photograph.id,
+            Photograph.title,
+            Photograph.status,
+            _has_image(ImageAsset.kind == ImageKind.ORIGINAL).label("original"),
+        )
+        .outerjoin(GeographicLocation)
+        .outerjoin(Photograph.use_permission)
+    )
     query = scope_to_user(query, user, Photograph.municipality_id).where(
         Photograph.municipality_id == town_id
     )
@@ -195,8 +198,8 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
     if "colorized" in filters:
         colorized = _has_image(ImageAsset.kind == ImageKind.COLORIZED)
         query = query.where(colorized if filters["colorized"] == "yes" else ~colorized)
-    checks = [condition for _, condition in requirements.values()]
     if key := filters.get("missing"):
+        checks = [condition for _, condition in requirements.values()]
         query = query.where(or_(*checks) if key == "any" else requirements[key][1])
 
     total = await db.scalar(query.with_only_columns(func.count(), maintain_column_froms=True)) or 0
@@ -214,41 +217,16 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
     column = SORTS[sort]
     order = column.asc() if direction == "asc" else column.desc()
     results = await db.execute(
-        query.options(
-            load_only(
-                Photograph.id,
-                Photograph.title,
-                Photograph.date_start,
-                Photograph.date_end,
-                Photograph.date_precision,
-                Photograph.date_is_estimate,
-                Photograph.status,
-            )
-        )
-        .add_columns(located, GeographicLocation.ar_ready, *checks)
-        .order_by(order.nulls_last(), Photograph.id)
+        query.order_by(order.nulls_last(), Photograph.id)
         .offset((number - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
     )
-    rows = []
-    for photo, placed, ready, *flags in results:
-        problems = [k for k, flag in zip(missing, flags, strict=True) if flag]
-        rows.append(
-            {
-                "photo": photo,
-                "date": date_label(request, photo),
-                "located": placed,
-                "ready": ready,
-                "missing": [missing[k] for k in problems],
-                "original": "original" not in problems,
-            }
-        )
     return templates.TemplateResponse(
         request,
         "admin/photos.html",
         {
             "town": town,
-            "rows": rows,
+            "photos": results.all(),
             "total": total,
             "page": number,
             "pages": pages,
@@ -257,7 +235,6 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
             "paging": {**filters, "sort": sort, "dir": direction},
             "sort": sort,
             "direction": direction,
-            "is_admin": user.role is UserRole.ADMIN,
         },
         headers={"Cache-Control": PRIVATE_DEFAULT},
     )
