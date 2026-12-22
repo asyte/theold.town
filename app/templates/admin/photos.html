@@ -6,22 +6,31 @@
 <h1>{{ heading }}</h1>
 <div class="page-actions">
   <a class="button" href="/photos/new">{{ _("New photo") }}</a>
-  {% if town %}<a href="?status=draft&amp;located=no">{{ _("Unlocated drafts") }}</a>{% endif %}
+  {% if town %}
+  {{ button(_("Filter"), kind="secondary", type="button",
+            attrs={"aria-haspopup": "dialog", "aria-controls": "photo-filters"}) }}
+  {% if filters %}<a href="/photos">{{ _("Clear filters") }}</a>{% endif %}
+  <a href="?status=draft&amp;located=no">{{ _("Unlocated drafts") }}</a>
+  {% endif %}
 </div>
 {% if town %}
-<form class="filter-form" method="get" action="/photos" aria-label="{{ _('Filter photos') }}">
-  {{ input("q", _("Title or address"), filters.get("q", ""), type="search") }}
-  {% for key, label in [("status", _("Status")), ("located", _("Location")),
-                        ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
-  {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
-  {% endfor %}
-  <input type="hidden" name="sort" value="{{ sort }}">
-  <input type="hidden" name="dir" value="{{ direction }}">
-  <div class="filter-form__actions">
-    {{ button(_("Filter")) }}
-    <a href="/photos">{{ _("Clear filters") }}</a>
-  </div>
-</form>
+<dialog id="photo-filters" class="photo-filters" aria-labelledby="photo-filters-heading" closedby="any">
+  <h2 id="photo-filters-heading">{{ _("Filter photos") }}</h2>
+  <form method="get" action="/photos">
+    {{ input("q", _("Title or address"), filters.get("q", ""), type="search") }}
+    {% for key, label in [("status", _("Status")), ("located", _("Location")),
+                          ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
+    {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
+    {% endfor %}
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="dir" value="{{ direction }}">
+    <div class="page-actions">
+      {{ button(_("Apply Filters")) }}
+      {{ button(_("Cancel"), kind="secondary", attrs={"formmethod": "dialog"}) }}
+      <a href="/photos">{{ _("Clear filters") }}</a>
+    </div>
+  </form>
+</dialog>
 <p role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
 {% if rows %}
 <table class="data-table photo-list">
@@ -71,4 +80,8 @@
 {% else %}
 <p>{{ _("Create a municipality before uploading a photo.") }}</p>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% if town %}<script src="{{ static_url('js/photo-filters.js') }}" defer></script>{% endif %}
 {% endblock %}
