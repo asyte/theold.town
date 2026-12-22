@@ -1313,31 +1313,6 @@ msgstr ""
 msgid "A summary of photos, flags and alerts will appear here."
 msgstr ""
 
-#: app/templates/admin/home.html
-msgid "World map"
-msgstr ""
-
-#: app/templates/admin/home.html
-msgid "Map of the world"
-msgstr ""
-
-#: app/templates/admin/home.html
-#, python-format
-msgid "From the OpenStreetMap data of %(day)s."
-msgstr ""
-
-#: app/templates/admin/home.html
-msgid "The date of the OpenStreetMap data is unknown."
-msgstr ""
-
-#: app/templates/admin/home.html
-msgid "The world map has not been made yet."
-msgstr ""
-
-#: app/templates/admin/home.html
-msgid "Make it on the server with:"
-msgstr ""
-
 #: app/templates/admin/macros.html
 msgid "There is a problem"
 msgstr ""
