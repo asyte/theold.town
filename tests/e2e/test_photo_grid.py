@@ -55,6 +55,20 @@ def test_photo_grid(
     choose_municipality(page, "Pontiac")
     grid = page.locator(".photo-grid")
     links = grid.get_by_role("link")
+    expect(links).to_have_count(3)
+    expect(grid.locator('[data-status="archived"], [data-status="hidden_by_claim"]')).to_have_count(
+        0
+    )
+    trigger = page.get_by_role("button", name="Filter", exact=True)
+    panel = page.get_by_role("dialog", name="Filter photos")
+    all_statuses = panel.get_by_role("checkbox", name="All")
+    apply = panel.get_by_role("button", name="Apply Filters")
+    trigger.click()
+    for status, (_, label) in examples.items():
+        enabled = status not in (PhotoStatus.ARCHIVED, PhotoStatus.HIDDEN_BY_CLAIM)
+        expect(panel.get_by_role("checkbox", name=label, exact=True)).to_be_checked(checked=enabled)
+    all_statuses.check()
+    apply.click()
     expect(links).to_have_count(len(PhotoStatus))
     assert not grid.inner_text().strip()
     colors = {}
@@ -80,17 +94,37 @@ def test_photo_grid(
         return grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
 
     assert columns() >= 4
+    count = page.locator('p[role="status"]')
+    sort = page.get_by_role("navigation", name="Sort photos")
+
+    assert sort.bounding_box()["x"] > trigger.bounding_box()["x"]
+    for link in sort.get_by_role("link").all():
+        assert abs(link.bounding_box()["y"] - trigger.bounding_box()["y"]) < 2
+    assert count.bounding_box()["y"] >= sort.bounding_box()["y"] + sort.bounding_box()["height"]
     page.set_viewport_size({"width": 320, "height": 640})
     assert columns() == 2
-    for status in (PhotoStatus.PUBLISHED, PhotoStatus.UNPUBLISHED):
-        page.get_by_role("button", name="Filter", exact=True).click()
-        panel = page.get_by_role("dialog")
-        panel.get_by_label("Status").select_option(status.value)
-        panel.get_by_role("button", name="Apply Filters").click()
-        expect(links).to_have_count(1)
-        expect(links).to_have_accessible_name(" ".join(examples[status]))
-        page.get_by_role("link", name="Clear filters").click()
-        expect(links).to_have_count(len(PhotoStatus))
+    assert count.bounding_box()["y"] >= sort.bounding_box()["y"] + sort.bounding_box()["height"]
+    trigger.click()
+    expect(all_statuses).to_be_checked()
+    all_statuses.uncheck()
+    apply.click()
+    expect(count).to_have_text("4 photos")
+    expect(links).to_have_count(3)
+    trigger.click()
+    all_statuses.check()
+    all_statuses.uncheck()
+    for status, (title, label) in examples.items():
+        checkbox = panel.get_by_role("checkbox", name=label, exact=True)
+        checkbox.check()
+        apply.click()
+        expect(links).to_have_accessible_name(f"{title} {label}")
+        expect(count).to_have_text("2 photos" if status == PhotoStatus.DRAFT else "1 photo")
+        assert columns() == 2
+        trigger.click()
+        checkbox.uncheck()
+    all_statuses.check()
+    apply.click()
+    expect(links).to_have_count(len(PhotoStatus))
 
     async def unpublish(db: AsyncSession) -> None:
         await db.execute(

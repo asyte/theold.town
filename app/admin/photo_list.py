@@ -33,6 +33,7 @@ STRIP_CHARS = (
     "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
     "\u2028\u2029\u202f\u205f\u3000"
 )
+DEFAULT_STATUSES = (PhotoStatus.DRAFT, PhotoStatus.PUBLISHED, PhotoStatus.UNPUBLISHED)
 STATUSES = {
     PhotoStatus.DRAFT: N_("Draft"),
     PhotoStatus.PUBLISHED: N_("Published"),
@@ -158,10 +159,11 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
 
     params = request.query_params
     requirements = _requirements()
-    statuses = {status.value: _(label) for status, label in STATUSES.items()}
+    statuses = {status: _(label) for status, label in STATUSES.items()}
+    requested = set(params.getlist("status"))
+    selected = tuple(status for status in statuses if status in requested) or DEFAULT_STATUSES
     missing = {key: _(label) for key, (label, _check) in requirements.items()}
     options = {
-        "status": statuses,
         "located": {"yes": _("Located"), "no": _("Unlocated")},
         "colorized": {"yes": _("Yes"), "no": _("No")},
         "missing": {"any": _("Any missing requirement"), **missing},
@@ -189,8 +191,11 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
                 Photograph.current_address.icontains(search, autoescape=True),
             )
         )
-    if "status" in filters:
-        query = query.where(Photograph.status == PhotoStatus(filters["status"]))
+    applied: dict[str, str | tuple[PhotoStatus, ...]] = dict(filters)
+    if selected != DEFAULT_STATUSES:
+        applied["status"] = selected
+    if len(selected) < len(statuses):
+        query = query.where(Photograph.status.in_(selected))
     located = GeographicLocation.subject.is_not(None)
     if "located" in filters:
         query = query.where(located if filters["located"] == "yes" else ~located)
@@ -230,8 +235,10 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
             "page": number,
             "pages": pages,
             "options": options,
-            "filters": filters,
-            "paging": {**filters, "sort": sort, "dir": direction},
+            "statuses": statuses,
+            "selected": selected,
+            "filters": applied,
+            "paging": {**applied, "sort": sort, "dir": direction},
             "sort": sort,
             "direction": direction,
         },

@@ -103,6 +103,25 @@ async def test_filters_and_search(
     assert "No photos match" in await listing(client, status="draft", located="yes")
 
 
+async def test_default_statuses_exclude_archived_and_hidden(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    photo.status = PhotoStatus.ARCHIVED
+    hidden = Photograph(municipality_id=TOWN, status=PhotoStatus.HIDDEN_BY_CLAIM)
+    db_session.add(hidden)
+    await db_session.commit()
+
+    for params in ({}, {"status": ""}, {"status": "unknown"}):
+        result = await listing(client, **params)
+        assert "0 photos" in result and "No draft, published or unpublished photos." in result
+        assert str(photo.id) not in result and str(hidden.id) not in result
+
+    result = await client.get("/photos?status=archived&status=hidden_by_claim")
+    assert "2 photos" in result.text
+    assert str(photo.id) in result.text and str(hidden.id) in result.text
+
+
 @pytest.mark.parametrize(
     ("field", "missing"),
     [
@@ -165,7 +184,7 @@ async def test_scope_and_page_links(
     assert link
     second = await client.get("/photos" + unescape(link[1]))
     assert "Depot Z" in second.text and "Page 2 of 2" in second.text
-    assert 'value="Depot"' in second.text and 'value="draft" selected' in second.text
+    assert 'value="Depot"' in second.text and 'value="draft" checked' in second.text
     assert 'aria-current="true">Title' in second.text
     assert "Depot Z" in await listing(client, sort="title", dir="desc")
     invalid = await listing(client, sort="badcolumn", dir="sideways", page="abc")

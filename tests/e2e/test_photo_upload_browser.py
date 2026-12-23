@@ -128,7 +128,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
 
     page.get_by_role("link", name="Photos", exact=True).click()
     page.get_by_role("link", name="Unlocated drafts").click()
-    expect(page.get_by_label("Status", exact=True)).to_have_value("draft")
+    expect(page.locator(".photo-statuses input:checked")).to_have_value("draft")
     expect(page.get_by_label("Location", exact=True)).to_have_value("no")
     station = page.get_by_role("link", name="The old station Draft")
     expect(station).to_be_visible()
