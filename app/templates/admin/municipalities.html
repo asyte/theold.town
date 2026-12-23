@@ -1,5 +1,4 @@
-{#- The municipalities the user may open (app/admin/municipalities.py), by name.
-The photo count waits for the photo table (M1.029). -#}
+{#- The municipalities the user may open (app/admin/municipalities.py), by name. -#}
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import mobile_label %}
 {% block title %}{{ _("Municipalities") }} – {{ _("The Old Town admin") }}{% endblock %}
@@ -27,11 +26,7 @@ The photo count waits for the photo table (M1.029). -#}
       <th scope="row">{{ mobile_label(_("Name")) }}<a href="/municipalities/{{ row.id }}">{{ row.name }}</a></th>
       <td>{{ mobile_label(_("Subdomain")) }}<code>{{ row.subdomain }}.{{ base_domain }}</code></td>
       <td class="status status--{{ row.status_key }}">{{ mobile_label(_("Status")) }}{{ row.status }}</td>
-      <td>
-        {{ mobile_label(_("Photos")) }}
-        {# Translators: shown instead of a number not counted yet. #}
-        {{ _("Not counted yet") }}
-      </td>
+      <td>{{ mobile_label(_("Photos")) }}{{ row.photo_count }}</td>
       <td>{{ mobile_label(_("Plan")) }}{{ row.plan }}{% if row.plan_override %} ({{ _("paid features granted") }}){% endif %}</td>
     </tr>
     {% endfor %}

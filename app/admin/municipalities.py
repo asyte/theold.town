@@ -62,7 +62,7 @@ from babel import Locale, UnknownLocaleError
 from babel.numbers import format_decimal
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
@@ -417,11 +417,23 @@ async def municipality_list(
     user: Annotated[User, Depends(require_user)],
 ) -> HTMLResponse:
     _ = gettext(request)
-    found = await db.scalars(
-        scope_to_user(select(Municipality), user, Municipality.id).order_by(
-            Municipality.name, Municipality.id
+    locale = page_locale(request)
+    # Count photographs in every status, keeping municipalities with no photos.
+    statement = (
+        select(
+            Municipality.id,
+            Municipality.name,
+            Municipality.subdomain,
+            Municipality.status,
+            Municipality.plan,
+            Municipality.plan_override,
+            func.count(Photograph.id).label("photo_count"),
         )
+        .outerjoin(Photograph, Photograph.municipality_id == Municipality.id)
+        .group_by(Municipality.id)
+        .order_by(Municipality.name, Municipality.id)
     )
+    found = await db.execute(scope_to_user(statement, user, Municipality.id))
     rows: list[dict[str, Any]] = [
         {
             "id": municipality.id,
@@ -429,6 +441,7 @@ async def municipality_list(
             "subdomain": municipality.subdomain,
             "status": _(STATUS_LABELS[municipality.status]),
             "status_key": municipality.status.value,
+            "photo_count": format_decimal(municipality.photo_count, locale=locale),
             "plan": _(PLAN_LABELS[municipality.plan]),
             "plan_override": municipality.plan_override,
         }

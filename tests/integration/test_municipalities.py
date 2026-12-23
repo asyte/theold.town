@@ -29,6 +29,7 @@ from app.models.municipality import (
     SubdomainRedirect,
     TilesStatus,
 )
+from app.models.photo import Photograph, PhotoStatus
 from app.models.user import User, UserRole
 from app.storage import FOLDERS
 
@@ -160,6 +161,36 @@ async def publish(db: AsyncSession, municipality: Municipality) -> None:
     municipality.status = MunicipalityStatus.PUBLISHED
     municipality.published_at = utc_now()
     await db.commit()
+
+
+# List
+
+
+async def test_list_counts_all_photos_per_municipality(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    dwight = await add_municipality(db_session, "dwight")
+    await add_municipality(db_session, "odell")
+    db_session.add_all(
+        [
+            Photograph(municipality_id=pontiac.id),
+            Photograph(
+                municipality_id=pontiac.id, status=PhotoStatus.PUBLISHED, published_at=utc_now()
+            ),
+            Photograph(municipality_id=dwight.id, status=PhotoStatus.ARCHIVED),
+        ]
+    )
+    await db_session.commit()
+    await sign_in(client, admin)
+
+    listing = await client.get("/municipalities")
+    assert listing.status_code == 200
+    rows = re.findall(r"<tr>(.*?)</tr>", listing.text.split("<tbody>")[1], re.S)
+    assert len(rows) == 3
+    for row, (name, count) in zip(rows, [("Dwight", 1), ("Odell", 0), ("Pontiac", 2)], strict=True):
+        assert f">{name}</a>" in row
+        assert re.search(rf"Photos</span>\s*{count}\s*</td>", row)
 
 
 # Creating
