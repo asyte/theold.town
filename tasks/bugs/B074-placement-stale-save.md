@@ -1,6 +1,6 @@
 B074: Saving an older placement form erases newer photo coordinates
 Status: Open
-Issue URL: Pending
+Issue URL: https://github.com/asyte/theold.town/issues/192
 Found: 2026-12-22, M1.033
 
 Occurrences:

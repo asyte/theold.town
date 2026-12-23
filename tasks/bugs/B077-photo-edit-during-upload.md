@@ -1,6 +1,6 @@
 B077: Draft edits made while a permission document uploads disappear
 Status: Open
-Issue URL: Pending
+Issue URL: https://github.com/asyte/theold.town/issues/194
 Found: 2026-12-22, M1.032
 
 Occurrences:

@@ -1,6 +1,6 @@
 B081: Each admin thumbnail loads the municipality list, map geometry and photo text
 Status: Open
-Issue URL: Pending
+Issue URL: https://github.com/asyte/theold.town/issues/196
 Found: 2026-12-22, M1.035
 
 Occurrences:
