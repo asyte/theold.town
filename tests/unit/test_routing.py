@@ -50,6 +50,10 @@ def test_malformed_host_gets_400(client: TestClient) -> None:
     assert get(client, "pon_tiac.theold.town")[0] == 400
 
 
+def test_port_beyond_the_integer_conversion_limit_gets_400(client: TestClient) -> None:
+    assert get(client, "theold.town:" + "9" * 4301, "/healthz")[0] == 400
+
+
 def test_admin_route_is_404_on_a_municipality_host_and_vice_versa() -> None:
     app = create_app()
     admin = APIRouter(route_class=site_route(SiteKind.ADMIN), dependencies=[PUBLIC])
