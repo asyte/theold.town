@@ -2,11 +2,13 @@
 completeness check and extraction."""
 
 import re
+from collections.abc import AsyncIterator
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from i18nsupport import PSEUDO, pseudo, write_catalogs
 
 from app.i18n import Catalogs
@@ -14,7 +16,7 @@ from app.i18n.__main__ import main as i18n_main
 from app.i18n.catalogs import LanguageConfigError, completeness
 from app.i18n.extract import TEMPLATE_PATH, extract_messages, update_template
 from app.i18n.negotiation import match_language, parse_accept_language, select_language
-from app.i18n.web import safe_next
+from app.i18n.web import MAX_FORM_BYTES, safe_next
 from app.main import create_app
 
 APEX = "theold.town"
@@ -201,9 +203,10 @@ def test_switcher_on_public_hosts_has_no_token(client: TestClient, host: str) ->
     assert "set-cookie" not in response.headers
 
 
-def test_changing_language_sets_the_cookie_and_goes_back(client: TestClient) -> None:
+@pytest.mark.parametrize("host", [APEX, TOWN])
+def test_changing_language_sets_the_cookie_and_goes_back(client: TestClient, host: str) -> None:
     response = client.post(
-        "/language", data={"lang": PSEUDO, "next": "/somewhere?x=1"}, headers={"Host": TOWN}
+        "/language", data={"lang": PSEUDO, "next": "/somewhere?x=1"}, headers={"Host": host}
     )
     assert response.status_code == 303
     assert response.headers["location"] == "/somewhere?x=1"
@@ -212,6 +215,29 @@ def test_changing_language_sets_the_cookie_and_goes_back(client: TestClient) -> 
     for part in ("HttpOnly", "Max-Age=31536000", "Path=/", "SameSite=lax"):
         assert part in cookie
     assert "Secure" not in cookie  # plain HTTP in development
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", [APEX, TOWN])
+async def test_language_form_size_limit(pseudo_catalogs: Catalogs, host: str) -> None:
+    form = f"lang={PSEUDO}&padding=".encode().ljust(MAX_FORM_BYTES, b"x")
+
+    async def oversized() -> AsyncIterator[bytes]:
+        yield form
+        yield b"x"
+        pytest.fail("Read another chunk after exceeding the language form limit")
+
+    transport = ASGITransport(app=create_app(catalogs=pseudo_catalogs))
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    async with AsyncClient(transport=transport, base_url=f"https://{host}") as client:
+        accepted = await client.post("/language", content=form, headers=headers)
+        assert accepted.status_code == 303
+        assert accepted.cookies["lang"] == PSEUDO
+
+        refused = await client.post("/language", content=oversized(), headers=headers)
+        assert refused.status_code == 413
+        assert "set-cookie" not in refused.headers
+        assert "location" not in refused.headers
 
 
 def test_cookie_is_secure_over_https(pseudo_catalogs: Catalogs) -> None:
