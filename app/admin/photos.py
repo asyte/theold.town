@@ -452,6 +452,8 @@ async def upload(
         )
     ):
         raise HTTPException(404)
+    # Return the connection to the pool while the file streams and the image is processed.
+    await db.commit()
     files = storage.namespace(town.storage_key)
     old = None
     retired = []

@@ -69,11 +69,20 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
 
 async def test_draft_and_private_files(client: AsyncClient, db_session: AsyncSession) -> None:
     scan = pyvips.Image.black(6000, 1500, bands=3).jpegsave_buffer()
+    transactions: list[bool] = []
+
+    async def chunks() -> AsyncIterator[bytes]:
+        middle = len(scan) // 2
+        for chunk in (scan[:middle], scan[middle:]):
+            transactions.append(db_session.in_transaction())
+            yield chunk
+
     start = utc_now()
     result = await client.post(
-        "/photos", headers={**CONFIRMED, "Content-Type": "text/plain"}, content=scan
+        "/photos", headers={**CONFIRMED, "Content-Type": "text/plain"}, content=chunks()
     )
     assert result.status_code == 303
+    assert transactions == [False, False]
     photo = (await db_session.scalars(select(Photograph))).one()
     assert photo.status == PhotoStatus.DRAFT
     assert photo.municipality_id == TOWN
@@ -108,8 +117,10 @@ async def test_draft_and_private_files(client: AsyncClient, db_session: AsyncSes
         assert (await client.get("https://theold.town/media/" + files.key(key))).status_code == 404
 
     get_settings().max_image_edge = 900
-    replaced = await client.post(f"/photos?replace={asset.id}", headers=CONFIRMED, content=scan)
+    transactions.clear()
+    replaced = await client.post(f"/photos?replace={asset.id}", headers=CONFIRMED, content=chunks())
     assert replaced.headers["location"] == path
+    assert transactions == [False, False]
     new = (await db_session.scalars(select(ImageAsset))).one()
     assert new.id != asset.id and new.stored_width == 900
     assert not await files.exists(asset.storage_key)
