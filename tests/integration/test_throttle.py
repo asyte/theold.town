@@ -228,7 +228,36 @@ async def test_the_wait_is_never_longer_than_the_cap(db_session: AsyncSession, u
     assert 0 < wait <= throttle.EMAIL_LIMIT.max_wait
 
 
-async def test_hold_takes_the_locks(db_session: AsyncSession) -> None:
+@pytest.mark.parametrize(
+    "restart", [SecurityEventKind.SIGN_IN_SUCCEEDED, SecurityEventKind.PASSWORD_RESET]
+)
+async def test_account_wait_spans_emails_until_sign_in_or_reset(
+    db_session: AsyncSession, user: User, restart: SecurityEventKind
+) -> None:
+    settings = get_settings()
+    key = email_key(EMAIL, settings)
+    for i in range(throttle.EMAIL_LIMIT.free):
+        failure = await record_event(
+            db_session,
+            SecurityEventKind.PASSWORD_CHECK_FAILED,
+            user=user,
+            email="old@example.org" if i == 0 else EMAIL,
+            settings=settings,
+        )
+    await db_session.commit()
+    now = failure.occurred_at
+    assert await throttle.wait_seconds(db_session, email_key=key, ip=None, now=now) == 0
+    assert (
+        await throttle.wait_seconds(db_session, email_key=key, ip=None, user_id=user.id, now=now)
+        == 2
+    )
+
+    await record_event(db_session, restart, user=user, email=EMAIL, settings=settings)
+    await db_session.commit()
+    assert await throttle.wait_seconds(db_session, email_key=key, ip=None, user_id=user.id) == 0
+
+
+async def test_hold_takes_the_locks(db_session: AsyncSession, user: User) -> None:
     key = email_key(EMAIL, get_settings())
     held_by_us = text(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
@@ -236,6 +265,8 @@ async def test_hold_takes_the_locks(db_session: AsyncSession) -> None:
     before = await db_session.scalar(held_by_us)
     await throttle.hold(db_session, email_key=key, ip=LOCAL_IP)
     assert await db_session.scalar(held_by_us) == before + 2  # one per email, one per address
+    await throttle.hold(db_session, email_key=key, ip=LOCAL_IP, user_id=user.id)
+    assert await db_session.scalar(held_by_us) == before + 3  # also one per account
 
 
 # --- Security events ---------------------------------------------------------------------

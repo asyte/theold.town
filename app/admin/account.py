@@ -12,10 +12,9 @@ refused is shown again with each problem next to its field, and status 400.
 - **Password** (`POST /account/password`): needs the current password and a new
   one that meets the policy (`app/auth/password_policy.py`), typed twice. A wrong
   current password is recorded as `PASSWORD_CHECK_FAILED` and throttled with
-  failed sign-ins for the account's email (`app/auth/throttle.py`), so a stolen
-  session cannot be used to guess the password. A change is recorded as
-  `PASSWORD_CHANGED`, ends every other session of the account and gives this one a
-  new ID.
+  failed sign-ins by account, email and address (`app/auth/throttle.py`).
+  A change is recorded as `PASSWORD_CHANGED`, ends every other session of the
+  account and gives this one a new ID.
 - **Sessions** (`POST /account/sessions/{id}/end`, `POST /account/sessions/end-others`):
   end one other session, or all of them. Recorded as `SESSIONS_ENDED`. The
   current session ends by signing out.
@@ -273,10 +272,10 @@ async def change_password(
     if new_password != new_password_again:
         forms.add("new_password_again", _("The two new passwords are not the same."))
 
-    # Guesses at the current password are throttled like sign-ins (app/auth/throttle.py).
+    # The account limit follows the user across email changes.
     key, ip = email_key(user.email, settings), client_ip(request)
-    await throttle.hold(db, email_key=key, ip=ip)
-    if wait := await throttle.wait_seconds(db, email_key=key, ip=ip):
+    await throttle.hold(db, email_key=key, ip=ip, user_id=user.id)
+    if wait := await throttle.wait_seconds(db, email_key=key, ip=ip, user_id=user.id):
         await db.commit()  # nothing to save: releases the hold
         forms.add("current_password", _wait_message(translations(request).ngettext, wait))
         forms.status_code, forms.retry_after = 429, wait

@@ -326,12 +326,17 @@ async def test_a_new_password_must_meet_the_policy(
     assert await events(db_session, SecurityEventKind.PASSWORD_CHECK_FAILED) == []
 
 
+@pytest.mark.parametrize("change_email", [False, True])
 async def test_guesses_at_the_current_password_are_throttled(
-    browser: Browser, db_session: AsyncSession, user: User, monkeypatch: pytest.MonkeyPatch
+    browser: Browser,
+    db_session: AsyncSession,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    change_email: bool,
 ) -> None:
     client = await browser()
     for _ in range(throttle.EMAIL_LIMIT.free):
-        await record_event(
+        failure = await record_event(
             db_session,
             SecurityEventKind.PASSWORD_CHECK_FAILED,
             user=user,
@@ -339,6 +344,12 @@ async def test_guesses_at_the_current_password_are_throttled(
             settings=get_settings(),
         )
     await db_session.commit()
+    monkeypatch.setattr(throttle, "utc_now", lambda: failure.occurred_at)
+    if change_email:
+        saved = await post_form(client, "/account/profile", name="Admin", email="new@example.org")
+        assert_done(saved, "profile")
+        assert user.email == "new@example.org"
+
     checks: list[str] = []
     monkeypatch.setattr(passwords, "_check", lambda h, p: checks.append(h) or True)
 
