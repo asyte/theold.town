@@ -28,6 +28,7 @@ def settings() -> Settings:
         ("[::1]:8000", SiteKind.UNKNOWN, None, 8000),
         # Ports
         ("theold.town:8000", SiteKind.APEX, None, 8000),
+        ("theold.town:65535", SiteKind.APEX, None, 65535),
         ("admin.theold.town:443", SiteKind.ADMIN, None, 443),
         ("pontiac.theold.town:8000", SiteKind.MUNICIPALITY, "pontiac", 8000),
         # Upper case, a trailing dot and spaces
@@ -53,6 +54,7 @@ def test_classification(
         "theold.town:",
         "theold.town:0",
         "theold.town:65536",
+        "theold.town:000080",
         "theold.town:80a",
         "theold.town:\uff18\uff10",  # full-width digits
         "pontiac..theold.town",

@@ -113,6 +113,15 @@ def test_a_draft_with_an_expired_preview_token_is_not_found(
     assert client.get("/", params={"preview": token}).status_code == 404
 
 
+def test_a_draft_with_an_oversized_preview_expiry_is_not_found(
+    lookups: Lookups, client: TestClient
+) -> None:
+    lookups.found["pontiac"] = pontiac(MunicipalityStatus.DRAFT)
+    response = client.get("/", params={"preview": "9" * 4301 + ".abc"})
+    assert response.status_code == 404
+    assert "Page not found" in response.text
+
+
 def test_another_municipalitys_preview_token_does_not_work(
     lookups: Lookups, client: TestClient, settings: Settings
 ) -> None:
@@ -251,6 +260,12 @@ def test_a_preview_token_works_until_it_expires(settings: Settings) -> None:
     token = preview_token(PONTIAC_ID, settings, now=now)
     assert check_preview_token(token, PONTIAC_ID, settings, now=now + 59 * 60)
     assert not check_preview_token(token, PONTIAC_ID, settings, now=now + 60 * 60)
+
+
+def test_preview_expiry_allows_at_most_19_digits(settings: Settings) -> None:
+    token = preview_token(PONTIAC_ID, settings, now=10**18)
+    assert check_preview_token(token, PONTIAC_ID, settings)
+    assert not check_preview_token("0" + token, PONTIAC_ID, settings)
 
 
 @pytest.mark.parametrize(

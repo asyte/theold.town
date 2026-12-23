@@ -150,9 +150,11 @@ def parse_host(header: str | None) -> tuple[str, int | None]:
 
     port: int | None = None
     if port_text is not None:
-        if not port_text.isascii() or not port_text.isdigit() or not 0 < int(port_text) < 65536:
+        if not re.fullmatch(r"[0-9]{1,5}", port_text):
             raise MalformedHostError("not a valid port")
         port = int(port_text)
+        if not 0 < port < 65536:
+            raise MalformedHostError("not a valid port")
     return host, port
 
 
@@ -387,7 +389,7 @@ def check_preview_token(
 ) -> bool:
     """Whether `token` is a preview token for the municipality, not yet expired."""
     expires_text, dot, signature = token.partition(".")
-    if not dot or not expires_text.isascii() or not expires_text.isdigit():
+    if not dot or not re.fullmatch(r"[0-9]{1,19}", expires_text):
         return False
     expires = int(expires_text)
     if expires <= (time.time() if now is None else now):
