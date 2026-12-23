@@ -139,8 +139,12 @@ async def change_language(request: Request) -> Response:
     The form is URL-encoded and small, so it is parsed here rather than with a
     multipart library. An unknown language changes nothing.
     """
-    body = await request.body()
-    fields = parse_qs(body[:MAX_FORM_BYTES].decode("utf-8", "replace"))
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_FORM_BYTES:
+            return Response(status_code=413)
+        body.extend(chunk)
+    fields = parse_qs(body.decode("utf-8", "replace"))
     chosen = fields.get("lang", [""])[0]
     response = RedirectResponse(safe_next(fields.get("next", [None])[0]), status_code=303)
     allowed = {language.code for language in getattr(request.state, "languages", [])}
