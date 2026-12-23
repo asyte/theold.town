@@ -15,7 +15,7 @@ from uuid import uuid4
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from conftest import PASSWORD, in_thread, run_db
+from conftest import PASSWORD, choose_municipality, in_thread, run_db
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from playwright.sync_api import ConsoleMessage, Page, Request, expect
@@ -111,18 +111,13 @@ def test_dashboard_makes_no_map_requests(
     sign_in(page, live_server, admin_user)
     page.wait_for_load_state("networkidle")
 
-    expect(page.locator("#municipality-switcher")).to_have_value("")
+    expect(page.locator(".site-brand__tag")).to_have_text("Admin")
     expect(page.locator("[data-map]")).to_have_count(0)
     main = page.get_by_role("main")
     expect(main).not_to_contain_text("World map", ignore_case=True)
     expect(main).not_to_contain_text("theoldtown basemap overview")
     map_assets = ("/static/map/", "/js/map.js", "maplibre", "pmtiles", "/tiles/")
     assert [url for url in requested if any(asset in url for asset in map_assets)] == []
-
-
-def switch(page: Page, name: str) -> None:
-    page.locator("#municipality-switcher").select_option(label=name)
-    page.get_by_role("button", name="Switch", exact=True).click()
 
 
 def assert_dashboard_heading(page: Page, name: str) -> None:
@@ -175,13 +170,13 @@ def test_dashboard_fits_each_selection(
     page.add_init_script(
         "document.addEventListener('map:ready', e => window.dashboardMap = e.detail.map, true)"
     )
-    switch(page, "Pontiac")
+    choose_municipality(page, "Pontiac")
     assert_dashboard_heading(page, "Pontiac")
     assert_fitted(page, PONTIAC)
     expect(page.locator("[data-map]")).to_have_attribute(
         "data-tiles", "/media/pontiac/tiles/local.pmtiles"
     )
-    switch(page, "Dwight")
+    choose_municipality(page, "Dwight")
     assert_dashboard_heading(page, "Dwight")
     assert_fitted(page, DWIGHT)
     tiles = page.locator("[data-map]").get_attribute("data-tiles")
@@ -189,10 +184,10 @@ def test_dashboard_fits_each_selection(
     page.reload()
     assert_dashboard_heading(page, "Dwight")
     assert_fitted(page, DWIGHT)
-    switch(page, "Islands")
+    choose_municipality(page, "Islands")
     assert_fitted(page, ISLANDS)
     assert page.evaluate("Math.abs(window.dashboardMap.getCenter().lng)") > 179
-    switch(page, "Empty")
+    choose_municipality(page, "Empty")
     assert_dashboard_heading(page, "Empty")
     expect(page.locator("[data-map]")).to_have_count(0)
 

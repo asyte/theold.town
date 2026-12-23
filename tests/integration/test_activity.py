@@ -272,6 +272,50 @@ async def test_the_admin_sees_every_entry(
     assert '<a href="/activity" aria-current="page">Activity log</a>' in response.text  # nav
 
 
+async def test_selected_municipality_limits_entries_and_filter_options(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    admin: User,
+    representative: User,
+    logged: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unassigned = add_entry(db_session, actor=admin, municipality_id=None)
+    await db_session.commit()
+    await sign_in(client, admin)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', (await client.get("/")).text)
+    assert token
+    client.headers["X-CSRF-Token"] = token.group(1)
+    assert (
+        await client.post("/municipality", data={"municipality": str(ELSEWHERE)})
+    ).status_code == 303
+
+    page = await client.get(f"/activity?municipality={HERE}")
+    assert page.status_code == 200
+    assert shown(page.text) == {logged["elsewhere"]}
+    assert "1 entry" in page.text
+    assert 'id="filter-municipality"' not in page.text
+    assert f'<option value="{representative.id}"' not in page.text
+    assert '<option value="album"' not in page.text
+    assert not shown((await client.get("/activity?entity=album")).text)
+    assert (await client.get(f"/activity/{logged['elsewhere']}")).status_code == 200
+    for entry_id in (logged["base"], unassigned.id):
+        assert (await client.get(f"/activity/{entry_id}")).status_code == 404
+
+    await client.post("/municipality", data={"municipality": str(HERE)})
+    monkeypatch.setattr("app.admin.activity.PAGE_SIZE", 2)
+    first = await client.get("/activity?municipality=invalid&entity=photo")
+    assert first.status_code == 200
+    assert "3 entries" in first.text
+    assert 'href="?entity=photo&amp;page=2" rel="next"' in first.text
+    second = await client.get("/activity?entity=photo&page=2")
+    assert shown(first.text) | shown(second.text) == {
+        logged["base"],
+        logged["representative"],
+        logged["system"],
+    }
+
+
 @pytest.mark.parametrize(
     ("query", "expected"),
     [

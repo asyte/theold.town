@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from conftest import run_db
+from conftest import choose_municipality, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Page, expect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +32,7 @@ def test_photo_filters(
     page = signed_in
     url = live_server + "/photos"
     page.goto(url + "?sort=title&dir=desc&page=2")
+    choose_municipality(page, "Pontiac")
     trigger = page.get_by_role("button", name="Filter", exact=True)
     panel = page.get_by_role("dialog", name="Filter photos")
     search = panel.get_by_label("Title or address")

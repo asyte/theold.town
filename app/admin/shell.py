@@ -1,10 +1,10 @@
 """The admin panel shell: what every admin page shares besides the navigation
 (`app/admin/nav.py`).
 
-- **Municipality switcher.** A user with access to several municipalities (the
-  admin) picks the one to work on; the choice is kept on their session
+- **Municipality switcher.** Admins start on the main dashboard and can choose
+  a municipality to work on. The choice is kept on their session
   (`UserSession.municipality_id`) and read by pages with `current_municipality_id`.
-  A user with one municipality (a representative) works on that one and sees no
+  A representative works on their assigned municipality and sees no
   switcher. `load_shell`, an app-wide dependency, puts the choices and the current
   one on `request.state` for `admin/base.html`.
 - **Flash messages.** `flash(request, text)` keeps a message on the session, to be
@@ -38,7 +38,7 @@ from app.db import get_session
 from app.hosts import SiteKind, site_route
 from app.models.municipality import Municipality
 from app.models.session import UserSession
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.templating import templates
 
 router = APIRouter(route_class=site_route(SiteKind.ADMIN))
@@ -71,21 +71,10 @@ async def municipality_choices(db: AsyncSession, user: User) -> list[Municipalit
     ]
 
 
-def _current(choices: list[MunicipalityChoice], chosen: uuid.UUID | None) -> uuid.UUID | None:
-    """The municipality being worked on: the session's choice if it is still one of
-    `choices`, the only choice if there is one, otherwise none."""
-    ids = [choice.id for choice in choices]
-    if chosen is not None and chosen in ids:
-        return chosen
-    if len(ids) == 1:
-        return ids[0]
-    return None
-
-
 async def load_shell(request: Request, db: Annotated[AsyncSession, Depends(get_session)]) -> None:
     """App-wide dependency (after `admin_guard`): on the admin host, with a signed-in
     user, put the switcher's choices (`municipalities`) and the current choice
-    (`municipality_id`) on `request.state`. Does nothing elsewhere."""
+    (`municipality_choice`) on `request.state`. Does nothing elsewhere."""
     if not csrf.is_admin(request.scope):
         return
     user: User | None = getattr(request.state, "user", None)
@@ -94,14 +83,15 @@ async def load_shell(request: Request, db: Annotated[AsyncSession, Depends(get_s
         return
     choices = await municipality_choices(db, user)
     request.state.municipalities = choices
-    request.state.municipality_id = _current(choices, session.municipality_id)
+    chosen = session.municipality_id if user.role == UserRole.ADMIN else user.municipality_id
+    request.state.municipality_choice = next((c for c in choices if c.id == chosen), None)
 
 
 def current_municipality_id(request: Request) -> uuid.UUID | None:
     """The municipality the signed-in user is working on, or None (no choice made,
     or none to choose from). Check access again before using it to change data."""
-    found: uuid.UUID | None = getattr(request.state, "municipality_id", None)
-    return found
+    choice: MunicipalityChoice | None = getattr(request.state, "municipality_choice", None)
+    return choice.id if choice else None
 
 
 @router.post(SWITCH_PATH)
@@ -112,12 +102,14 @@ async def switch_municipality(
     municipality: Annotated[str, Form()] = "",
     next: Annotated[str, Form()] = "",
 ) -> Response:
-    """Remember the municipality chosen in the switcher and go back to the page.
-    Nothing chosen ("Choose a municipality") changes nothing. 404 for one the user
-    may not open, or that is not among their choices."""
-    back = RedirectResponse(safe_next(next), status_code=303)
+    """Return to the current page for a municipality or the dashboard for Admin."""
+    session: UserSession = request.state.user_session
     if not municipality:
-        return back
+        if user.role != UserRole.ADMIN:
+            raise HTTPException(status_code=404)
+        session.municipality_id = None
+        await db.commit()
+        return RedirectResponse("/", status_code=303)
     try:
         chosen = uuid.UUID(municipality)
     except ValueError:
@@ -125,10 +117,9 @@ async def switch_municipality(
     choices = getattr(request.state, "municipalities", [])
     if chosen not in {choice.id for choice in choices} or not can_access_municipality(user, chosen):
         raise HTTPException(status_code=404)
-    session: UserSession = request.state.user_session
     session.municipality_id = chosen
     await db.commit()
-    return back
+    return RedirectResponse(safe_next(next), status_code=303)
 
 
 def flash(request: Request, text: str, kind: FlashKind = "success") -> None:

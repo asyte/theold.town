@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 15:51+0000\n"
+"POT-Creation-Date: 2026-12-23 03:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -876,7 +876,7 @@ msgid ""
 "result looks bad, resize the image yourself and upload it again."
 msgstr ""
 
-#: app/admin/photos.py app/templates/admin/base.html
+#: app/admin/photos.py
 msgid "Choose a municipality"
 msgstr ""
 
@@ -1275,15 +1275,11 @@ msgid "Admin"
 msgstr ""
 
 #: app/templates/admin/base.html
+msgid "Choose a municipality or return to the admin dashboard."
+msgstr ""
+
+#: app/templates/admin/base.html
 msgid "Sign out"
-msgstr ""
-
-#: app/templates/admin/base.html
-msgid "Switch"
-msgstr ""
-
-#: app/templates/admin/base.html
-msgid "Choose a municipality and press Switch before opening Photos."
 msgstr ""
 
 #: app/templates/admin/base.html

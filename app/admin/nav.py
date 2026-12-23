@@ -106,9 +106,10 @@ def nav_items(
         return []
     _ = gettext(request)
     role = getattr(request.state, "user_role", None)
+    selected = getattr(request.state, "municipality_choice", None)
     path = request.url.path
     return [
         ShownItem(label=_(item.label), path=item.path, current=item.is_current(path))
         for item in registry.visible(role)
-        if item.municipality == municipality
+        if item.municipality == municipality and (item.key != "municipalities" or selected is None)
     ]

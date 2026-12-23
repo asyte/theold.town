@@ -267,11 +267,10 @@ async def test_representatives_see_only_their_items(
     response = await client.get("/")
     assert [href for href, _ in Nav(response.text).links] == [
         "/",
-        "/municipalities",
         "/account",
     ]
     assert Nav(response.text, "Municipality").links == [("/photos", False)]
-    assert "<strong>Pontiac</strong>" in response.text
+    assert '<span class="site-brand__tag">Pontiac</span>' in response.text
     assert "Dwight" not in response.text
     for path in ("/photos", "/photos/new"):
         page = await client.get(path)
@@ -369,10 +368,11 @@ def switch_form(page: str, choice: MunicipalityChoice) -> dict[str, str]:
     }
 
 
-async def test_no_switcher_without_municipalities(client: AsyncClient, admin: User) -> None:
+async def test_admin_is_available_without_municipalities(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
     page = (await client.get("/")).text
-    assert "municipality-switcher" not in page
+    assert 'value="" aria-checked="true">Admin</button>' in page
+    assert 'aria-describedby="municipality-hint">Admin</button>' in page
     assert Nav(page, "Municipality").links == []
     photos = (await client.get("/photos")).text
     assert "Create a municipality before uploading a photo." in photos
@@ -380,14 +380,20 @@ async def test_no_switcher_without_municipalities(client: AsyncClient, admin: Us
     assert (await client.get("/test/current")).text == "None"
 
 
-async def test_no_switcher_with_one_municipality(
+async def test_admin_can_switch_with_one_municipality(
     client: AsyncClient, db_session: AsyncSession, admin: User
 ) -> None:
     await add_municipality(db_session, "pontiac", PONTIAC.id)
     await sign_in(client, admin)
     page = (await client.get("/")).text
-    assert "municipality-switcher" not in page
-    assert "<strong>Pontiac</strong>" in page
+    assert 'value="" aria-checked="true">Admin</button>' in page
+    assert "<h1>Dashboard</h1>" in page
+    assert (await client.get("/test/current")).text == "None"
+    page = (
+        await client.post("/municipality", data=switch_form(page, PONTIAC), follow_redirects=True)
+    ).text
+    assert 'aria-describedby="municipality-hint">Pontiac</button>' in page
+    assert ("/municipalities", False) not in Nav(page).links
     assert Nav(page, "Municipality").links == [("/photos", False)]
     assert page.count('href="/photos"') == 1
     assert "<h1>Pontiac</h1>" in page
@@ -400,7 +406,7 @@ async def test_no_switcher_with_one_municipality(
 async def test_the_switcher_lists_municipalities_by_name(client: AsyncClient, admin: User) -> None:
     await sign_in(client, admin)
     page = (await client.get("/")).text
-    assert page.index(">Dwight</option>") < page.index(">Pontiac</option>")
+    assert page.index(">Dwight</button>") < page.index(">Pontiac</button>")
 
 
 async def test_repeat_names_are_compared_as_displayed_and_only_within_scope(
@@ -439,11 +445,12 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
 ) -> None:
     await sign_in(client, admin)
     page = (await client.get("/activity?action=published")).text
-    assert '<label for="municipality-switcher">Municipality</label>' in page
-    assert '<option value="" selected>Choose a municipality</option>' in page
-    assert "Choose a municipality and press Switch before opening Photos." in page
+    assert 'id="municipality-switcher" role="menu" aria-label="Municipality"' in page
+    assert 'value="" aria-checked="true">Admin</button>' in page
+    assert 'aria-describedby="municipality-hint">Admin</button>' in page
+    assert "Switch" not in page
     assert 'href="/photos"' not in page
-    assert f'<option value="{DWIGHT.id}">Dwight</option>' in page
+    assert f'value="{DWIGHT.id}" aria-checked="false">Dwight</button>' in page
     assert (await client.get("/test/current")).text == "None"
 
     response = await client.post("/municipality", data=switch_form(page, PONTIAC))
@@ -453,10 +460,11 @@ async def test_the_admin_switches_and_the_choice_is_remembered(
     )
     assert await db_session.scalar(select(UserSession.municipality_id)) == PONTIAC.id
     page = (await client.get("/")).text
-    assert f'<option value="{PONTIAC.id}" selected>Pontiac</option>' in page
+    assert f'value="{PONTIAC.id}" aria-checked="true">Pontiac</button>' in page
     assert Nav(page, "Municipality").links == [("/photos", False)]
     assert page.count('href="/photos"') == 1
-    assert "Choose a municipality" not in page
+    assert 'value="" aria-checked="false">Admin</button>' in page
+    assert 'aria-describedby="municipality-hint">Pontiac</button>' in page
     assert (await client.get("/test/current")).text == str(PONTIAC.id)
 
 
@@ -467,7 +475,7 @@ async def switch_after_error(client: AsyncClient, page: str, expected: str) -> N
     assert [r.status_code for r in response.history] == [303]
     assert response.status_code == 200
     assert response.url.path == expected
-    assert f'<option value="{DWIGHT.id}" selected>Dwight</option>' in response.text
+    assert f'value="{DWIGHT.id}" aria-checked="true">Dwight</button>' in response.text
 
 
 @pytest.mark.usefixtures("municipalities")
@@ -541,7 +549,7 @@ async def test_switch_keeps_the_replacement_target(
     )
     assert returned.status_code == 200
     assert returned.url.params["version"] == str(target.id)
-    assert f'<option value="{DWIGHT.id}" selected>Dwight</option>' in returned.text
+    assert f'value="{DWIGHT.id}" aria-checked="true">Dwight</button>' in returned.text
     assert field in returned.text
 
 
@@ -558,14 +566,19 @@ async def test_switching_to_a_municipality_not_offered_is_not_found(
 
 
 @pytest.mark.usefixtures("municipalities")
-async def test_choosing_nothing_changes_nothing(client: AsyncClient, admin: User) -> None:
+async def test_admin_clears_selection_and_returns_to_dashboard(
+    client: AsyncClient, admin: User
+) -> None:
     await sign_in(client, admin)
-    token = csrf_token((await client.get("/")).text)
+    await client.post("/municipality", data=switch_form((await client.get("/")).text, DWIGHT))
+    assert (await client.get("/test/current")).text == str(DWIGHT.id)
+    token = csrf_token((await client.get("/photos")).text)
     response = await client.post(
         "/municipality",
-        data={"csrf_token": token, "municipality": "", "next": "https://example.com/"},
+        data={"csrf_token": token, "municipality": "", "next": "/photos"},
     )
     assert (response.status_code, response.headers["location"]) == (303, "/")
+    assert (await client.get("/test/current")).text == "None"
 
 
 @pytest.mark.usefixtures("municipalities")
@@ -578,6 +591,9 @@ async def test_a_representative_cannot_switch_to_another_municipality(
         "/municipality", data={"csrf_token": token, "municipality": str(DWIGHT.id)}
     )
     assert response.status_code == 404
+    reset = await client.post("/municipality", data={"csrf_token": token, "municipality": ""})
+    assert reset.status_code == 404
+    assert (await client.get("/test/current")).text == str(PONTIAC.id)
 
 
 # Confirmation pages

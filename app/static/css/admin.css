@@ -2,16 +2,118 @@
  * flash messages) first, then the shared macros (app/templates/admin/macros.html):
  * forms, error summary, buttons, tables, pagination, then page-specific styles. */
 
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.admin-brand .site-brand {
+  flex-shrink: 0;
+}
+
 .site-brand__tag {
-  display: inline-block;
-  margin-inline-start: var(--space-1);
-  padding: 0 var(--space-2);
+  display: block;
+  max-width: min(17rem, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-accent);
   border-radius: 0.25rem;
+  background: var(--color-surface);
+  color: var(--color-accent);
   font-family: var(--font-body);
   font-size: 0.875rem;
   font-weight: 600;
-  vertical-align: middle;
+  line-height: 1.5;
+}
+
+.municipality-switcher {
+  position: relative;
+  min-width: 0;
+}
+
+.municipality-switcher button {
+  cursor: pointer;
+}
+
+.municipality-switcher .site-brand__tag {
+  position: relative;
+  padding-inline-end: 1.625rem;
+}
+
+.municipality-switcher .site-brand__tag::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  inset-block-start: calc(50% - 0.125rem);
+  border: 0.3rem solid transparent;
+  border-block-start-color: currentColor;
+}
+
+/* Reserve the badge's space while the menu replaces it. */
+.site-brand__tag[aria-expanded="true"] {
+  visibility: hidden;
+}
+
+.municipality-switcher [role="menu"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 20;
+  width: min(19rem, 100vw - 12rem);
+  min-width: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-1);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+  box-shadow: 0 4px 16px rgb(34 32 28 / 16%);
+}
+
+.municipality-switcher [role="menuitemradio"] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: 0.25rem;
+  outline-offset: -3px;
+}
+
+.municipality-switcher [aria-checked="true"] {
+  font-weight: 700;
+  color: var(--color-accent);
+  background: var(--color-bg);
+}
+
+.municipality-switcher [aria-checked="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.35rem;
+  height: 0.7rem;
+  margin-inline-start: var(--space-2);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.municipality-switcher button:hover,
+.municipality-switcher [role="menuitemradio"]:focus-visible {
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.municipality-switcher [role="menuitemradio"]:focus-visible {
+  outline-color: var(--color-surface);
 }
 
 /* The admin panel uses the full width for tables and forms. */
@@ -26,53 +128,15 @@
   text-decoration-thickness: 3px;
 }
 
-/* Municipality links share a row with the name or switcher. */
 .municipality-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-  flex-basis: 100%;
-  padding-block-start: var(--space-2);
-  border-block-start: 1px solid var(--color-border);
-  overflow-wrap: anywhere;
+  margin-inline-start: auto;
+  gap: var(--space-3);
 }
 
-.municipality-nav .button {
-  display: inline-flex;
-  align-items: center;
-}
-
-.municipality-switcher {
-  /* Let Switch and Photos wrap together on narrow screens. */
-  display: contents;
-}
-
-.municipality-switcher label {
-  font-weight: 600;
-}
-
-.municipality-switcher select {
-  max-width: 100%;
-  min-height: 44px;
-  padding: var(--space-2);
-  font: inherit;
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-}
-
-@media (max-width: 30rem) {
-  .municipality-switcher select {
-    flex: 1 1 10rem;
-    min-width: 0;
-  }
-
-  .municipality-nav span {
-    flex: 1 1 12rem;
-  }
+.municipality-nav a {
+  padding: var(--space-2) var(--space-1);
+  line-height: 1.75rem;
 }
 
 /* Flash messages (admin/base.html). Empty when there are none. */

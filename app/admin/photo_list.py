@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin.shell import current_municipality_id
+from app.admin.shell import MunicipalityChoice
 from app.auth.authorization import scope_to_user
 from app.i18n import N_, gettext
 from app.models.photo import (
@@ -150,8 +150,7 @@ def _requirements() -> dict[str, tuple[str, ColumnElement[bool]]]:
 
 async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
     _ = gettext(request)
-    town_id = current_municipality_id(request)
-    town = next((t for t in request.state.municipalities if t.id == town_id), None)
+    town: MunicipalityChoice | None = request.state.municipality_choice
     if not town:
         return templates.TemplateResponse(
             request, "admin/photos.html", {"town": None}, headers={"Cache-Control": PRIVATE_DEFAULT}
@@ -179,7 +178,7 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
         .outerjoin(Photograph.use_permission)
     )
     query = scope_to_user(query, user, Photograph.municipality_id).where(
-        Photograph.municipality_id == town_id
+        Photograph.municipality_id == town.id
     )
     if search := params.get("q", "").replace("\x00", "").strip():
         filters["q"] = search
