@@ -1,7 +1,7 @@
 """Apply photo filters together, keeping the list unchanged until submission."""
 
 import re
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
@@ -36,33 +36,42 @@ def test_photo_filters(
     trigger = page.get_by_role("button", name="Filter", exact=True)
     panel = page.get_by_role("dialog", name="Filter photos")
     search = panel.get_by_label("Title or address")
-    status = panel.get_by_label("Status")
+    all_statuses = panel.get_by_role("checkbox", name="All")
+    draft = panel.get_by_role("checkbox", name="Draft")
     apply = panel.get_by_role("button", name="Apply Filters")
     titles = page.locator(".photo-tile__label span")
     count = page.locator('p[role="status"]')
     pages = page.get_by_role("navigation", name="Pages")
     expect(panel).to_be_hidden()
-    expect(titles).to_have_text(["Station C", "Station B"])
+    expect(titles).to_have_text(["Station B", "Station A"])
     original = page.url
     trigger.press("Enter")
     expect(search).to_be_focused()
     search.fill("Market")
     search.press("Tab")
-    expect(status).to_be_focused()
-    status.select_option("archived")
+    expect(all_statuses).to_be_focused()
+    group = panel.get_by_role("group", name="Filter photos by status")
+    location = panel.get_by_label("Location")
+    right_edge = group.bounding_box()["x"] + group.bounding_box()["width"]
+    assert location.bounding_box()["x"] >= right_edge
+    assert apply.bounding_box()["x"] >= right_edge
+    expect(all_statuses).to_have_js_property("indeterminate", True)
+    all_statuses.check()
     search.press("Escape")
     expect(panel).to_be_hidden()
     expect(trigger).to_be_focused()
     expect(page).to_have_url(original)
-    expect(count).to_have_text("6 photos")
-    expect(titles).to_have_text(["Station C", "Station B"])
+    expect(count).to_have_text("5 photos")
+    expect(titles).to_have_text(["Station B", "Station A"])
 
     trigger.click()
     expect(search).to_have_value("")
-    expect(status).to_have_value("")
+    expect(all_statuses).to_have_js_property("indeterminate", True)
+    all_statuses.check()
+    all_statuses.uncheck()
+    draft.check()
     search.fill("Station")
     choices = {
-        "Status": "draft",
         "Location": "no",
         "Has colorized version": "no",
         "Missing requirement": "alt_text",
@@ -89,8 +98,11 @@ def test_photo_filters(
     page.set_viewport_size({"width": 320, "height": 480})
     trigger.click()
     expect(search).to_have_value("Station")
+    expect(draft).to_be_checked()
+    expect(panel.locator("input:checked")).to_have_count(1)
     for label, value in choices.items():
         expect(panel.get_by_label(label)).to_have_value(value)
+    assert location.bounding_box()["y"] > group.bounding_box()["y"] + group.bounding_box()["height"]
     assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     results = Axe().run(page)
@@ -111,6 +123,29 @@ def test_photo_filters(
     }
 
     trigger.click()
+    panel.get_by_role("checkbox", name="Archived").check()
+    apply.click()
+    expect(count).to_have_text("4 photos")
+    expect(pages).to_contain_text("Page 1 of 2")
+    expect(titles).to_have_text(["Station A", "Station B"])
+    pages.get_by_role("link", name="Next").click()
+    expect(titles).to_have_text(["Station C", "Station E"])
+    assert parse_qs(urlsplit(page.url).query)["status"] == ["draft", "archived"]
+    page.get_by_role("link", name="Title").click()
+    expect(titles).to_have_text(["Station E", "Station C"])
+    trigger.click()
+    expect(draft).to_be_checked()
+    expect(panel.get_by_role("checkbox", name="Archived")).to_be_checked()
+    draft.uncheck()
+    apply.click()
+    expect(titles).to_have_text(["Station E"])
+    trigger.click()
+    all_statuses.check()
+    apply.click()
+    expect(count).to_have_text("4 photos")
+
+    trigger.click()
+    expect(all_statuses).to_be_checked()
     expect(search).to_have_value("Station")
     search.fill("No such place")
     apply.click()
@@ -119,4 +154,4 @@ def test_photo_filters(
     expect(pages).to_be_hidden()
     page.get_by_role("link", name="Clear filters").click()
     expect(page).to_have_url(url)
-    expect(count).to_have_text("6 photos")
+    expect(count).to_have_text("5 photos")

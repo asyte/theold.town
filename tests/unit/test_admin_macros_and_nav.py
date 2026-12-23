@@ -282,3 +282,8 @@ def test_query_url_drops_empty_values() -> None:
     assert query_url({"a": "", "b": "x", "c": None}, page=2) == "?b=x&page=2"
     assert query_url() == "?"
     assert re.fullmatch(r"\?q=a\+b%26c", query_url({"q": "a b&c"}))
+
+
+def test_query_url_keeps_multiple_selections() -> None:
+    query = {"status": ["draft", "published"]}
+    assert query_url(query, page=2) == "?status=draft&status=published&page=2"

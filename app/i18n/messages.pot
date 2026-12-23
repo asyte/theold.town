@@ -2438,6 +2438,30 @@ msgid "Unlocated drafts"
 msgstr ""
 
 #: app/templates/admin/photos.html
+msgid "Sort photos"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Sort by"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Upload date"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Date"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "Location"
+msgstr ""
+
+#: app/templates/admin/photos.html
+msgid "AR-ready"
+msgstr ""
+
+#: app/templates/admin/photos.html
 msgid "Filter photos"
 msgstr ""
 
@@ -2446,7 +2470,7 @@ msgid "Title or address"
 msgstr ""
 
 #: app/templates/admin/photos.html
-msgid "Location"
+msgid "Filter photos by status"
 msgstr ""
 
 #: app/templates/admin/photos.html
@@ -2469,31 +2493,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: app/templates/admin/photos.html
-msgid "Sort photos"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Sort by"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Upload date"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Date"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "AR-ready"
-msgstr ""
-
-#: app/templates/admin/photos.html
 msgid "No photos match these filters."
 msgstr ""
 
 #: app/templates/admin/photos.html
-msgid "There are no photos yet."
+msgid "No draft, published or unpublished photos."
 msgstr ""
 
 #: app/templates/admin/photos.html

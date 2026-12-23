@@ -123,6 +123,7 @@ Follow-up changes to the M1 admin experience. Folder: [M1.5/](M1.5/)
 | [M1.5.004](M1.5/closed/M1.5.004-municipality-photo-navigation.md) | Move Photos into prominent navigation for the selected municipality | M1.021 M1.035 |
 | [M1.5.005](M1.5/closed/M1.5.005-photo-filter-panel.md) | Open photo filters in a pop-out panel and apply them together | M1.035 |
 | [M1.5.006](M1.5/closed/M1.5.006-photo-status-borders.md) | Show published and unpublished photos together in one grid with color-coded status borders | M1.035 |
+| [M1.5.007](M1.5/closed/M1.5.007-photo-status-filter.md) | Filter photos by multiple statuses in the Filter dialog | M1.5.005 M1.5.006 |
 | [M1.5.008](M1.5/closed/M1.5.008-municipality-dropdown.md) | Switch municipalities from the admin header dropdown | M1.5.004 |
 
 ### M2: Public map

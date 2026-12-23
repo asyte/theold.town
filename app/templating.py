@@ -118,7 +118,8 @@ def query_url(query: Mapping[str, Any] | None = None, **changes: Any) -> str:
     `query_url(filters, page=2)` gives `?action=published&page=2`. Empty values are
     left out; the result is `?` alone when nothing is left."""
     params = {**(query or {}), **changes}
-    return "?" + urlencode({key: value for key, value in params.items() if value not in ("", None)})
+    values = {key: value for key, value in params.items() if value not in ("", None)}
+    return "?" + urlencode(values, doseq=True)
 
 
 def _page_context(request: Request) -> dict[str, Any]:

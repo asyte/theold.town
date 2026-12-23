@@ -83,7 +83,7 @@ def test_dashboard_photo_navigation(signed_in: Page, database_url: str) -> None:
         expect(page.get_by_role("main")).to_contain_text(title)
         expect(page.get_by_role("main")).not_to_contain_text(other)
         page.get_by_role("link", name="Unlocated drafts").click()
-        expect(page.get_by_label("Status", exact=True)).to_have_value("draft")
+        expect(page.locator(".photo-statuses input:checked")).to_have_value("draft")
         expect(page.get_by_label("Location", exact=True)).to_have_value("no")
         choose_municipality(page, "Admin")
         expect(page.locator("h1")).to_have_text("Dashboard")

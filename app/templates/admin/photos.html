@@ -11,30 +11,8 @@
             attrs={"aria-haspopup": "dialog", "aria-controls": "photo-filters"}) }}
   {% if filters %}<a href="/photos">{{ _("Clear filters") }}</a>{% endif %}
   <a href="?status=draft&amp;located=no">{{ _("Unlocated drafts") }}</a>
-  {% endif %}
-</div>
-{% if town %}
-<dialog id="photo-filters" class="photo-filters" aria-labelledby="photo-filters-heading" closedby="any">
-  <h2 id="photo-filters-heading">{{ _("Filter photos") }}</h2>
-  <form method="get" action="/photos">
-    {{ input("q", _("Title or address"), filters.get("q", ""), type="search") }}
-    {% for key, label in [("status", _("Status")), ("located", _("Location")),
-                          ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
-    {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
-    {% endfor %}
-    <input type="hidden" name="sort" value="{{ sort }}">
-    <input type="hidden" name="dir" value="{{ direction }}">
-    <div class="page-actions">
-      {{ button(_("Apply Filters")) }}
-      {{ button(_("Cancel"), kind="secondary", attrs={"formmethod": "dialog"}) }}
-      <a href="/photos">{{ _("Clear filters") }}</a>
-    </div>
-  </form>
-</dialog>
-<div class="photo-results">
-  <p role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
   {% if photos %}
-  <nav aria-label="{{ _('Sort photos') }}">
+  <nav class="photo-sort" aria-label="{{ _('Sort photos') }}">
     {{ _("Sort by") }}
     {% for key, label in [("created", _("Upload date")), ("title", _("Title")), ("date", _("Date")),
                           ("status", _("Status")), ("located", _("Location")), ("ar_ready", _("AR-ready"))] %}
@@ -42,17 +20,46 @@
     {% endfor %}
   </nav>
   {% endif %}
+  {% endif %}
 </div>
+{% if town %}
+<dialog id="photo-filters" class="photo-filters" aria-labelledby="photo-filters-heading" closedby="any">
+  <h2 id="photo-filters-heading">{{ _("Filter photos") }}</h2>
+  <form method="get" action="/photos">
+    {{ input("q", _("Title or address"), filters.get("q", ""), type="search") }}
+    <div class="photo-filter-columns">
+      <fieldset class="photo-statuses">
+        <legend>{{ _("Filter photos by status") }}</legend>
+        <label class="checkbox"><input type="checkbox" data-all>{{ _("All") }}</label>
+        {% for status, label in statuses.items() %}
+        <label class="checkbox" data-status="{{ status }}">
+          <input type="checkbox" name="status" value="{{ status }}"{% if status in selected %} checked{% endif %}>
+          <span aria-hidden="true"></span>{{ label }}
+        </label>
+        {% endfor %}
+      </fieldset>
+      <div>
+        {% for key, label in [("located", _("Location")),
+                              ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
+        {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
+        {% endfor %}
+        <input type="hidden" name="sort" value="{{ sort }}">
+        <input type="hidden" name="dir" value="{{ direction }}">
+        <div class="page-actions">
+          {{ button(_("Apply Filters")) }}
+          {{ button(_("Cancel"), kind="secondary", attrs={"formmethod": "dialog"}) }}
+          <a href="/photos">{{ _("Clear filters") }}</a>
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+<p class="photo-results" role="status">{{ ngettext("%(num)d photo", "%(num)d photos", total) }}</p>
 {% if photos %}
-<ul class="photo-key">
-  {% for status, label in options.status.items() %}
-  <li data-status="{{ status }}">{{ label }}</li>
-  {% endfor %}
-</ul>
 <ul class="photo-grid">
   {% for photo in photos %}
   {% set title = photo.title or _("Untitled photo") %}
-  {% set status = options.status[photo.status] %}
+  {% set status = statuses[photo.status] %}
   {# The detail route requires an original. Keep incomplete records keyboard discoverable. #}
   {% set tag = "a" if photo.original else "span" %}
   <li>
@@ -69,7 +76,7 @@
 </ul>
 {{ pagination(page, pages, query=paging) }}
 {% else %}
-<p>{{ _("No photos match these filters.") if filters else _("There are no photos yet.") }}</p>
+<p>{{ _("No photos match these filters.") if filters else _("No draft, published or unpublished photos.") }}</p>
 {% endif %}
 {% elif request.state.municipalities %}
 <p>{{ _("Choose a municipality above to see its photos.") }}</p>
