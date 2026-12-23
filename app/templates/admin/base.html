@@ -4,8 +4,8 @@ shares (app/admin/shell.py).
 - Navigation: `nav_items(request)`, the items registered in app/admin/nav.py that
   the signed-in user may see; the current page's item has aria-current="page".
   Nothing shows to a visitor who has not signed in (the sign-in page).
-- Municipality navigation: show the only choice by name or offer the switcher
-  for several choices (`request.state.municipalities`, set by `load_shell`).
+- Municipality navigation: the badge shows the active choice. Admins can
+  switch between their dashboard and any available municipality.
 - Flash messages (`request.state.take_flashes` on GET): in a role="status"
   region above the content, which static/js/admin.js fills again after loading
   so screen readers announce it.
@@ -18,7 +18,30 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
 {% endblock %}
 {% block body_class %}layout-admin{% endblock %}
 {% block brand %}
-<a class="site-brand" href="/">The Old Town <span class="site-brand__tag">{{ _("Admin") }}</span></a>
+{% set active = request.state.municipality_choice %}
+{% set label = active.label if active else _("Admin") %}
+<div class="admin-brand">
+  <a class="site-brand" href="/">The Old Town</a>
+  {% if request.state.user and request.state.user_role == "admin" %}
+  <form class="municipality-switcher" method="post" action="/municipality">
+    {{ csrf_field() }}
+    <input type="hidden" name="next" value="{{ municipality_return_url|default(switch_url) }}">
+    <button class="site-brand__tag" type="button" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="municipality-switcher" aria-describedby="municipality-hint">{{ label }}</button>
+    <span id="municipality-hint" hidden>{{ _("Choose a municipality or return to the admin dashboard.") }}</span>
+    <div id="municipality-switcher" role="menu" aria-label="{{ _('Municipality') }}" hidden>
+      <button type="submit" role="menuitemradio" tabindex="-1" name="municipality"
+              value="" aria-checked="{{ 'false' if active else 'true' }}">{{ _("Admin") }}</button>
+      {% for choice in request.state.municipalities %}
+      <button type="submit" role="menuitemradio" tabindex="-1" name="municipality"
+              value="{{ choice.id }}" aria-checked="{{ 'true' if choice == active else 'false' }}">{{ choice.label }}</button>
+      {% endfor %}
+    </div>
+  </form>
+  {% else %}
+  <span class="site-brand__tag">{{ label }}</span>
+  {% endif %}
+</div>
 {% endblock %}
 {% block nav %}
 {% if request.state.user %}
@@ -37,35 +60,14 @@ Pages import their form, table and pagination macros from admin/macros.html. -#}
 {% endblock %}
 {% block municipality_nav %}
 {% if request.state.user %}
-{% set choices = request.state.municipalities or [] %}
-{% set chosen = request.state.municipality_id %}
 {% set items = nav_items(request, municipality=true) %}
 {# Direct photo URLs still mark the current section before a selection. #}
-{% if not chosen %}{% set items = items|selectattr("current")|list %}{% endif %}
-{% if choices or items %}
+{% if not request.state.municipality_choice %}{% set items = items|selectattr("current")|list %}{% endif %}
+{% if items %}
 <nav class="municipality-nav" aria-label="{{ _('Municipality') }}">
-{% if choices|length > 1 %}
-<form class="municipality-switcher" method="post" action="/municipality">
-  {{ csrf_field() }}
-  <label for="municipality-switcher">{{ _("Municipality") }}</label>
-  <select id="municipality-switcher" name="municipality">
-    {% if not chosen %}<option value="" selected>{{ _("Choose a municipality") }}</option>{% endif %}
-    {% for choice in choices %}
-    <option value="{{ choice.id }}"{% if choice.id == chosen %} selected{% endif %}>{{ choice.label }}</option>
-    {% endfor %}
-  </select>
-  <input type="hidden" name="next" value="{{ switch_url }}">
-  <button class="button button--secondary" type="submit">{{ _("Switch") }}</button>
-</form>
-{% elif choices %}
-<strong>{{ choices[0].label }}</strong>
-{% endif %}
 {% for item in items %}
-<a class="button" href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+<a href="{{ item.path }}"{% if item.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
 {% endfor %}
-{% if choices and not chosen and not items %}
-<span>{{ _("Choose a municipality and press Switch before opening Photos.") }}</span>
-{% endif %}
 </nav>
 {% endif %}
 {% endif %}

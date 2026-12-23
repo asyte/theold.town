@@ -24,18 +24,14 @@ from playwright.sync_api import Page, expect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin import shell
-from app.admin.shell import MunicipalityChoice, confirmation_page, flash
+from app.admin.shell import confirmation_page, flash
 from app.db import get_session, utc_now
 from app.models.activity import ActivityAction, ActivityEntry
 from app.models.session import UserSession
 from app.models.user import User
 
 PASSWORD = "copper kettle on the station stove"
-CHOICES = [
-    MunicipalityChoice(uuid.uuid4(), "Dwight"),
-    MunicipalityChoice(uuid.uuid4(), "Municipality of the District of Chester, Nova Scotia"),
-]
+LONG_NAME = "Municipality of the District of Chester, Nova Scotia"
 
 axe = Axe()
 
@@ -73,12 +69,14 @@ def test_routes(e2e_app: FastAPI) -> None:
         )
 
 
-@pytest.fixture
-def two_municipalities(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def choices(db: object, user: User) -> list[MunicipalityChoice]:
-        return CHOICES
+@pytest.fixture(scope="module")
+def two_municipalities(database_url: str) -> None:
+    async def add(db: AsyncSession) -> None:
+        await add_municipality(db, "dwight")
+        chester = await add_municipality(db, "chester")
+        chester.name = LONG_NAME
 
-    monkeypatch.setattr(shell, "municipality_choices", choices)
+    run_db(database_url, add)
 
 
 @pytest.fixture
@@ -99,7 +97,7 @@ def test_the_dashboard_with_a_flash_and_the_switcher(signed_in: Page, live_serve
     page.goto(live_server + "/test/flash")
     expect(page.get_by_role("heading", name="Dashboard", level=1)).to_be_visible()
     expect(page.get_by_role("status").first).to_have_text("The photo is saved.")
-    expect(page.get_by_role("combobox", name="Municipality")).to_be_visible()
+    expect(page.get_by_role("button", name="Admin", exact=True)).to_be_visible()
     nav = page.get_by_role("navigation", name="Main")
     expect(nav.get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
     assert_accessible(page)
@@ -114,10 +112,22 @@ def test_the_switcher_fits_a_phone_with_a_long_option(signed_in: Page, live_serv
     page = signed_in
     page.set_viewport_size({"width": 375, "height": 800})
     page.goto(live_server + "/account")
-    switcher = page.get_by_role("combobox", name="Municipality")
-    # A native select can size itself to its longest option even when another is selected.
-    for choice in CHOICES:
-        switcher.select_option(label=choice.label)
+    badge = page.locator(".site-brand__tag")
+    menu = page.get_by_role("menu", name="Municipality")
+    for name in ("Dwight", LONG_NAME):
+        before = badge.bounding_box()
+        badge.click()
+        expect(badge).to_be_hidden()
+        opened = menu.bounding_box()
+        assert before and opened
+        assert (before["x"], before["y"]) == (opened["x"], opened["y"])
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert_accessible(page)
+        menu.get_by_role("menuitemradio", name=name, exact=True).click()
+        expect(badge).to_have_text(name)
+        expect(menu).to_be_hidden()
+        expect(page).to_have_url(live_server + "/account")
+        expect(page.get_by_role("link", name="Photos", exact=True)).to_be_in_viewport()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 

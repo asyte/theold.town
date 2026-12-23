@@ -62,6 +62,8 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
         )
         assert signed_in.status_code == 303
         client.headers["X-CSRF-Token"] = token((await client.get("/photos")).text)
+        switch = await client.post("/municipality", data={"municipality": str(TOWN)})
+        assert switch.status_code == 303
         yield client
 
 

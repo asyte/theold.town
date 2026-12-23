@@ -153,6 +153,7 @@ async def test_scope_and_page_links(
         ]
     )
     await db_session.commit()
+    await client.post("/municipality", data={"municipality": ""})
     assert "Depot" not in await listing(client)
     switch = await client.post("/municipality", data={"municipality": str(TOWN)})
     assert switch.status_code == 303

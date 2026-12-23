@@ -5,7 +5,7 @@ import re
 
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import PASSWORD, run_db
+from conftest import PASSWORD, choose_municipality, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Page, expect
 from sqlalchemy import select
@@ -24,6 +24,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     page.get_by_label("Password").fill(PASSWORD)
     page.get_by_role("button", name="Sign in").click()
     expect(page).to_have_url(live_server + "/photos")
+    choose_municipality(page, "Pontiac")
     page.get_by_role("link", name="New photo").click()
     file = page.get_by_label("Original image")
     warning = page.locator("#resize-warning")

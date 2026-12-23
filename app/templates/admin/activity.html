@@ -12,9 +12,11 @@ above the form, and is not applied. -#}
 {{ error_summary(errors, prefix="filter-", title=_("Some filters were not applied")) }}
 
 <form class="filter-form" method="get" action="/activity" aria-label="{{ _('Filter the activity log') }}">
+  {% if municipality_options is not none %}
   {{ select("municipality", _("Municipality"),
       [("", _("All"))] + municipality_options,
       value=values.municipality, errors=errors, prefix="filter-") }}
+  {% endif %}
   {{ select("actor", _("Who"),
       [("", _("Anyone"))] + actor_options + [(system_actor, _("System or command line"))],
       value=values.actor, errors=errors, prefix="filter-") }}

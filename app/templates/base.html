@@ -28,11 +28,11 @@ Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
   <header class="site-header">
     <div class="container site-header__inner">
       {% block brand %}{% endblock %}
+      {% block municipality_nav %}{% endblock %}
       {# Translators: the name of the main navigation, read out by screen readers. #}
       <nav class="site-nav" aria-label="{{ _('Main') }}">
         {% block nav %}{% endblock %}
       </nav>
-      {% block municipality_nav %}{% endblock %}
     </div>
   </header>
   <main id="main" class="container site-main" tabindex="-1">

@@ -2,7 +2,7 @@
 
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import run_db
+from conftest import choose_municipality, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Page, expect
 from sqlalchemy import update
@@ -52,6 +52,7 @@ def test_photo_grid(
     page = signed_in
     page.set_viewport_size({"width": 1280, "height": 900})
     page.goto(live_server + "/photos")
+    choose_municipality(page, "Pontiac")
     grid = page.locator(".photo-grid")
     links = grid.get_by_role("link")
     expect(links).to_have_count(len(PhotoStatus))

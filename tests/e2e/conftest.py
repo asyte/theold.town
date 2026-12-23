@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 import uvicorn
 from fastapi import FastAPI
-from playwright.sync_api import Browser, Error, Page, sync_playwright
+from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
 from sqlalchemy import NullPool, delete
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -151,6 +151,13 @@ def browser() -> Iterator[Browser]:
             yield found
         finally:
             found.close()
+
+
+def choose_municipality(page: Page, name: str) -> None:
+    badge = page.locator(".site-brand__tag")
+    badge.click()
+    page.get_by_role("menuitemradio", name=name, exact=True).click()
+    expect(badge).to_have_text(name)
 
 
 @pytest.fixture

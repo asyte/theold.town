@@ -2,6 +2,7 @@
 
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
+from conftest import choose_municipality
 from playwright.sync_api import Locator, Page, expect
 from test_map_settings_browser import setup, signed_in
 
@@ -20,6 +21,7 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_viewport_size({"width": 1280, "height": 1000})
     page.goto(live_server + "/photos")
+    choose_municipality(page, "Pontiac")
     page.get_by_role("link", name="New photo").click()
     page.get_by_label("Original image").set_input_files(
         {

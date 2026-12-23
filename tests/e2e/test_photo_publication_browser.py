@@ -3,7 +3,7 @@
 import pytest
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import run_db
+from conftest import choose_municipality, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Page, expect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ def test_publish(
     monkeypatch.setattr(update_web_images, "apply_async", lambda args: queued.extend(args))
     page = signed_in
     page.goto(live_server + "/photos")
+    choose_municipality(page, "Pontiac")
     page.get_by_role("link", name="New photo").click()
     page.get_by_label("Original image").set_input_files(
         {

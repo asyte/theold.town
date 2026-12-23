@@ -3,7 +3,8 @@ changes (`GET /activity/{entry_id}`). Entries are written by `app/activity.py`.
 
 The admin's alone for now (`require_admin`: 404 for anyone else). Both queries go
 through `scope_to_user`, so opening the pages to representatives (M5.002) shows
-them only their municipality's entries.
+them only their municipality's entries. The header selection further limits the
+list, filter choices and individual entries to the active municipality.
 
 Filters are plain query parameters, so a filtered page can be bookmarked or shared:
 `municipality`, `actor` (a user ID, or `system` for entries with no user), `entity`
@@ -28,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
 from app.admin.nav import ADMIN_ONLY, NavItem, navigation
+from app.admin.shell import current_municipality_id
 from app.auth.authorization import require_admin, scope_to_user
 from app.db import get_session
 from app.hosts import SiteKind, site_route
@@ -171,15 +173,18 @@ def show_value(value: Any) -> str | None:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+def _visible_entries(user: User, selected: uuid.UUID | None) -> Select[ActivityEntry]:
+    statement = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id)
+    if selected is not None:
+        statement = statement.where(ActivityEntry.municipality_id == selected)
+    return statement
+
+
 async def _options(
-    db: AsyncSession, user: User
-) -> tuple[set[uuid.UUID], list[tuple[uuid.UUID, str]], list[str]]:
-    """What the filters can choose from: the municipalities, users and entity types
-    found in the entries `user` can see."""
-    visible = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id).subquery()
-    municipality_ids = await db.scalars(
-        select(visible.c.municipality_id).where(visible.c.municipality_id.is_not(None)).distinct()
-    )
+    db: AsyncSession, entries: Select[ActivityEntry]
+) -> tuple[list[tuple[uuid.UUID, str]], list[str]]:
+    """Users and entity types in the current log, before applying form filters."""
+    visible = entries.subquery()
     actors = await db.execute(
         select(User.id, User.display_name)
         .where(User.id.in_(select(visible.c.actor_id).where(visible.c.actor_id.is_not(None))))
@@ -189,7 +194,6 @@ async def _options(
         select(visible.c.entity_type).distinct().order_by(visible.c.entity_type)
     )
     return (
-        set(municipality_ids),
         [(row.id, row.display_name) for row in actors],
         list(entity_types),
     )
@@ -208,30 +212,25 @@ async def activity_list(
     date_to: Annotated[str, Query(alias="to")] = "",
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> HTMLResponse:
+    selected = current_municipality_id(request)
+    visible = _visible_entries(user, selected)
+    # A bookmarked municipality filter only applies in the site-wide log.
     filters = read_filters(
         request,
-        municipality=municipality,
+        municipality=municipality if selected is None else "",
         actor=actor,
         entity=entity,
         action=action,
         **{"from": date_from, "to": date_to},
     )
-    scoped = scope_to_user(select(ActivityEntry), user, ActivityEntry.municipality_id)
-    scoped = filters.apply(scoped)
+    scoped = filters.apply(visible)
     total = await db.scalar(select(func.count()).select_from(scoped.subquery())) or 0
     pages = max(1, math.ceil(total / PAGE_SIZE))
     page = min(page, pages)
 
     rows = await db.execute(
-        filters.apply(
-            scope_to_user(
-                select(ActivityEntry, User.display_name).outerjoin(
-                    User, User.id == ActivityEntry.actor_id
-                ),
-                user,
-                ActivityEntry.municipality_id,
-            )
-        )
+        scoped.add_columns(User.display_name)
+        .outerjoin(User, User.id == ActivityEntry.actor_id)
         .order_by(ActivityEntry.created_at.desc(), ActivityEntry.id.desc())
         .limit(PAGE_SIZE)
         .offset((page - 1) * PAGE_SIZE)
@@ -250,7 +249,15 @@ async def activity_list(
         }
         for entry, name in rows
     ]
-    municipality_ids, actors, entity_types = await _options(db, user)
+    municipality_options = None
+    if selected is None:
+        municipality_ids = set(
+            await db.scalars(visible.with_only_columns(ActivityEntry.municipality_id).distinct())
+        )
+        municipality_options = [
+            (str(t.id), t.label) for t in request.state.municipalities if t.id in municipality_ids
+        ]
+    actors, entity_types = await _options(db, visible)
     _ = gettext(request)
     return templates.TemplateResponse(
         request,
@@ -260,11 +267,7 @@ async def activity_list(
             "filters": filters,
             "values": filters.values,
             "errors": filters.errors,
-            "municipality_options": [
-                (str(t.id), t.label)
-                for t in request.state.municipalities
-                if t.id in municipality_ids
-            ],
+            "municipality_options": municipality_options,
             "actor_options": [(str(actor_id), name) for actor_id, name in actors],
             "entity_options": [(found, found) for found in entity_types],
             "actions": [(found.value, _action_label(request, found)) for found in ActivityAction],
@@ -285,12 +288,11 @@ async def activity_detail(
     db: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[User, Depends(require_admin)],
 ) -> HTMLResponse:
-    statement = scope_to_user(
-        select(ActivityEntry, User.display_name)
+    statement = (
+        _visible_entries(user, current_municipality_id(request))
+        .add_columns(User.display_name)
         .outerjoin(User, User.id == ActivityEntry.actor_id)
-        .where(ActivityEntry.id == entry_id),
-        user,
-        ActivityEntry.municipality_id,
+        .where(ActivityEntry.id == entry_id)
     )
     found = (await db.execute(statement)).first()
     if found is None:
@@ -314,6 +316,7 @@ async def activity_detail(
         request,
         "admin/activity_entry.html",
         {
+            "municipality_return_url": ACTIVITY_PATH,
             "entry": entry,
             "when": _when(request, entry.created_at),
             "actor": _actor_label(request, name),
