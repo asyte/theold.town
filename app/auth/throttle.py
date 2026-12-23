@@ -1,13 +1,16 @@
 """Slowing down repeated failed sign-ins (docs/design.md, Security: Accounts).
 
-Failures are counted from the security events (`app/models/security_event.py`) in
-two ways, and the longer of the two waits applies:
+The throttle counts failures recorded in security events (`app/models/security_event.py`).
+Each limit has its own count. The longest wait applies.
 
 - **Per email** (`EMAIL_LIMIT`): failures for the email typed, since the last
   successful sign-in with it, within `WINDOW`. Counted under the email's key
   whether or not it has an account, so the throttle does not tell whether one
   exists. A successful sign-in, or a password reset from the recovery CLI, starts
   the count again (`RESTART_KINDS`).
+- **Per account** (current-password checks only): the same limit and restart
+  rules, using the signed-in user's ID so the count survives email changes.
+  Public sign-in never needs to look up an account to decide the wait.
 - **Per address** (`IP_LIMIT`): failures from the client's IP address within
   `WINDOW`, whatever the email. This slows down one machine trying many emails. A
   success does not start this count again, so one working account cannot be used
@@ -22,7 +25,7 @@ Nothing is ever locked: a hard lockout would let anyone block the admin from
 signing in by typing their email wrongly enough times. The waits stay short enough
 for the real owner to get in.
 
-Concurrent attempts are taken one at a time for each email and address
+Concurrent attempts are taken one at a time for each email, account and address
 (`hold`, a PostgreSQL advisory lock until the transaction ends), so firing many at
 once cannot slip past the count.
 
@@ -36,6 +39,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
+from uuid import UUID
 
 from sqlalchemy import ColumnElement, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,11 +54,10 @@ FAILURE_KINDS = frozenset(
     {SecurityEventKind.SIGN_IN_FAILED, SecurityEventKind.PASSWORD_CHECK_FAILED}
 )
 """The events that count as failed attempts. A wrong current password on the account
-settings page (`app/admin/account.py`) counts against the account's email like a
-failed sign-in, so a stolen session cannot be used to guess the password."""
+settings page (`app/admin/account.py`) counts alongside failed sign-ins."""
 
 RESTART_KINDS = frozenset({SecurityEventKind.SIGN_IN_SUCCEEDED, SecurityEventKind.PASSWORD_RESET})
-"""The events, with an email key, that start the per-email count again. A password
+"""The events that restart the per-email and per-account counts. A password
 reset from the recovery CLI (`app/cli.py`) is recorded with the account's email key,
 so a locked-out admin can sign in with the new password at once."""
 
@@ -83,17 +86,20 @@ IP_LIMIT = Limit(free=20, max_wait=15 * 60)
 
 
 def _lock_id(kind: bytes, value: bytes) -> int:
-    """A signed 64-bit advisory lock ID for one email key or address."""
+    """A signed 64-bit advisory lock ID for one email key, account or address."""
     digest = hashlib.sha256(b"sign-in-throttle\x00" + kind + b"\x00" + value).digest()
     return int.from_bytes(digest[:8], "big", signed=True)
 
 
-async def hold(db: AsyncSession, *, email_key: bytes | None, ip: Address | None) -> None:
-    """Wait for other attempts with this email or from this address to finish, then
-    hold them off until `db`'s transaction ends (commit or rollback)."""
+async def hold(
+    db: AsyncSession, *, email_key: bytes | None, ip: Address | None, user_id: UUID | None = None
+) -> None:
+    """Serialize attempts sharing an email, account or address until commit or rollback."""
     ids = []
     if email_key is not None:
         ids.append(_lock_id(b"email", email_key))
+    if user_id is not None:
+        ids.append(_lock_id(b"user", user_id.bytes))
     if ip is not None:
         ids.append(_lock_id(b"ip", ip.packed))
     # Always in the same order, so two attempts cannot each wait for the other.
@@ -129,23 +135,29 @@ async def wait_seconds(
     *,
     email_key: bytes | None,
     ip: Address | None,
+    user_id: UUID | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Seconds before another attempt with this email or from this address may be
-    made; 0 if it may be made now."""
+    """Seconds until all applicable limits allow another attempt."""
     now = now or utc_now()
     window_start = now - WINDOW
     remaining = 0.0
 
+    matches: list[ColumnElement[bool]] = []
     if email_key is not None:
+        matches.append(SecurityEvent.email_key == email_key)
+    if user_id is not None:
+        matches.append(SecurityEvent.user_id == user_id)
+
+    for match in matches:
         last_success = await db.scalar(
             select(func.max(SecurityEvent.occurred_at)).where(
-                SecurityEvent.email_key == email_key,
+                match,
                 SecurityEvent.kind.in_(RESTART_KINDS),
             )
         )
         since = max(window_start, last_success) if last_success else window_start
-        count, last = await _failures(db, SecurityEvent.email_key == email_key, since)
+        count, last = await _failures(db, match, since)
         remaining = max(remaining, _remaining(EMAIL_LIMIT, count, last, now))
 
     if ip is not None:
