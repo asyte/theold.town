@@ -26,6 +26,7 @@ representatives get it (M5.004).
   Every change is recorded in the activity log.
 """
 
+import hashlib
 import json
 import math
 import uuid
@@ -93,6 +94,17 @@ class Saved:
     longitude: float | None
     latitude: float | None
     zoom: int | None
+
+    def revision(self, municipality_id: uuid.UUID) -> str:
+        """Only the editable map state, independent of tile generation and profile edits."""
+        state = (
+            str(municipality_id),
+            self.longitude,
+            self.latitude,
+            self.zoom,
+            self.tile_areas_ewkt,
+        )
+        return hashlib.sha256(json.dumps(state).encode()).hexdigest()
 
 
 _SAVED = text(
@@ -183,7 +195,8 @@ def _page(
     saved: Saved,
     form: MapForm,
     tiles_url: str | None,
-    status_code: int = 200,
+    *,
+    conflict: bool = False,
 ) -> HTMLResponse:
     headers = {"Cache-Control": "no-store"}
     if tiles_url is not None:
@@ -199,18 +212,19 @@ def _page(
         {
             "municipality": municipality,
             "form": form,
+            "revision": None if conflict else saved.revision(municipality.id),
             "errors": form.errors,
             "saved": saved,
             "saved_view": json.dumps(view) if view else "",
             "tiles_url": tiles_url,
-            "estimate": _estimate(request, settings, form.tile_areas),
+            "estimate": None if conflict else _estimate(request, settings, form.tile_areas),
             "max_zoom": settings.tiles_max_zoom,
             "max_km2": format_decimal(settings.tile_areas_max_km2, locale=page_locale(request)),
             "view_max_zoom": VIEW_MAX_ZOOM,
             "edit_path": edit_path(municipality.id),
             "action": map_path(municipality.id),
         },
-        status_code=status_code,
+        status_code=409 if conflict else 400 if form.errors else 200,
         headers=headers,
     )
 
@@ -372,16 +386,20 @@ async def save_map_settings(
     longitude: Annotated[str, Form()] = "",
     zoom: Annotated[str, Form()] = "",
     tile_areas: Annotated[str, Form()] = "",
+    map_revision: Annotated[str, Form()] = "",
 ) -> Response:
     municipality = await _find(db, municipality_id, lock=True)
     saved = await _saved(db, municipality.id)
     form = MapForm(latitude=latitude, longitude=longitude, zoom=zoom, tile_areas=tile_areas)
+    if map_revision != saved.revision(municipality.id):
+        return _page(request, settings, municipality, saved, form, tiles_url=None, conflict=True)
+
     checked = await check_map_form(request, db, settings, form, saved)
     if checked is None:
         if polygon_geometry(_parse(form.tile_areas)) is None:
             form.tile_areas = saved.tile_areas  # the map cannot show what it cannot read
         tiles_url = await editor_tiles_url(storage, municipality)
-        return _page(request, settings, municipality, saved, form, tiles_url, status_code=400)
+        return _page(request, settings, municipality, saved, form, tiles_url)
 
     before = snapshot(municipality)
     view = (checked.latitude, checked.longitude, checked.zoom)

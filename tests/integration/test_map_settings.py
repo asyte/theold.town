@@ -4,6 +4,7 @@ and refusing areas, the view's check, the activity log, and the tile job queued
 once per change."""
 
 import json
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -114,14 +115,20 @@ def shown_areas(page: Response) -> str:
     return unescape(page.text.split('name="tile_areas"', 1)[1].split(">", 1)[1].split("<")[0])
 
 
+def map_fields(page: Response) -> dict[str, str]:
+    revision = re.search(r'name="map_revision" value="([^"]+)"', page.text)
+    assert revision
+    return {"csrf_token": csrf_token(page.text), "map_revision": revision.group(1)}
+
+
 async def save(
     client: AsyncClient, municipality: Municipality, areas: Any, **view: str
 ) -> Response:
     """Post the map settings form: `areas` as GeoJSON (a dict, or text as is)."""
     page = page_of(municipality)
-    token = csrf_token((await client.get(page)).text)
+    hidden = map_fields(await client.get(page))
     tile_areas = areas if isinstance(areas, str) else json.dumps(areas)
-    form = {"csrf_token": token, **VIEW, **view, "tile_areas": tile_areas}
+    form = {**hidden, **VIEW, **view, "tile_areas": tile_areas}
     return await client.post(page, data=form)
 
 
@@ -418,6 +425,65 @@ async def test_the_view_and_the_areas_are_saved_and_tiles_queued(
     page = await signed_in.get(page_of(pontiac))
     assert "The map settings of Pontiac are saved. Its map tiles are made again." in page.text
     assert "About 1.4 MB of map tiles, up to zoom 15." in page.text
+
+
+@pytest.mark.parametrize("change", [{"zoom": "13"}, {"latitude": "40.88"}, {"longitude": "-88.62"}])
+async def test_an_old_area_edit_cannot_revert_a_new_view(
+    signed_in: AsyncClient,
+    db_session: AsyncSession,
+    pontiac: Municipality,
+    queued: list[Any],
+    change: dict[str, str],
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    path = page_of(pontiac)
+    older = await signed_in.get(path)
+    assert (await save(signed_in, pontiac, shown_areas(older), **change)).status_code == 303
+    before = await geometry(db_session, pontiac.id)
+    activity = await entries(db_session, pontiac.id)
+
+    areas = json.dumps(multi(DOWNTOWN, VILLAGE))
+    form = {**map_fields(older), **VIEW, "tile_areas": areas}
+    response = await signed_in.post(path, data=form)
+    assert response.status_code == 409
+    assert shown_areas(response) == areas
+    assert 'name="map_revision"' not in response.text
+    assert await geometry(db_session, pontiac.id) == before
+    assert await entries(db_session, pontiac.id) == activity
+    assert len(queued) == 1
+
+
+async def test_missing_revision_cannot_save_even_the_first_map(
+    signed_in: AsyncClient, db_session: AsyncSession, pontiac: Municipality, queued: list[Any]
+) -> None:
+    path = page_of(pontiac)
+    token = csrf_token((await signed_in.get(path)).text)
+    form = {"csrf_token": token, **VIEW, "tile_areas": json.dumps(DOWNTOWN)}
+    response = await signed_in.post(path, data=form)
+    assert response.status_code == 409
+    assert 'name="map_revision"' not in response.text
+    assert (await geometry(db_session, pontiac.id))["kind"] is None
+    assert queued == []
+
+
+async def test_worker_and_profile_changes_allow_a_corrected_zoom(
+    signed_in: AsyncClient, db_session: AsyncSession, pontiac: Municipality, queued: list[Any]
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    invalid = await save(signed_in, pontiac, DOWNTOWN, zoom="16")
+    assert invalid.status_code == 400
+    pontiac.tiles_status = TilesStatus.RUNNING
+    pontiac.description = "New description"
+    await db_session.commit()
+
+    form = {**map_fields(invalid), **VIEW, "zoom": "13", "tile_areas": shown_areas(invalid)}
+    response = await signed_in.post(page_of(pontiac), data=form)
+    assert response.status_code == 303
+    await db_session.refresh(pontiac)
+    assert pontiac.default_zoom == 13
+    assert pontiac.tiles_status == TilesStatus.RUNNING
+    assert pontiac.description == "New description"
+    assert len(queued) == 1
 
 
 async def test_one_polygon_is_saved_as_a_multipolygon(

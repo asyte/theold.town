@@ -446,6 +446,7 @@ async def test_large_outline_survives_creation_and_map_save(
         path,
         data={
             "csrf_token": csrf_token(editor.text),
+            "map_revision": hidden(editor.text, "map_revision"),
             "tile_areas": areas,
             "latitude": "40.88",
             "longitude": "-88.63",
