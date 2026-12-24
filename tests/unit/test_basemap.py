@@ -290,6 +290,80 @@ async def test_the_overview_map_is_stored_and_replaced(
     assert await site.exists(second.path) and await site.exists(third.path)
 
 
+async def publish_with_busy_archive(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Overview, Overview, Overview]:
+    """Publish A, B and C, leaving A locked when C replaces B."""
+    storage = get_storage(settings)
+    site = storage.namespace(SITE_NAMESPACE)
+
+    def fake_extract(source: str, output: Path, _settings: Settings, *, max_zoom: int) -> None:
+        output.write_bytes(source.encode())
+
+    monkeypatch.setattr(basemap, "extract", fake_extract)
+    first = await refresh_overview(storage, settings, source="A")
+    second = await refresh_overview(storage, settings, source="B")
+    delete = storage.delete
+
+    async def busy(key: str) -> None:
+        if key == site.key(first.path):
+            raise PermissionError("busy archive")
+        await delete(key)
+
+    monkeypatch.setattr(storage, "delete", busy)
+    with pytest.raises(PermissionError, match="busy archive"):
+        await refresh_overview(storage, settings, source="C")
+    third = await current_overview(storage)
+    assert third is not None and third.previous == second.path
+    assert await site.get(third.path) == b"C"
+    assert third.pending_deletions == (first.path,)
+    return first, second, third
+
+
+@pytest.mark.asyncio
+async def test_retrying_the_same_overview_removes_the_expired_archive(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, single_publisher: None
+) -> None:
+    storage = get_storage(settings)
+    site = storage.namespace(SITE_NAMESPACE)
+    delete = storage.delete
+    first, second, third = await publish_with_busy_archive(settings, monkeypatch)
+    monkeypatch.setattr(storage, "delete", delete)
+
+    retry = await refresh_overview(storage, settings, source="C")
+    assert (retry.path, retry.previous) == (third.path, second.path)
+    assert not await site.exists(first.path)
+    assert await site.exists(second.path)
+    assert retry.pending_deletions == ()
+    assert await current_overview(storage) == retry
+
+    fourth = await refresh_overview(storage, settings, source="D")
+    assert not await site.exists(second.path)
+    assert await site.exists(third.path) and await site.exists(fourth.path)
+
+
+@pytest.mark.asyncio
+async def test_a_busy_archive_does_not_block_other_deletions_and_can_be_reused(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, single_publisher: None
+) -> None:
+    storage = get_storage(settings)
+    site = storage.namespace(SITE_NAMESPACE)
+    first, second, third = await publish_with_busy_archive(settings, monkeypatch)
+    with pytest.raises(PermissionError, match="busy archive"):
+        await refresh_overview(storage, settings, source="D")
+    fourth = await current_overview(storage)
+    assert fourth is not None and fourth.previous == third.path
+    assert fourth.pending_deletions == (first.path,)
+    assert not await site.exists(second.path)
+
+    reused = await refresh_overview(storage, settings, source="A")
+    assert (reused.path, reused.previous) == (first.path, fourth.path)
+    assert reused.pending_deletions == ()
+    assert await site.get(first.path) == b"A"
+    assert await site.get(fourth.path) == b"D"
+    assert not await site.exists(third.path)
+
+
 @pytest.mark.asyncio
 async def test_the_overview_comes_from_the_newest_build(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, single_publisher: None
@@ -326,6 +400,9 @@ def test_only_the_archive_name_supplies_a_build_date(source: str, day: date | No
 def test_the_overview_record_round_trips() -> None:
     overview = Overview("tiles/overview-a.pmtiles", date(2026, 12, 15), 6, datetime.now(UTC), "x")
     assert Overview.from_json(overview.to_json()) == overview
+    legacy = json.loads(overview.to_json())
+    del legacy["pending_deletions"]
+    assert Overview.from_json(json.dumps(legacy).encode()) == overview
 
 
 # The command line

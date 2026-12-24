@@ -33,7 +33,7 @@ Builds stay online for about a week. For online discovery, `latest_build` (`app/
 | Which overview file is current | `_site/tiles/overview.json`, public | the same |
 | Each municipality's tiles | `{municipality}/tiles/`, public | the tile generation job (M1.027) |
 
-The admin panel uses the overview to show a new municipality's official outline and as the background on the dashboard and in Map settings until the municipality has its own tiles. The homepage will use it later (M5.013). The file name changes with its content, so the CDN and browsers may keep it for good. The file it replaced is kept until the next refresh, for pages still open on it, and then deleted.
+The admin panel uses the overview to show a new municipality's official outline and as the background on the dashboard and in Map settings until the municipality has its own tiles. The homepage will use it later (M5.013). The file name changes with its content, so the CDN and browsers may keep it for good. Pages still open on the previous file can use it until a refresh publishes different content again.
 
 The dashboard fits the selected municipality's official outline, or its saved tile areas if the outline is missing. It can show the outline alone before any tiles are available. With no selection or no usable area, the dashboard omits the map. Panning and zooming on the dashboard leave the saved default view intact.
 
@@ -43,7 +43,9 @@ The dashboard fits the selected municipality's official outline, or its saved ti
 .venv/bin/theoldtown basemap overview
 ```
 
-The command and every worker publishing to the same storage must connect to the same PostgreSQL database, even with a local source file. Refreshes can extract maps concurrently. A PostgreSQL advisory lock makes each publisher wait for the previous one to finish uploading its archive, switching the manifest and deleting the expired file.
+The command and every worker publishing to the same storage must connect to the same PostgreSQL database, even with a local source file. Refreshes can extract maps concurrently. A PostgreSQL advisory lock makes each publisher wait for the previous one to finish uploading its archive, switching the manifest and deleting expired files.
+
+If deletion fails, the new map is already live. The manifest lists expired files in `pending_deletions`. The worker retries automatically. You can also rerun `theoldtown basemap overview` after resolving the storage error. Even a refresh with identical content retries cleanup. Each refresh protects both the current and previous files, including any file it reuses.
 
 The overview manifest records the source build date in `build_day` and the UTC refresh time in `made_at`. When you pass a file or URL with `--source`, keep the original `YYYYMMDD.pmtiles` filename. If the name does not match or the date is invalid, `build_day` is `null` and the command reports an unknown date.
 
