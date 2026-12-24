@@ -121,12 +121,21 @@ async def sign_in(client: AsyncClient, user: User) -> None:
     assert response.status_code == 303
 
 
+def profile_revision(html: str) -> str:
+    found = re.search(r'name="profile_revision" value="([^"]+)"', html)
+    assert found is not None
+    return found.group(1)
+
+
 async def post_form(
     client: AsyncClient, page: str, action: str, form: dict[str, str | list[str]]
 ) -> Response:
-    """Open `page` for its CSRF token, then post `form` to `action`."""
-    token = csrf_token((await client.get(page)).text)
-    return await client.post(action, data={"csrf_token": token, **form})
+    """Include the hidden fields from the page being submitted."""
+    html = (await client.get(page)).text
+    hidden = {"csrf_token": csrf_token(html)}
+    if page == action and 'name="profile_revision"' in html:
+        hidden["profile_revision"] = profile_revision(html)
+    return await client.post(action, data={**hidden, **form})
 
 
 async def create(client: AsyncClient, **changes: str | list[str]) -> Response:
@@ -400,6 +409,53 @@ async def test_an_edit_is_saved_and_recorded(
     assert "Your changes to City of Pontiac are saved." in (await client.get(page)).text
 
 
+async def test_stale_profile_keeps_input_without_overwriting_the_saved_description(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    await db_session.commit()
+    await sign_in(client, admin)
+    page = f"/municipalities/{pontiac.id}"
+    older = (await client.get(page)).text
+    saved = {**PONTIAC_FORM, "state_or_region": "", "description": "Saved town history"}
+    assert (await post_form(client, page, page, saved)).status_code == 303
+
+    fields = {**PONTIAC_FORM, "description": "", "csrf_token": csrf_token(older)}
+    for revision in (profile_revision(older), ""):
+        data = {**fields, "profile_revision": revision} if revision else fields
+        response = await client.post(page, data=data)
+        assert response.status_code == 409
+        assert 'value="Illinois"' in response.text
+        assert 'name="profile_revision"' not in response.text
+    await db_session.refresh(pontiac)
+    assert (pontiac.description, pontiac.state_or_region) == ("Saved town history", "")
+    [entry] = await entries(db_session, pontiac.id)
+    assert entry.action is ActivityAction.UPDATED
+
+
+@pytest.mark.parametrize("is_admin", [True, False])
+async def test_plan_change_only_conflicts_for_editors_who_can_change_it(
+    client: AsyncClient, db_session: AsyncSession, admin: User, is_admin: bool
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    representative = await add_user(db_session, "rep", UserRole.REPRESENTATIVE, pontiac.id)
+    await sign_in(client, admin if is_admin else representative)
+    page = f"/municipalities/{pontiac.id}"
+    older = (await client.get(page)).text
+    pontiac.plan = MunicipalityPlan.PAID
+    await db_session.commit()
+    fields = {
+        **PONTIAC_FORM,
+        "csrf_token": csrf_token(older),
+        "profile_revision": profile_revision(older),
+    }
+    response = await client.post(page, data=fields)
+    assert response.status_code == (409 if is_admin else 303)
+    await db_session.refresh(pontiac)
+    assert pontiac.plan is MunicipalityPlan.PAID
+    assert pontiac.description == ("" if is_admin else PONTIAC_FORM["description"])
+
+
 async def test_an_edit_that_changes_nothing_records_nothing(
     client: AsyncClient, db_session: AsyncSession, admin: User
 ) -> None:
@@ -425,6 +481,19 @@ async def test_an_edit_with_problems_is_refused(
     assert field_errors(response.text, "name") == ["Enter the municipality&#39;s name."]
     await db_session.refresh(pontiac)
     assert pontiac.name == "Pontiac"
+
+    # Map changes do not invalidate the corrected profile.
+    pontiac.default_center = WKTElement("POINT(-88.63 40.88)", srid=SRID)
+    pontiac.default_zoom = 12
+    await db_session.commit()
+    retry = {
+        **PONTIAC_FORM,
+        "csrf_token": csrf_token(response.text),
+        "profile_revision": profile_revision(response.text),
+    }
+    assert (await client.post(page, data=retry)).status_code == 303
+    await db_session.refresh(pontiac)
+    assert (pontiac.default_zoom, pontiac.description) == (12, PONTIAC_FORM["description"])
 
 
 async def test_an_unknown_municipality_is_not_found(client: AsyncClient, admin: User) -> None:
@@ -513,6 +582,7 @@ async def test_publish_lists_every_failed_check_and_ignores_posted_settings(
     assert "disabled>Publish the municipality</button>" in draft.text
     response = await post_form(client, page, f"{page}/publish", PONTIAC_FORM)
     assert response.status_code == 400
+    assert profile_revision(response.text) == profile_revision(draft.text)
     summary = response.text.split('class="error-summary__list">')[1].split("</ul>")[0]
     assert summary.count("<li>") == 3
     for problem in (

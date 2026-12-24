@@ -50,6 +50,8 @@ After each commit the public sites' cache of municipalities is cleared
 Every change is recorded in the activity log before its commit (`app/activity.py`).
 """
 
+import hashlib
+import json
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -222,6 +224,23 @@ def _is_admin(user: User) -> bool:
     return user.role is UserRole.ADMIN
 
 
+def _profile_revision(municipality: Municipality, *, admin: bool) -> str:
+    """Only changes the editor could overwrite should invalidate the form."""
+    state: list[object] = [
+        str(municipality.id),
+        municipality.name,
+        municipality.state_or_region,
+        municipality.country,
+        municipality.description,
+        str(municipality.cover_photo_id or ""),
+        municipality.languages,
+        municipality.default_language,
+    ]
+    if admin:
+        state.extend([municipality.subdomain, municipality.plan.value, municipality.plan_override])
+    return hashlib.sha256(json.dumps(state).encode()).hexdigest()
+
+
 async def check_form(
     request: Request,
     db: AsyncSession,
@@ -353,6 +372,7 @@ def _page(
     outline: OutlineView | None = None,
     outline_problem: str | None = None,
     covers: list[tuple[str, str]] | None = None,
+    revision: str | None = None,
 ) -> HTMLResponse:
     _ = gettext(request)
     headers = {"Cache-Control": "no-store"}
@@ -365,6 +385,7 @@ def _page(
             "form": form,
             "errors": form.errors,
             "covers": covers,
+            "revision": revision,
             "municipality": municipality,
             "action": edit_path(municipality.id) if municipality else NEW_PATH,
             "is_admin": _is_admin(user),
@@ -795,6 +816,8 @@ async def _edit_page(
     user: User,
     form: MunicipalityForm,
     municipality: Municipality,
+    *,
+    conflict: bool = False,
 ) -> HTMLResponse:
     _ = gettext(request)
     photos = await db.execute(
@@ -812,8 +835,9 @@ async def _edit_page(
         user,
         form,
         municipality,
-        status_code=400 if form.errors else 200,
+        status_code=409 if conflict else 400 if form.errors else 200,
         covers=covers,
+        revision=None if conflict else _profile_revision(municipality, admin=_is_admin(user)),
     )
 
 
@@ -849,6 +873,7 @@ async def save_municipality(
     plan_override: Annotated[str, Form()] = "",
     confirm_rename: Annotated[str, Form()] = "",
     cover_photo_id: Annotated[str, Form()] = "",
+    profile_revision: Annotated[str, Form()] = "",
 ) -> Response:
     # Take the photo lock before the municipality lock, just like unpublishing.
     # A photo taken down since the form was opened cannot become the cover.
@@ -883,6 +908,9 @@ async def save_municipality(
         confirm_rename=bool(confirm_rename),
         cover_photo_id=cover_photo_id,
     )
+    if profile_revision != _profile_revision(municipality, admin=admin):
+        # Keep the submitted values for copying, without authorizing a retry.
+        return await _edit_page(request, db, settings, user, form, municipality, conflict=True)
     if cover_photo_id and cover is None:
         _ = gettext(request)
         form.add("cover_photo_id", _("Choose a published photo of this municipality."))

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 10:03+0000\n"
+"POT-Creation-Date: 2026-12-24 10:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1478,6 +1478,20 @@ msgstr ""
 
 #: app/templates/admin/municipality_form.html
 msgid "(tile areas and default view)"
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "This profile is out of date. Your edits were not saved."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid ""
+"Copy any changes you want to keep from the form below, then apply them to"
+" the latest profile."
+msgstr ""
+
+#: app/templates/admin/municipality_form.html
+msgid "Open the latest profile"
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
