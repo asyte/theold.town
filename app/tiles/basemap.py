@@ -35,7 +35,7 @@ import re
 import subprocess
 import tempfile
 from collections.abc import AsyncIterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -259,6 +259,7 @@ class Overview:
     max_zoom: int
     made_at: datetime
     previous: str | None = None
+    pending_deletions: tuple[str, ...] = ()
 
     def to_json(self) -> bytes:
         return json.dumps(
@@ -268,6 +269,7 @@ class Overview:
                 "max_zoom": self.max_zoom,
                 "made_at": self.made_at.isoformat(),
                 "previous": self.previous,
+                "pending_deletions": self.pending_deletions,
             }
         ).encode()
 
@@ -280,6 +282,7 @@ class Overview:
             max_zoom=found["max_zoom"],
             made_at=datetime.fromisoformat(found["made_at"]),
             previous=found.get("previous"),
+            pending_deletions=tuple(found.get("pending_deletions", ())),
         )
 
 
@@ -330,6 +333,37 @@ async def _overview_lock(settings: Settings) -> AsyncIterator[None]:
         yield
 
 
+async def _write_manifest(site: NamespaceStorage, overview: Overview) -> None:
+    await site.put(
+        OVERVIEW_MANIFEST,
+        overview.to_json(),
+        content_type="application/json",
+        cache_control=MANIFEST_CACHE,
+    )
+
+
+async def _publish_overview(site: NamespaceStorage, overview: Overview) -> Overview:
+    """Under the publication lock, record expired files before trying to remove them."""
+    await _write_manifest(site, overview)
+    failed = []
+    error = None
+    for path in overview.pending_deletions:
+        try:
+            await site.delete(path)
+        except NotFoundError:
+            pass  # A previous attempt may have stopped before clearing the queue.
+        except Exception as exc:  # Local or S3 failure. Still try the other archives.
+            failed.append(path)
+            error = exc
+
+    if len(failed) != len(overview.pending_deletions):
+        overview = replace(overview, pending_deletions=tuple(failed))
+        await _write_manifest(site, overview)
+    if error is not None:
+        raise error  # Let the worker retry the refresh.
+    return overview
+
+
 async def refresh_overview(
     storage: Storage,
     settings: Settings,
@@ -357,24 +391,22 @@ async def refresh_overview(
             await upload_archive(site, path, file)
             old = await current_overview(storage)
             previous = None
+            pending: set[str] = set()
             if old is not None:
                 previous = old.previous if old.path == path else old.path
+                pending.update(old.pending_deletions)
+                if old.previous is not None:
+                    pending.add(old.previous)
+                # A later build can reuse even an archive queued for deletion.
+                pending.difference_update((path, previous))
             overview = Overview(
                 path=path,
                 build_day=build_day,
                 max_zoom=max_zoom,
                 made_at=datetime.now(UTC),
                 previous=previous,
+                pending_deletions=tuple(sorted(pending)),
             )
-            await site.put(
-                OVERVIEW_MANIFEST,
-                overview.to_json(),
-                content_type="application/json",
-                cache_control=MANIFEST_CACHE,
-            )
-            stale = old.previous if old is not None else None
-            if stale is not None and stale not in (path, previous):
-                with contextlib.suppress(NotFoundError):
-                    await site.delete(stale)
+            overview = await _publish_overview(site, overview)
     logger.info("The overview map is now %s (build date %s)", path, build_day or "unknown")
     return overview
