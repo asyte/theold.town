@@ -60,11 +60,13 @@ from datetime import timedelta
 from typing import Annotated, Any
 
 import httpx
+from asyncpg.exceptions import UniqueViolationError
 from babel import Locale, UnknownLocaleError
 from babel.numbers import format_decimal
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
@@ -135,6 +137,7 @@ MAX_OUTLINE_FORM_BYTES = MAX_FORM_BYTES + MAX_ENCODED_OUTLINE_BYTES
 navigation.register(NavItem("municipalities", N_("Municipalities"), MUNICIPALITIES_PATH))
 
 DESCRIPTION_MAX_LENGTH = 5000
+SUBDOMAIN_TAKEN = N_("Another municipality already uses this subdomain.")
 FIND_LIMIT = 20
 """The most places the search step lists."""
 
@@ -321,7 +324,7 @@ async def _check_subdomain(
     if municipality is not None:
         taken = taken.where(Municipality.id != municipality.id)
     if await db.scalar(taken) is not None:
-        form.add("subdomain", _("Another municipality already uses this subdomain."))
+        form.add("subdomain", _(SUBDOMAIN_TAKEN))
         return
     if (
         municipality is not None
@@ -754,41 +757,16 @@ async def create_municipality(
             form.add("place", problem)
             form.outline = form.outline_source = ""
             cleaned = None
-    if form.errors:
+    municipality = None
+    if not form.errors:
+        municipality = await _insert_municipality(db, form, cleaned, source)
+        if municipality is None:
+            form.add("subdomain", _(SUBDOMAIN_TAKEN))
+    if municipality is None:
         view = await _outline_view(request, storage, cleaned) if cleaned else None
         return _page(request, settings, user, form, None, status_code=400, outline=view)
 
     await release_subdomain(db, form.subdomain)
-    geoid = form.place.removeprefix(CENSUS_PREFIX)
-    map_fields: dict[str, Any] = {}
-    if cleaned is not None and source is not None:
-        center, zoom = fit_view(cleaned.bounds)
-        map_fields = {
-            "boundary": cleaned.outline,
-            "boundary_source": source,
-            "tile_areas": cleaned.tile_areas,
-            "default_center": center,
-            "default_zoom": zoom,
-            "tiles_status": TilesStatus.PENDING,
-        }
-    municipality = Municipality(
-        name=form.name,
-        state_or_region=form.state_or_region,
-        country=form.country,
-        subdomain=form.subdomain,
-        description=form.description,
-        languages=form.languages,
-        default_language=form.default_language,
-        plan=MunicipalityPlan(form.plan),
-        plan_override=form.plan_override,
-        storage_key=await free_storage_key(db, form.subdomain),
-        census_geoid=(
-            geoid if form.place.startswith(CENSUS_PREFIX) and outlines.is_geoid(geoid) else None
-        ),
-        **map_fields,
-    )
-    db.add(municipality)
-    await db.flush()
     await storage.namespace(municipality.storage_key).ensure()
     await record_activity(db, ActivityAction.CREATED, municipality, actor=user)
     if municipality.tile_areas is not None:
@@ -804,6 +782,66 @@ async def create_municipality(
     await db.commit()
     forget_municipality_hosts(request)
     return RedirectResponse(edit_path(municipality.id), status_code=303)
+
+
+async def _insert_municipality(
+    db: AsyncSession,
+    form: MunicipalityForm,
+    cleaned: CleanOutline | None,
+    source: BoundarySource | None,
+) -> Municipality | None:
+    """Return None if another request claimed the subdomain after validation."""
+    geoid = form.place.removeprefix(CENSUS_PREFIX)
+    map_fields: dict[str, Any] = {}
+    if cleaned is not None and source is not None:
+        center, zoom = fit_view(cleaned.bounds)
+        map_fields = {
+            "boundary": cleaned.outline,
+            "boundary_source": source,
+            "tile_areas": cleaned.tile_areas,
+            "default_center": center,
+            "default_zoom": zoom,
+            "tiles_status": TilesStatus.PENDING,
+        }
+    key = await free_storage_key(db, form.subdomain)
+    while True:
+        municipality = Municipality(
+            name=form.name,
+            state_or_region=form.state_or_region,
+            country=form.country,
+            subdomain=form.subdomain,
+            description=form.description,
+            languages=form.languages,
+            default_language=form.default_language,
+            plan=MunicipalityPlan(form.plan),
+            plan_override=form.plan_override,
+            storage_key=key,
+            census_geoid=(
+                geoid if form.place.startswith(CENSUS_PREFIX) and outlines.is_geoid(geoid) else None
+            ),
+            **map_fields,
+        )
+        try:
+            # Roll back just the insert, keeping the signed-in user loaded for the form.
+            async with db.begin_nested():
+                db.add(municipality)
+                await db.flush()
+            return municipality
+        except IntegrityError as exc:
+            driver = exc.orig.__cause__ if exc.orig is not None else None
+            if not isinstance(driver, UniqueViolationError):
+                raise
+            if driver.constraint_name == "uq_municipality_subdomain":
+                return None
+            if driver.constraint_name != "uq_municipality_storage_key":
+                raise
+            # PostgreSQL can report the key first when both values collided.
+            taken = select(Municipality.id).where(Municipality.subdomain == form.subdomain)
+            if await db.scalar(taken) is not None:
+                return None
+            key = await free_storage_key(db, form.subdomain)
+            if key == municipality.storage_key:
+                raise  # Never retry an insert with the same conflicting key.
 
 
 # Editing

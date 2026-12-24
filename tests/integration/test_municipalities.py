@@ -15,8 +15,9 @@ from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
+from app.admin import municipalities
 from app.auth import passwords
 from app.config import Settings, get_settings
 from app.db import SRID, get_session, utc_now
@@ -346,6 +347,65 @@ async def test_a_subdomain_in_use_is_refused(
     assert field_errors(response.text, "subdomain") == [
         "Another municipality already uses this subdomain."
     ]
+
+
+@pytest_asyncio.fixture
+async def competing_create(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> AsyncIterator[None]:
+    """Commit a competing create or rename after the request has chosen its first key."""
+    assert isinstance(db_session.bind, AsyncConnection)
+    async with AsyncSession(db_session.bind.engine, expire_on_commit=False) as other:
+        choose = municipalities.free_storage_key
+        winner: Municipality | None = None
+
+        async def race(db: AsyncSession, subdomain: str) -> str:
+            nonlocal winner
+            key = await choose(db, subdomain)
+            if winner is None:
+                winner = await add_municipality(other, request.param)
+                winner.subdomain = key
+                await other.commit()
+            return key
+
+        monkeypatch.setattr(municipalities, "free_storage_key", race)
+        try:
+            yield
+        finally:
+            if winner is not None:
+                await other.delete(winner)
+                await other.commit()
+
+
+# A duplicate create takes both values. A rename takes only the subdomain.
+@pytest.mark.parametrize("competing_create", ["pontiac", "old-pontiac"], indirect=True)
+async def test_subdomain_taken_during_creation_redisplays_the_form(
+    client: AsyncClient, db_session: AsyncSession, admin: User, competing_create: None
+) -> None:
+    await sign_in(client, admin)
+    response = await create(client, description="Route <66>")
+    assert response.status_code == 400
+    assert field_errors(response.text, "subdomain") == [
+        "Another municipality already uses this subdomain."
+    ]
+    assert "Route &lt;66&gt;</textarea>" in response.text
+    [winner] = await db_session.scalars(select(Municipality))
+    assert winner.subdomain == "pontiac" and winner.description == ""
+    assert await db_session.scalar(select(ActivityEntry)) is None
+
+
+@pytest.mark.parametrize("competing_create", ["nul-2"], indirect=True)
+async def test_storage_key_taken_during_creation_gets_a_new_suffix(
+    client: AsyncClient, db_session: AsyncSession, admin: User, competing_create: None
+) -> None:
+    # The Windows device name "nul" and the subdomain "nul-2" both want "nul-2".
+    await sign_in(client, admin)
+    response = await create(client, subdomain="nul")
+    assert response.status_code == 303
+    town = await by_subdomain(db_session, "nul")
+    assert town is not None and town.storage_key == "nul-3"
+    [entry] = await entries(db_session, town.id)
+    assert entry.action == ActivityAction.CREATED
 
 
 async def test_the_admin_hosts_own_subdomain_is_refused(
