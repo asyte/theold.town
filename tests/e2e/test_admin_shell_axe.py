@@ -11,7 +11,7 @@ import secrets
 import uuid
 from collections.abc import Iterator
 from datetime import timedelta
-from ipaddress import IPv4Address
+from ipaddress import IPv6Address
 from typing import Annotated
 
 import pytest
@@ -135,6 +135,7 @@ def test_stacked_tables_keep_their_labels(
     signed_in: Page, live_server: str, database_url: str, admin_user: str
 ) -> None:
     entry_id = uuid.uuid4()
+    address = IPv6Address("fd00:1700:5d10:8c90:a1b2:c3d4:e5f6:1234")
 
     async def add(db: AsyncSession) -> None:
         town = await add_municipality(db, "pontiac")
@@ -154,7 +155,7 @@ def test_stacked_tables_keep_their_labels(
             UserSession(
                 user_id=await db.scalar(select(User.id).where(User.email == admin_user)),
                 token_hash=secrets.token_bytes(32),
-                ip=IPv4Address("192.0.2.1"),
+                ip=address,
                 created_at=now - timedelta(hours=3),
                 last_seen_at=now - timedelta(minutes=10),
                 expires_at=now + timedelta(hours=1),
@@ -172,12 +173,12 @@ def test_stacked_tables_keep_their_labels(
         page.goto(live_server + path)
         table = page.get_by_role("table")
         row = table.locator("tbody tr").last
-        for width in (800, 375):
+        for width in (800, 375, 320):
             page.set_viewport_size({"width": width, "height": 800})
             expect(table.get_by_role("columnheader")).to_have_text(labels)
             expect(row.get_by_role("rowheader")).to_have_count(1)
             expect(row.get_by_role("cell")).to_have_count(len(labels) - 1)
-            if width == 375:
+            if width <= 375:
                 expect(row.locator(".mobile-label:visible")).to_have_text(labels)
                 # Screen readers get the real headings, without a second copy in each cell.
                 expect(row.locator(".mobile-label[aria-hidden=true]")).to_have_count(len(labels))
@@ -186,6 +187,8 @@ def test_stacked_tables_keep_their_labels(
                 expect(table.locator("thead")).to_have_css("clip-path", "none")
                 expect(row.locator(".mobile-label:visible")).to_have_count(0)
             if path == "/account":
+                expect(row).to_contain_text(str(address))
+                assert page.evaluate("document.documentElement.scrollWidth") <= width
                 expect(row.locator("time")).to_have_text(["3 hours ago", "10 minutes ago"])
             elif path.startswith("/activity/"):
                 expect(row.locator("del")).to_have_text("Old name")
