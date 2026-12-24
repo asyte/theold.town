@@ -15,11 +15,7 @@ def centre(element: Locator) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def test_placement(signed_in: Page, live_server: str) -> None:
-    page = signed_in
-    errors: list[str] = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    page.set_viewport_size({"width": 1280, "height": 1000})
+def open_placement(page: Page, live_server: str) -> None:
     page.goto(live_server + "/photos")
     choose_municipality(page, "Pontiac")
     page.get_by_role("link", name="New photo").click()
@@ -34,6 +30,42 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     page.get_by_role("button", name="Upload original").click()
     page.get_by_role("link", name="Place photo").click()
     expect(page.get_by_role("heading", name="Place photo in Pontiac")).to_be_visible()
+
+
+def test_stale_placement(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    open_placement(page, live_server)
+    older = page.context.new_page()
+    older.goto(page.url)
+    page.get_by_label("Subject latitude").fill("40.88")
+    page.get_by_label("Subject longitude").fill("-88.625")
+    page.get_by_role("button", name="Save placement").first.click()
+    expect(page.get_by_text("Placement saved.")).to_be_visible()
+
+    older.get_by_label("Location accuracy").fill("20")
+    older.get_by_role("button", name="Save placement").last.click()
+    expect(older.locator(".error-summary")).to_be_focused()
+    expect(older.get_by_label("Location accuracy")).to_have_value("20")
+    expect(older.get_by_role("button", name="Save placement")).to_have_count(0)
+    older.get_by_role("link", name="Open the latest placement").click()
+    expect(older.get_by_label("Subject latitude")).to_have_value("40.88")
+    expect(older.get_by_label("Subject longitude")).to_have_value("-88.625")
+    expect(older.get_by_label("Location accuracy")).to_be_empty()
+    older.get_by_role("button", name="Clear subject").click()
+    older.get_by_role("button", name="Save placement").first.click()
+    expect(older.get_by_text("Placement saved.")).to_be_visible()
+    older.close()
+    page.reload()
+    expect(page.get_by_label("Subject latitude")).to_be_empty()
+    expect(page.get_by_label("Subject longitude")).to_be_empty()
+
+
+def test_placement(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    open_placement(page, live_server)
     expect(page.get_by_role("img", name="Uploaded original")).to_have_js_property(
         "naturalWidth", 320
     )
