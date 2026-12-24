@@ -26,6 +26,13 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
   {% else %}{{ _("Map tile generation starts once you save a tile area.") }}{% endif %}
 </p>
 
+{% if not revision %}
+<div class="error-summary" role="alert" tabindex="-1" data-focus-on-load>
+  <h2 class="error-summary__title">{{ _("These map settings are out of date. Your edits were not saved.") }}</h2>
+  <p>{{ _("Copy any changes you want to keep from the form below, then apply them to the latest map settings.") }}</p>
+  <a href="{{ action }}">{{ _("Open the latest map settings") }}</a>
+</div>
+{% endif %}
 {{ error_summary(errors, ids={"view": "view-heading"}) }}
 
 {% if tiles_url %}
@@ -48,14 +55,16 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
     {% if has_view %}<li><span class="map-legend__key map-legend__key--view"></span>{{ _("Saved default view") }}</li>{% endif %}
   </ul>
 </div>
-{% else %}
+{% elif revision %}
 <div class="form-warning"><p>{{ _("There is no map to draw on yet: the world map has not been made. Enter the tile areas and the view by hand below, or make the map on the server with:") }} <code>theoldtown basemap overview</code></p></div>
 {% endif %}
 
 <form class="form form--wide" method="post" action="{{ action }}" novalidate>
   {{ csrf_field() }}
+  {% if revision %}<input type="hidden" name="map_revision" value="{{ revision }}">{% endif %}
   <section class="account-section" aria-labelledby="areas-heading">
     <h2 id="areas-heading">{{ _("Tile areas") }}</h2>
+    {% if revision %}
     <p>{{ _("Draw one area or several: the town centre, an outlying village. Keep them as small as the photos need.") }}</p>
     {% if tiles_url %}
     <div class="map-tools" data-draw-tools hidden>
@@ -76,11 +85,12 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
       {%- endif -%}
     </p>
     <p>{{ _("The areas may cover %(max)s km² in all.", max=max_km2) }}</p>
-    <details class="map-geojson"{% if errors.tile_areas %} open{% endif %}>
+    {% endif %}
+    <details class="map-geojson"{% if errors.tile_areas or not revision %} open{% endif %}>
       <summary>{{ _("The tile areas as GeoJSON") }}</summary>
       {{ textarea("tile_areas", _("Tile areas (a GeoJSON Polygon or MultiPolygon)"), value=form.tile_areas, errors=errors,
-          hint=_("The drawing tools write this for you. You may paste or edit it instead."),
-          attrs={"rows": 6, "spellcheck": "false", "autocomplete": "off"}) }}
+          hint=_("The drawing tools write this for you. You may paste or edit it instead.") if revision else none,
+          attrs={"rows": 6, "spellcheck": "false", "autocomplete": "off", "readonly": not revision}) }}
     </details>
   </section>
 
@@ -92,16 +102,17 @@ and the "Use the map's view" button are hidden until the script shows them. -#}
     <p data-use-view-wrap hidden><button type="button" class="button button--secondary" data-use-view>{{ _("Use the map's view") }}</button></p>
     {% endif %}
     <div class="map-view-fields">
+      {% set view_attrs = {"autocomplete": "off", "required": revision is not none, "readonly": not revision} %}
       {{ input("latitude", _("Latitude of the centre"), value=form.latitude, errors=errors,
-          attrs={"inputmode": "decimal", "autocomplete": "off", "required": true}) }}
+          attrs=dict(view_attrs, inputmode="decimal")) }}
       {{ input("longitude", _("Longitude of the centre"), value=form.longitude, errors=errors,
-          attrs={"inputmode": "decimal", "autocomplete": "off", "required": true}) }}
+          attrs=dict(view_attrs, inputmode="decimal")) }}
       {{ input("zoom", _("Zoom (0 to %(max)d)", max=view_max_zoom), value=form.zoom, errors=errors,
-          attrs={"inputmode": "numeric", "autocomplete": "off", "required": true}) }}
+          attrs=dict(view_attrs, inputmode="numeric")) }}
     </div>
   </section>
 
-  {{ button(_("Save map settings")) }}
+  {% if revision %}{{ button(_("Save map settings")) }}{% endif %}
 </form>
 {% endblock %}
 {% block scripts %}
