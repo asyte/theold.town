@@ -58,11 +58,16 @@ function startEditor() {
       documents.reportValidity();
       return;
     }
-    const buttons = form.querySelectorAll("button[type=submit]");
-    buttons.forEach(button => button.disabled = true);
+    // Disabled controls are omitted from FormData. Freeze the draft only after
+    // capturing it, and keep it frozen until the replacement page takes over.
+    const body = new FormData(form);
+    const controls = Array.from(form.elements).filter(control => !control.disabled);
+    for (const control of controls) control.disabled = true;
+    const error = document.getElementById("save-error");
+    error.textContent = "";
     try {
       const response = await fetch(form.action, {
-        method: "POST", redirect: "error", body: new FormData(form),
+        method: "POST", redirect: "error", body,
         headers: {"X-CSRF-Token": token, Accept: "application/json"},
       });
       if (response.status === 422 || response.status === 409) {
@@ -78,11 +83,9 @@ function startEditor() {
         throw new Error();
       }
     } catch {
-      const error = document.getElementById("save-error");
+      for (const control of controls) control.disabled = false;
       error.textContent = form.dataset.failed;
       error.scrollIntoView();
-    } finally {
-      buttons.forEach(button => button.disabled = false);
     }
   });
 }
