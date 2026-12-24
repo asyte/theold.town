@@ -16,7 +16,7 @@ import pytest_asyncio
 from dbsupport import add_municipality
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import record_activity, snapshot
@@ -95,7 +95,8 @@ async def test_a_new_thing_is_recorded_with_every_field(
     assert (saved.actor_id, saved.action) == (admin.id, ActivityAction.CREATED)
     assert (saved.entity_type, saved.entity_id) == ("app_user", user.id)
     assert saved.municipality_id == HERE  # from the entity
-    assert saved.before is None
+    # Python reads both JSON null and SQL NULL as None.
+    assert await db_session.scalar(text("SELECT before IS NULL FROM activity_entry"))
     assert saved.after == {
         "id": str(user.id),
         "email": "new@example.org",
@@ -145,7 +146,7 @@ async def test_a_deletion_keeps_every_field_and_outlives_the_row(
     [saved] = await entries(db_session)
     assert saved.actor_id is None  # the system or the command line
     assert saved.before is not None and saved.before["display_name"] == "Here"
-    assert saved.after is None
+    assert await db_session.scalar(text("SELECT after IS NULL FROM activity_entry"))
 
 
 async def test_the_municipality_can_be_given(db_session: AsyncSession, admin: User) -> None:

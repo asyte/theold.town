@@ -82,6 +82,32 @@ async def test_migrations_downgrade_to_base_and_upgrade_to_head(database_url: st
 
 
 @pytest.mark.asyncio
+async def test_migration_repairs_only_missing_activity_snapshots(db_session: AsyncSession) -> None:
+    conn = await db_session.connection()
+    await conn.run_sync(dbsupport.downgrade, "81e2a2efcf13")
+    await conn.execute(
+        text("""
+            INSERT INTO activity_entry (created_at, action, entity_type, entity_id, before, after)
+            VALUES
+                (now(), 'uploaded', 'photo', gen_random_uuid(), 'null', '{"note": null}'),
+                (now(), 'deleted', 'photo', gen_random_uuid(), '{"note": null}', 'null')
+        """)
+    )
+
+    await conn.run_sync(dbsupport.upgrade, "0ef27ba2718f")
+    rows = await conn.execute(
+        text("""
+            SELECT action, before IS NULL, after IS NULL, before, after
+            FROM activity_entry ORDER BY action
+        """)
+    )
+    assert rows.all() == [
+        ("deleted", False, True, {"note": None}, None),
+        ("uploaded", True, False, None, {"note": None}),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_point_is_stored_and_read_back(db_session: AsyncSession) -> None:
     db_session.add(Landmark(name="City Hall", location=WKTElement(CITY_HALL, srid=SRID)))
     await db_session.flush()

@@ -89,8 +89,8 @@ class ActivityEntry(UUIDPrimaryKeyMixin, Base):
     )
     entity_type: Mapped[str] = mapped_column(String(ENTITY_TYPE_MAX_LENGTH))
     entity_id: Mapped[uuid.UUID]
-    before: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    after: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    before: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    after: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     def __repr__(self) -> str:
         return f"<ActivityEntry {self.action} {self.entity_type} {self.entity_id}>"

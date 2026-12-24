@@ -1,5 +1,5 @@
 B072: Activity entries store a missing before or after as JSON null, not SQL NULL
-Status: Open
+Status: Closed
 Issue URL: https://github.com/asyte/theold.town/issues/174
 Found: 2026-12-22, M1.030
 
@@ -13,19 +13,20 @@ Error Lines:
 - Test database, created entry: `before IS NULL` false, `jsonb_typeof(before)` `null`. Deleted entry: `after IS NULL` false, `jsonb_typeof(after)` `null`. `SELECT count(*) FROM activity_entry WHERE before IS NULL` returned 0.
 - Development database: all 8 created and 2 uploaded entries have `before` as JSON null, and none has SQL NULL.
 
-Evidence:
+Evidence before the fix:
 - `app/models/activity.py:22-24`: the model says `before` and `after` are "NULL when there is no "before" (created) or no "after" (deleted)".
 - `app/models/activity.py:92-93`: both columns are `JSONB` without `none_as_null=True`, so SQLAlchemy stores Python `None` as the JSON value `null`.
 - `app/activity.py:155-163`: `record_activity` passes `before=old` and `after=new`, which are `None` for created and deleted entries.
 - `tests/integration/test_activity.py:98` and `:148` check `saved.before is None` and `saved.after is None` in Python, where JSON null and SQL NULL both read back as `None`, so the tests pass.
 
-Known:
-- The app's Python code reads both forms the same way (`entry.before or {}` in `app/admin/activity.py:249` and `:308-311`), so no page shows a wrong value today.
-- SQL sees the difference. `before IS NULL` finds no created entries, `coalesce(before, ...)` does not replace the value, and the JSONB functions fail on it. Undoing changes (M5.006) and any query that moves work into SQL must handle both forms until this is fixed.
-- Activity entries are kept forever, so the rows to correct grow with the log.
+Impact before the fix:
+- The app read both forms the same way (`entry.before or {}` in `app/admin/activity.py:249` and `:308-311`), so the pages displayed the right values.
+- In SQL, `before IS NULL` missed created entries, `coalesce(before, ...)` kept the JSON null, and `jsonb_object_keys` failed on it.
 
 Unknown:
-- Whether anything outside the app (reports, backups checks) already relies on the JSON null form. Nothing in `app/`, `tests/` or `migrations/` queries either form.
+- Whether any external reports or backup checks relied on JSON null for a missing snapshot.
 
-Next Steps:
-- Declare both columns `JSONB(none_as_null=True)`, and add a migration that sets `before = NULL WHERE before = 'null'::jsonb` and `after = NULL WHERE after = 'null'::jsonb`. Test with SQL (`IS NULL`), not through the ORM, that a created entry has a NULL `before` and a deleted entry a NULL `after`.
+Outcome:
+- Both columns use `JSONB(none_as_null=True)`. A missing snapshot is SQL NULL. A field with no value inside a snapshot stays JSON null.
+- Migration `0ef27ba2718f` corrects existing snapshots that are JSON null. Downgrading leaves the repair in place because the previous app reads SQL NULL correctly and there is no way to identify which rows originally held SQL NULL.
+- PostgreSQL returned false for both new `IS NULL` assertions before the fix. The creation and deletion tests now pass, and a migration test checks old upload and deletion entries with null fields inside the snapshots.
