@@ -42,6 +42,13 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 {% endif %}
 {% endif %}
 
+{% if municipality and not revision %}
+<div class="error-summary" role="alert" tabindex="-1" data-focus-on-load>
+  <h2 class="error-summary__title">{{ _("This profile is out of date. Your edits were not saved.") }}</h2>
+  <p>{{ _("Copy any changes you want to keep from the form below, then apply them to the latest profile.") }}</p>
+  <a href="{{ action }}">{{ _("Open the latest profile") }}</a>
+</div>
+{% endif %}
 {{ error_summary(errors, ids={"place": "place-heading", "view": "map-settings", "tiles": "map-settings"}) }}
 
 {% if not municipality %}
@@ -66,6 +73,7 @@ there is none (`outline_problem`). The place and outline go back in hidden field
 
 <form class="form form--wide" method="post" action="{{ action }}" novalidate>
   {{ csrf_field() }}
+  {% if revision %}<input type="hidden" name="profile_revision" value="{{ revision }}">{% endif %}
   {% if not municipality and form.place %}
   <input type="hidden" name="place" value="{{ form.place }}">
   <input type="hidden" name="place_label" value="{{ form.place_label }}">
@@ -113,10 +121,12 @@ there is none (`outline_problem`). The place and outline go back in hidden field
       hint=_("Turns the paid features on even on the free plan.")) }}
   {% endif %}
 
+  {% if not municipality or revision %}
   {{ button(_("Save changes") if municipality else _("Create municipality")) }}
+  {% endif %}
 </form>
 
-{% if municipality and is_admin %}
+{% if municipality and is_admin and revision %}
 {% if municipality.status.value == "draft" %}
 <section class="account-section" aria-labelledby="publish-heading">
   <h2 id="publish-heading">{{ _("Publish") }}</h2>

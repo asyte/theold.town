@@ -9,7 +9,7 @@ from dbsupport import add_municipality
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from test_municipalities import PONTIAC_FORM
+from test_municipalities import PONTIAC_FORM, post_form, profile_revision
 from test_photo import _asset
 from test_photo_edit import save_draft
 from test_photo_placement import CAMERA, SUBJECT, save_placement
@@ -249,7 +249,7 @@ async def test_cover(
     assert str(foreign.id) not in page.text and str(unpublished.id) not in page.text
 
     async def choose(value: str) -> int:
-        result = await client.post(edit, data={**PONTIAC_FORM, "cover_photo_id": value})
+        result = await post_form(client, edit, edit, {**PONTIAC_FORM, "cover_photo_id": value})
         if result.status_code == 400:
             assert "Choose a published photo of this municipality." in result.text
         return result.status_code
@@ -259,6 +259,9 @@ async def test_cover(
     for invalid in (foreign.id, unpublished.id, uuid.uuid4(), "bad"):
         assert await choose(str(invalid)) == 400 and town.cover_photo_id == photo.id
     assert await choose("") == 303 and town.cover_photo_id is None
+    no_cover = profile_revision((await client.get(edit)).text)
     assert await choose(str(photo.id)) == 303
+    stale = await client.post(edit, data={**PONTIAC_FORM, "profile_revision": no_cover})
+    assert stale.status_code == 409 and town.cover_photo_id == photo.id
     assert (await client.post(f"{path}/{transition}")).status_code == 303
     assert town.cover_photo_id is None and await choose(str(photo.id)) == 400
