@@ -1,5 +1,7 @@
 """Place a draft using the same coordinate fields with or without the map."""
 
+import hashlib
+import json
 import math
 import uuid
 
@@ -30,27 +32,38 @@ NUMBERS = ("bearing", "field_of_view", "tilt", "accuracy_metres")
 FLAGS = ("location_is_estimate", "direction_is_estimate", "same_as_camera")
 
 
-async def _initial(db: Database, location: GeographicLocation | None) -> dict[str, str]:
-    if location is None:
-        return {"tilt": "0", "same_as_camera": "1"}
-    # Read the coordinates at full precision, including zeroes on either axis.
-    coordinates: list[ColumnElement[float]] = []
+async def _initial(
+    db: Database, photo_id: uuid.UUID
+) -> tuple[GeographicLocation | None, dict[str, str]]:
+    # Read the full-precision coordinates and all other fields in one snapshot.
+    coordinates: dict[str, ColumnElement[float]] = {}
     for name in POINTS:
         point = getattr(GeographicLocation, name)
-        coordinates.extend(
-            (func.ST_Y(point).label(name + "_lat"), func.ST_X(point).label(name + "_lng"))
-        )
-    row = await db.execute(
-        select(*coordinates).where(GeographicLocation.photograph_id == location.photograph_id)
+        coordinates[name + "_lat"] = func.ST_Y(point)
+        coordinates[name + "_lng"] = func.ST_X(point)
+    result = await db.execute(
+        select(GeographicLocation, *coordinates.values())
+        .where(GeographicLocation.photograph_id == photo_id)
+        .execution_options(populate_existing=True)
     )
-    form = {k: str(v) for k, v in row.mappings().one().items() if v is not None}
+    row = result.mappings().one_or_none()
+    if row is None:
+        return None, {"tilt": "0", "same_as_camera": "1"}
+    location = row[GeographicLocation]
+    form = {key: str(row[col]) for key, col in coordinates.items() if row[col] is not None}
     for name in NUMBERS:
         if (value := getattr(location, name)) is not None:
             form[name] = str(value)
     for name in FLAGS:
         if getattr(location, name):
             form[name] = "1"
-    return form
+    return location, form
+
+
+def _revision(photo: Photograph, placement: dict[str, str] | None) -> str:
+    # No location row is distinct from an explicitly saved blank placement.
+    state = [str(photo.id), str(photo.municipality_id), placement]
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
 
 def _parse(
@@ -149,21 +162,24 @@ async def placement(
     photo = await db.scalar(scope_to_user(query, user, Photograph.municipality_id))
     if photo is None:
         raise HTTPException(404)
-    location = await db.get(GeographicLocation, photo.id)
+    location, form = await _initial(db, photo.id)
+    revision: str | None = _revision(photo, form if location is not None else None)
     errors: dict[str, str] = {}
     if request.method == "POST":
         data = await request.form()
         form = {k: v.strip() for k, v in data.items() if isinstance(v, str)}
         for key in FLAGS:
             form[key] = "1" if data.get(key) == "1" else ""
-        values = _parse(request, form, errors)
-        if not errors:
-            await _save(db, user, photo, location, form, values)
-            flash(request, _("Placement saved."))
-            await db.commit()
-            return RedirectResponse(f"/photos/{photo.id}/placement", status_code=303)
-    else:
-        form = await _initial(db, location)
+        if data.get("placement_revision") != revision:
+            # Leave the submitted points intact for copying, without a fresh revision.
+            revision = None
+        else:
+            values = _parse(request, form, errors)
+            if not errors:
+                await _save(db, user, photo, location, form, values)
+                flash(request, _("Placement saved."))
+                await db.commit()
+                return RedirectResponse(f"/photos/{photo.id}/placement", status_code=303)
 
     town, lat, lng = (
         await db.execute(
@@ -188,8 +204,9 @@ async def placement(
             "longitude": lng,
             "tiles_url": tiles_url,
             "form": form,
+            "revision": revision,
             "errors": errors,
         },
         headers=headers,
-        status_code=422 if errors else 200,
+        status_code=409 if revision is None else 422 if errors else 200,
     )

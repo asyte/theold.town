@@ -1,8 +1,10 @@
 """Placement through the numeric form, including the no-map fallback."""
 
+import re
+
 import pytest
 from dbsupport import add_municipality
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_upload import TOWN, client
@@ -20,9 +22,67 @@ SUBJECT = {"subject_lat": "42.63891234", "subject_lng": "-83.291"}
 CAMERA = {"camera_lat": "42.638", "camera_lng": "-83.293"}
 
 
+def revision(page: Response) -> str:
+    match = re.search(r'name="placement_revision" value="([^"]+)"', page.text)
+    assert match
+    return match.group(1)
+
+
+async def save_placement(
+    client: AsyncClient, path: str, data: dict[str, str], *, follow_redirects: bool = False
+) -> Response:
+    fields = {"placement_revision": revision(await client.get(path)), **data}
+    return await client.post(path, data=fields, follow_redirects=follow_redirects)
+
+
 def same_as_camera_checked(html: str) -> bool:
     checkbox = html.split('name="same_as_camera"', 1)[1].split(">", 1)[0]
     return "checked" in checkbox
+
+
+async def test_first_placement_requires_current_revision(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    initial = revision(await client.get(path))
+    assert (await client.post(path, data=SUBJECT)).status_code == 409
+    assert await db_session.get(GeographicLocation, photo.id) is None
+
+    # Saving the defaults still creates a location and invalidates the older tab.
+    assert (
+        await save_placement(client, path, {"same_as_camera": "1", "tilt": "0"})
+    ).status_code == 303
+    result = await client.post(path, data={"placement_revision": initial, **SUBJECT})
+    assert result.status_code == 409
+    assert 'value="42.63891234"' in result.text and 'value="-83.291"' in result.text
+    assert 'name="placement_revision"' not in result.text
+    assert (await db_session.get_one(GeographicLocation, photo.id)).subject is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"subject_lat": "42.63891235"}, {"bearing": "0"}, {"same_as_camera": "1"}],
+)
+async def test_stale_placement_preserves_saved_fields_and_history(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, change: dict[str, str]
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    assert (await save_placement(client, path, SUBJECT)).status_code == 303
+    older = revision(await client.get(path))
+    assert (await save_placement(client, path, {**SUBJECT, **change})).status_code == 303
+    current = revision(await client.get(path))
+    history = set(await db_session.scalars(select(ActivityEntry.id)))
+
+    fields = {"placement_revision": older, **CAMERA, "accuracy_metres": "20"}
+    result = await client.post(path, data=fields)
+    assert result.status_code == 409
+    assert result.headers["cache-control"] == "private, no-store"
+    assert 'value="42.638"' in result.text and 'value="-83.293"' in result.text
+    assert 'name="placement_revision"' not in result.text
+    assert revision(await client.get(path)) == current
+    assert set(await db_session.scalars(select(ActivityEntry.id))) == history
 
 
 async def test_numeric_placement_and_history(
@@ -46,7 +106,7 @@ async def test_numeric_placement_and_history(
         "location_is_estimate": "1",
     }
     for _ in range(2):
-        result = await client.post(path, data=data)
+        result = await save_placement(client, path, data)
         assert result.status_code == 303 and result.headers["location"] == path
     location = await db_session.get_one(GeographicLocation, photo.id)
     assert location.ar_ready and location.direction_is_estimate and location.location_is_estimate
@@ -75,7 +135,7 @@ async def test_numeric_placement_and_history(
     page = await client.get(path)
     assert 'value="42.63891234"' in page.text and 'value="358.5"' in page.text
     data["bearing"] = "720"
-    assert (await client.post(path, data=data)).status_code == 303
+    assert (await save_placement(client, path, data)).status_code == 303
     assert location.bearing == 0 and location.ar_ready
     entries = list(
         await db_session.scalars(
@@ -97,7 +157,7 @@ async def test_unknowns_and_independent_points(
     path = f"/photos/{photo.id}/placement"
 
     async def save(**fields: str) -> GeographicLocation:
-        assert (await client.post(path, data=fields)).status_code == 303
+        assert (await save_placement(client, path, fields)).status_code == 303
         return await db_session.get_one(GeographicLocation, photo.id)
 
     location = await save(**SUBJECT)
@@ -127,7 +187,7 @@ async def test_viewing_spot_link_survives_edits(
     assert same_as_camera_checked((await client.get(path)).text)
 
     async def save(*, linked: bool, **fields: str) -> GeographicLocation:
-        page = await client.post(path, data=fields, follow_redirects=True)
+        page = await save_placement(client, path, fields, follow_redirects=True)
         assert page.status_code == 200
         assert same_as_camera_checked(page.text) == linked
         return await db_session.get_one(GeographicLocation, photo.id)
@@ -157,7 +217,8 @@ async def test_viewing_spot_link_survives_edits(
 async def test_invalid_values(client: AsyncClient, draft: Draft, db_session: AsyncSession) -> None:
     photo, _ = draft
     path = f"/photos/{photo.id}/placement"
-    assert (await client.post(path, data=SUBJECT)).status_code == 303
+    assert (await save_placement(client, path, SUBJECT)).status_code == 303
+    current = revision(await client.get(path))
     for key, value in [
         ("subject_lat", "90.1"),
         ("subject_lng", "-181"),
@@ -171,8 +232,10 @@ async def test_invalid_values(client: AsyncClient, draft: Draft, db_session: Asy
         ("camera_lat", ""),
         ("camera_lng", ""),
     ]:
-        result = await client.post(path, data={**SUBJECT, **CAMERA, key: value})
+        fields = {"placement_revision": current, **SUBJECT, **CAMERA, key: value}
+        result = await client.post(path, data=fields)
         assert result.status_code == 422
+        assert revision(result) == current
         assert f'href="#{key.replace("_", "-")}"' in result.text
         assert 'value="42.638"' in result.text or 'value="-83.293"' in result.text
     location = await db_session.get_one(GeographicLocation, photo.id)

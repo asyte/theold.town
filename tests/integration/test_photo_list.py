@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from test_municipalities import PONTIAC_FORM
 from test_photo import _asset
 from test_photo_edit import save_draft
-from test_photo_placement import CAMERA, SUBJECT
+from test_photo_placement import CAMERA, SUBJECT, save_placement
 from test_photo_publication import Draft, ready
 from test_photo_upload import TOWN, client
 from test_photo_versions import TODAY, get_version, upload
@@ -44,7 +44,7 @@ async def test_filters_and_search(
     station.current_address = "42 Park Avenue"
     path = f"/photos/{station.id}"
     placement = {**SUBJECT, **CAMERA, "bearing": "0"}
-    assert (await client.post(path + "/placement", data=placement)).status_code == 303
+    assert (await save_placement(client, path + "/placement", placement)).status_code == 303
     assert (await client.post(path + "/publish")).status_code == 303
     market = Photograph(municipality_id=TOWN, title="Market 50%")
     db_session.add(market)
