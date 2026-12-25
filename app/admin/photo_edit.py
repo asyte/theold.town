@@ -153,7 +153,7 @@ async def preview(
     return HTMLResponse(await anyio.to_thread.run_sync(render_markdown, text), headers=PRIVATE)
 
 
-@router.get("/documents/{document_id}")
+@router.get("/documents/{document_id}", response_class=StreamingResponse)
 async def download(
     photo_id: uuid.UUID, document_id: uuid.UUID, db: Database, user: Editor, storage: StorageDep
 ) -> StreamingResponse:
