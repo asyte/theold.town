@@ -14,6 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.photo import ImageAsset, Photograph, PhotoStatus
 
 
+def assert_preview_fits_phone(page: Page, selector: str, expected: str) -> None:
+    viewport = page.viewport_size
+    assert viewport is not None
+    page.set_viewport_size({"width": 320, "height": 800})
+    block = page.locator(selector)
+    expect(block.locator("code")).to_be_visible()
+    assert block.inner_text() == expected
+    assert block.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size(viewport)
+
+
 def test_upload(page: Page, live_server: str, admin_user: str, database_url: str) -> None:
     async def add(db: AsyncSession) -> None:
         await add_municipality(db, "pontiac")
@@ -85,11 +97,14 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
         {"name": "old.txt", "mimeType": "text/plain", "buffer": b"Older letter"}
     )
     page.get_by_label("Title", exact=True).fill("The old station")
-    text = "\n    1901 Station Street\n    1902 Church Square\n\nA **steam train** arrives."
+    records = "Old station and depot records from Pontiac, Illinois. " * 3
+    word = "Station" * 20
+    text = f"\n    {records}\n      {word}\n\nA **steam train** arrives."
+    expected_block = f"{records}\n  {word}\n"
     page.get_by_label("Text", exact=True).fill(text)
     page.get_by_text("Live preview").click()
     expect(page.locator("#rendered-text strong")).to_have_text("steam train")
-    expect(page.locator("#rendered-text pre code")).to_be_visible()
+    assert_preview_fits_phone(page, "#rendered-text pre", expected_block)
     page.get_by_label("Date precision").select_option("range")
     page.get_by_label("Date or start").fill("1910")
     page.get_by_label("End of range").fill("1900")
@@ -145,7 +160,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     page.get_by_role("link", name="Preview", exact=True).click()
     expect(page.get_by_text("Preview, not public")).to_be_visible()
     expect(page.locator("article strong")).to_have_text("steam train")
-    expect(page.locator("article pre code")).to_be_visible()
+    assert_preview_fits_phone(page, "article pre", expected_block)
     expect(page.locator("article img")).to_have_js_property("naturalWidth", 1200)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     results = Axe().run(page)
