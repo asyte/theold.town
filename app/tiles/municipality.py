@@ -113,9 +113,11 @@ async def _begin(municipality_id: uuid.UUID, settings: Settings) -> Generation |
         if row is None:
             return None
         municipality, geojson = row
-        previous_build = (
-            municipality.tiles_build_day if municipality.tiles_status == TilesStatus.READY else None
-        )
+        # Only a pending area build may reuse the same source. Failed and stale
+        # attempts inherit the decision made before the status became running.
+        if municipality.tiles_status in (TilesStatus.PENDING, TilesStatus.READY):
+            municipality.tiles_rebuilding = municipality.tiles_status == TilesStatus.PENDING
+        previous_build = None if municipality.tiles_rebuilding else municipality.tiles_build_day
         generation = Generation(municipality_id, utc_now(), json.loads(geojson), previous_build)
         municipality.tiles_started_at = generation.started_at
         municipality.tiles_status = TilesStatus.RUNNING
@@ -171,6 +173,7 @@ async def _activate(generation: Generation, storage: Storage, file: Path, build_
         municipality.tiles_path = path
         municipality.tiles_build_day = build_day
         municipality.tiles_generated_at = utc_now()
+        municipality.tiles_rebuilding = False
         municipality.tiles_status = TilesStatus.READY
         await db.commit()
 

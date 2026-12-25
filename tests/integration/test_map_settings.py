@@ -14,6 +14,7 @@ from inspect import unwrap
 from pathlib import Path
 from typing import Any
 
+import dbsupport
 import pytest
 import pytest_asyncio
 from dbsupport import add_municipality
@@ -314,6 +315,121 @@ async def test_region_edit_during_extraction_supersedes_the_running_job(
     assert pontiac.tiles_status == TilesStatus.PENDING
     assert pontiac.tiles_path is None
     assert len(queued) == 2
+
+
+@pytest.mark.parametrize("interrupted", [False, True], ids=["failed", "interrupted"])
+@pytest.mark.parametrize("days", [-1, 0, 1], ids=["older", "same", "newer"])
+async def test_refresh_retry_requires_a_newer_build(
+    signed_in: AsyncClient,
+    pontiac: Municipality,
+    db_session: AsyncSession,
+    queued: list[Any],
+    tile_worker: None,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    interrupted: bool,
+    days: int,
+) -> None:
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    old = "tiles/basemap-old.pmtiles"
+    generated = utc_now() - timedelta(days=settings.tiles_refresh_days)
+    pontiac.tiles_status = TilesStatus.READY
+    pontiac.tiles_path = old
+    pontiac.tiles_build_day = BUILD.day
+    pontiac.tiles_generated_at = pontiac.tiles_started_at = generated
+    await db_session.commit()
+
+    day = BUILD.day + timedelta(days=days)
+    source = tmp_path / f"{day:%Y%m%d}.pmtiles"
+    settings.basemap_local_file = source
+    generate = tile_generation.generate_tiles
+    if interrupted:
+        assert await tile_generation._begin(pontiac.id, settings) is not None
+        pontiac.tiles_started_at = utc_now() - tile_generation.STALE_AFTER
+        await db_session.commit()
+    else:
+        with pytest.raises(BasemapError, match="BASEMAP_LOCAL_FILE"):
+            await generate(pontiac.id, settings)
+        assert pontiac.tiles_status == TilesStatus.FAILED
+
+    def copy_fixture(source: str, output: Path, *_args: Any) -> None:
+        assert days > 0, "An unchanged map needs a newer source before extraction"
+        output.write_bytes(Path(source).read_bytes())
+
+    monkeypatch.setattr(tile_generation, "cut_tiles", copy_fixture)
+    source.write_bytes(BASEMAP.read_bytes())
+    await generate(pontiac.id, settings)
+    assert pontiac.tiles_status == TilesStatus.READY
+    retired = await db_session.get(MunicipalityTileFile, (pontiac.id, old))
+    if days > 0:
+        assert pontiac.tiles_build_day == day
+        assert pontiac.tiles_path != old and retired is not None
+    else:
+        assert (pontiac.tiles_build_day, pontiac.tiles_path) == (BUILD.day, old)
+        assert pontiac.tiles_generated_at == generated
+        assert retired is None
+
+
+async def test_area_edit_retry_rebuilds_from_the_same_build(
+    signed_in: AsyncClient,
+    pontiac: Municipality,
+    queued: list[Any],
+    tile_worker: None,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def cut(source: str, output: Path, settings: Settings, areas: dict[str, Any]) -> None:
+        output.write_text(json.dumps(areas), encoding="utf-8")
+
+    monkeypatch.setattr(tile_generation, "cut_tiles", cut)
+    generate = tile_generation.generate_tiles
+    assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
+    await generate(pontiac.id, settings)
+    previous = pontiac.tiles_path
+    assert previous is not None
+
+    assert (await save(signed_in, pontiac, multi(DOWNTOWN, VILLAGE))).status_code == 303
+    settings.basemap_local_file = tmp_path / "20261215.pmtiles"
+    with pytest.raises(BasemapError, match="BASEMAP_LOCAL_FILE"):
+        await generate(pontiac.id, settings)
+    assert pontiac.tiles_status == TilesStatus.FAILED and pontiac.tiles_path == previous
+    settings.basemap_local_file = None
+    await generate(pontiac.id, settings)
+    assert pontiac.tiles_status == TilesStatus.READY
+    assert pontiac.tiles_build_day == BUILD.day
+    assert pontiac.tiles_path is not None and pontiac.tiles_path != previous
+    assert not pontiac.tiles_rebuilding
+
+
+@pytest.mark.parametrize("status", [TilesStatus.RUNNING, TilesStatus.FAILED])
+async def test_migration_recognizes_area_edits_since_generation(
+    signed_in: AsyncClient,
+    db_session: AsyncSession,
+    pontiac: Municipality,
+    queued: list[Any],
+    status: TilesStatus,
+) -> None:
+    other = await add_municipality(db_session, "dwight")
+    for town in (pontiac, other):
+        assert (await save(signed_in, town, DOWNTOWN)).status_code == 303
+        town.tiles_build_day = BUILD.day
+        town.tiles_generated_at = utc_now()
+        town.tiles_status = TilesStatus.READY
+        await db_session.commit()
+    assert (await save(signed_in, pontiac, multi(DOWNTOWN, VILLAGE))).status_code == 303
+    assert (await save(signed_in, other, DOWNTOWN, zoom="13")).status_code == 303
+    pontiac.tiles_status = other.tiles_status = status
+    await db_session.flush()
+
+    conn = await db_session.connection()
+    await conn.run_sync(dbsupport.downgrade, "0ef27ba2718f")
+    await conn.run_sync(dbsupport.upgrade, "efca060c1543")
+    await db_session.refresh(pontiac)
+    await db_session.refresh(other)
+    assert pontiac.tiles_rebuilding
+    assert not other.tiles_rebuilding
 
 
 async def test_refresh_preserves_an_old_archive_for_the_grace_period(

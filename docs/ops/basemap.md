@@ -89,4 +89,6 @@ Saving changed areas queues `app.tiles.generate_municipality_tiles`. The worker 
 
 Map settings displays the generation status and opens the active archive when one is available. The worker uploads to `tiles/basemap-{hash}.pmtiles` under the municipality's permanent storage key, then switches the active file in the database. If regeneration fails, the page keeps using the previous archive. Replaced files stay available for at least 24 hours so that open maps can keep reading them.
 
+For unchanged areas, a refresh requires a newer build, even after a failure or worker restart. If the source is older or has the same date, the worker marks the existing map ready and leaves its archive in place. After an area edit, the worker can rebuild from the same source on the first attempt or a retry.
+
 Celery beat queues `app.tiles.maintain_municipality_tiles` hourly. It queues pending jobs, recovers interrupted generation and deletes expired files. It also checks for a newer build every `TILES_REFRESH_DAYS` (30 by default). Set that to `0` to disable periodic refreshes. On the first deployment with this worker, run `python -m app.jobs enqueue app.tiles.maintain_municipality_tiles` to queue existing pending municipalities immediately.
