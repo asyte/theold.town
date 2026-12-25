@@ -12,7 +12,7 @@ import re
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -150,6 +150,37 @@ def test_typing_pont_and_creating_pontiac_from_its_outline(
 
     run_db(database_url, load)
     assert found == [(BoundarySource.TIGERWEB, "2665440", TilesStatus.PENDING, 11)]
+
+
+@pytest.mark.parametrize("activation", ["primary", "click-only"])
+def test_clicking_a_suggestion_opens_the_place(
+    signed_in: Page, live_server: str, activation: str
+) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities/new")
+    page.get_by_role("combobox", name="Name").fill("Pont")
+    option = page.get_by_role("option", name="Pontiac, Michigan (city)")
+    if activation == "primary":
+        option.click()
+    else:
+        option.evaluate("option => option.click()")
+
+    expect(page).to_have_url(re.compile(r"/municipalities/new\?place=census(:|%3A)2665440$"))
+    expect(page.get_by_role("heading", name="Pontiac, Michigan (city)")).to_be_visible()
+
+
+@pytest.mark.parametrize("button", ["right", "middle"])
+def test_non_primary_click_does_not_pick_a_suggestion(
+    signed_in: Page, live_server: str, button: Literal["right", "middle"]
+) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities/new")
+    name = page.get_by_role("combobox", name="Name")
+    name.fill("Pont")
+    page.get_by_role("option", name="Pontiac, Michigan (city)").click(button=button)
+
+    expect(page).to_have_url(live_server + "/municipalities/new")
+    expect(name).to_have_value("Pont")
 
 
 def test_tabbing_to_search_cancels_the_pending_lookup(signed_in: Page, live_server: str) -> None:
