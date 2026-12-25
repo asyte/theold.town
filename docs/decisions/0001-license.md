@@ -2,14 +2,14 @@
 
 - Status: Accepted
 - Date: 2026-12-11 (owner decision); recorded 2026-12-13
-- Task: [M1.002](../../tasks/M1/closed/M1.002-license.md)
+- Ticket: [M1.002](https://bardtracker.com/o/21/theold-town#ticket-289303)
 
 ## Decision
 
 | What | License |
 | --- | --- |
-| Code (everything in this repository except `docs/`) | GNU Affero General Public License v3.0 or later (SPDX `AGPL-3.0-or-later`), full text in [`LICENSE`](../LICENSE) |
-| Documentation (`docs/`) | Creative Commons Attribution 4.0 International (CC BY 4.0), full legal code in [`docs/LICENSE`](LICENSE) |
+| Code (everything in this repository except `docs/`) | GNU Affero General Public License v3.0 or later (SPDX `AGPL-3.0-or-later`), full text in [`LICENSE`](../../LICENSE) |
+| Documentation (`docs/`) | Creative Commons Attribution 4.0 International (CC BY 4.0), full legal code in [`docs/LICENSE`](../LICENSE) |
 | Data download (each municipality's photo locations and details as GeoJSON) | CC BY 4.0 |
 | Restorations and colorizations made by the project | CC0 1.0 by default (M1.036) |
 | Photographs | Not covered. Each photo keeps its own rights, tracked and shown per photo (M1.029) |
@@ -44,7 +44,7 @@ Photo descriptions are sometimes copied from an archive's catalog, and that text
 
 ## Dependency compatibility
 
-Checked on 2026-12-13 against the current pins (`requirements.txt`, `requirements-dev.txt`) and the Stack table in [design.md](design.md).
+Checked on 2026-12-13 against the current pins (`requirements.txt`, `requirements-dev.txt`) and the Stack table in [design.md](../design.md).
 
 **Compatible, linked into the app.** Permissive licenses are compatible with the AGPL-3.0:
 

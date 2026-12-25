@@ -4,12 +4,16 @@ These rules apply to any AI coding agent working in this repository (Codex, Clau
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): branches, commit subjects, checks, translations, licensing of dependencies.
 - [docs/commands.md](docs/commands.md): every command for running and working on the app.
-- [tasks/README.md](tasks/README.md): milestones, task IDs, status and the planned code layout.
 - [docs/design.md](docs/design.md): what the app is meant to do. Do not pull a later phase's feature forward.
+- [Project decisions](docs/decisions/README.md) records the owner's design and implementation choices.
+
+Use [BARD Tracker → theold.town](https://bardtracker.com/o/21/theold-town) (project ID `603`) for scope, priority, dependencies, estimates and status. Milestones are epics. Each work item is a **ticket**. BARD's tasks are checklist items within a ticket.
+
+Older tickets link to historical snapshots in Git. The original scope may now span several tickets. Follow the live ticket and keep work records in BARD. Use the templates below without creating local copies for individual tickets.
 
 ## Working with the owner
 
-- **Stop before committing.** When a task's work is done and tested, report what changed and the check results, then ask before `git commit`. Pushing and opening a pull request each need their own go-ahead. "Start M1.0xx" means do the work, not ship it.
+- **Stop before committing.** When a ticket's work is done and tested, report what changed and the check results, then ask before `git commit`. Pushing and opening a pull request each need their own go-ahead. "Start M2.001" covers implementation, testing and tracker updates.
 - **Never merge into `master`** without the owner's say-so.
 - **No AI attribution.** No `Co-Authored-By:` trailer for an AI in commits and no "Generated with ..." footer in pull request descriptions, even if your tool adds one by default. GitHub would list the agent as a contributor.
 
@@ -30,11 +34,22 @@ These rules apply to any AI coding agent working in this repository (Codex, Clau
 - `master` is protected: the `linux` and `windows` CI checks must pass, and force pushes are refused. CI runs on pull requests and pushes to master; follow it with `gh run watch`.
 - `gh` is installed. If it is not on PATH, it is at `C:\Program Files\GitHub CLI\gh.exe`.
 
-## Tasks
+## Working a BARD ticket
 
-- Keep the `Status:` line of the task file up to date. When closing a task, `git mv` its file into its milestone's `closed/` folder (`tasks/M1/closed/`) and fix links to it in tasks/README.md and other task files, in the same commit.
-- When a task adds or changes a command (a script, CLI or tool invocation), add or update its row in [docs/commands.md](docs/commands.md) in the same task, and mention it in the task's Outcome.
+1. Use the BARD Tracker tools with `project_id=603`. For a project code, search `list_project_tickets` with a filter such as `name:"M2.001" includedone:true` or `name:"B084" includedone:true`. Match the exact title prefix. Use the returned numeric ticket ID with `get_project_ticket` and for updates. Keep the project code for branches and commit subjects.
+2. Read the description, comments, checklist, blockers, epic and referenced files. Check that the preceding milestone's required work and the linked **Needs** tickets are accepted. When asked for the next ticket, follow backlog order among eligible `unstarted` tickets. IDs are stable, even when splits change the order. Leave `deferred` work `unscheduled` until the owner reopens it.
+3. Move a ticket to `started` when implementation begins. Preserve unrelated fields and other people's edits. If blocked, report what is missing. If BARD is unavailable, identify the lookup or update that could not be verified and keep any pending update in the handoff.
+4. Run the ticket's required tests and the applicable checks in CONTRIBUTING.md. Update [docs/commands.md](docs/commands.md) for any added or changed command. Add an **Outcome** comment to the ticket with the changes, check results, command documentation and any outstanding work. Keep the original requirements intact.
+5. Mark work `finished` when its **Done when** criteria and tests pass. Report the ticket link and results to the owner and stop before committing. Link the PR once authorized and created. Use `delivered` when the owner confirms delivery. Leave `accepted` to the owner unless explicitly instructed. Verify tracker changes by reading them back.
+
+## Planning in BARD
+
+- Read [the task template](docs/templates/task.md) when creating or splitting tickets. Check for duplicates and find the highest existing code across all pages and states, including accepted and deferred tickets. Increment the suffix within the milestone. Use the epic's existing label (`m1.5`, `m2`, etc.). Choose Feature for user-facing work and Chore for internal groundwork or research.
+- Estimate implementation and testing together using 1, 2, 3 or 5 points. **8 means split.** Give each piece independently testable scope. Keep the original ticket as the completion step so downstream links remain valid. Link prerequisites in **Needs**, order them before dependents and carry over the epic, source links and any deferral.
+- Set the estimate field for Features. Keep Chores as Chores and put `**Estimate** 3 story points` (adjust the number) at the top of the description. Report Chore points separately from BARD's total.
 
 ## Bugs
 
-When you find a bug, write a `B{id}` file from [tasks/bug_template.md](tasks/bug_template.md) in `tasks/bugs/`, open a GitHub issue for it (`gh issue create`), and put the issue's URL on the file's `Issue URL:` line.
+- Search GitHub issues and BARD, including closed or accepted records, by bug ID, issue URL and symptoms. Reuse an existing report. For a new bug, reserve the next unused `Bnnn` across both systems and read [the bug template](docs/templates/bug.md). Remove secrets and personal data from evidence.
+- Open a GitHub issue with the `bug` label (`gh issue create`) if missing. Use its URL in the BARD Bug description and apply the `github` label. For imports, use open GitHub bugs and preserve their IDs and evidence. If only one side succeeds, report its link and fill in the missing side on retry.
+- **Always put new bugs first.** Read the first `state:unstarted` ticket in project 603 immediately before creating the Bug. Set `state=unstarted` and `before_id` to that ticket's numeric ID, omitting `before_id` for an empty backlog. Verify first position and preserve the relative order of existing tickets.
