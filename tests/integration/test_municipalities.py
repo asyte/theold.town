@@ -14,7 +14,7 @@ import pytest_asyncio
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.admin import municipalities
@@ -24,6 +24,7 @@ from app.db import SRID, get_session, utc_now
 from app.main import create_app
 from app.models.activity import ActivityAction, ActivityEntry
 from app.models.municipality import (
+    BoundarySource,
     Municipality,
     MunicipalityPlan,
     MunicipalityStatus,
@@ -174,6 +175,38 @@ async def publish(db: AsyncSession, municipality: Municipality) -> None:
 
 
 # List
+
+
+async def test_list_omits_map_shapes(
+    client: AsyncClient, db_session: AsyncSession, admin: User
+) -> None:
+    pontiac = await add_municipality(db_session, "pontiac")
+    # 1,000 segments per quadrant plus the closing point, as in the bug report.
+    center = func.ST_SetSRID(func.ST_MakePoint(-88.63, 40.88), SRID)
+    outline = func.ST_Multi(func.ST_Buffer(center, 0.01, 1000))
+    pontiac.boundary = pontiac.tile_areas = outline
+    pontiac.boundary_source = BoundarySource.TIGERWEB
+    await db_session.commit()
+    await sign_in(client, admin)
+
+    connection = (await db_session.connection()).sync_connection
+    queries: list[str] = []
+
+    @event.listens_for(connection, "before_cursor_execute")
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        queries.append(statement.lower())
+
+    try:
+        listing = await client.get("/municipalities")
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+
+    assert listing.status_code == 200
+    assert f'<a href="/municipalities/{pontiac.id}">Pontiac</a>' in listing.text
+    # Check the list query was captured, then cover the switcher and any extra loads too.
+    assert any("municipality.status" in sql for sql in queries)
+    for sql in queries:
+        assert not re.search(r"\b(boundary|tile_areas)\b", sql)
 
 
 async def test_list_counts_all_photos_per_municipality(
