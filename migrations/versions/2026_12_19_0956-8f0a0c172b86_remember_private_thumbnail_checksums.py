@@ -23,7 +23,10 @@ depends_on: str | Sequence[str] | None = None
 async def _backfill(connection: AsyncConnection) -> None:
     # Private names contain only IDs. Hash the saved WebP, since encoding it
     # again with a different libvips version could produce different bytes.
+    # asyncpg's streaming result can leave a portal open until commit, blocking
+    # later ALTER TABLEs in the same upgrade. Close this cursor explicitly.
     versions = sa.text("""
+        DECLARE thumbnail_versions NO SCROLL CURSOR FOR
         SELECT a.id, a.photograph_id, m.storage_key, move.source
         FROM image_asset AS a
         JOIN photograph AS p ON p.id = a.photograph_id
@@ -32,8 +35,9 @@ async def _backfill(connection: AsyncConnection) -> None:
         WHERE a.kind IN ('restored', 'colorized')
     """)
     update = sa.text("UPDATE image_asset SET thumbnail_checksum = :digest WHERE id = :id")
-    async with connection.stream(versions) as rows:
-        async for row in rows:
+    await connection.execute(versions)
+    while rows := (await connection.execute(sa.text("FETCH 100 FROM thumbnail_versions"))).all():
+        for row in rows:
             key = f"thumbs/{row.photograph_id}/{row.id}.webp"
             # A draft move may have copied only some of the private files.
             for namespace in (row.storage_key, row.source):
@@ -47,6 +51,7 @@ async def _backfill(connection: AsyncConnection) -> None:
                     update, {"id": row.id, "digest": hashlib.sha256(data).hexdigest()}
                 )
                 break
+    await connection.execute(sa.text("CLOSE thumbnail_versions"))
 
 
 def upgrade() -> None:
