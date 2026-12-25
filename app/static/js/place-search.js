@@ -77,11 +77,11 @@ function setUp(container) {
         option.setAttribute("role", "option");
         option.setAttribute("aria-selected", "false");
         option.textContent = place.label;
-        // mousedown, not click: picking must happen before the field loses focus.
+        // Keep focus on the field so blur doesn't hide the option before click.
         option.addEventListener("mousedown", (event) => {
-          event.preventDefault();
-          pick(index);
+          if (event.button === 0) event.preventDefault();
         });
+        option.addEventListener("click", () => pick(index));
         return option;
       }),
     );

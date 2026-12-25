@@ -1,5 +1,5 @@
 B080: Right-clicking a place suggestion opens it and click-only activation does nothing
-Status: Open
+Status: Closed
 Issue URL: https://github.com/asyte/theold.town/issues/178
 Found: 2026-12-22, M1.037
 
@@ -9,15 +9,10 @@ Occurrences:
 Error Lines:
 - The click-only action stayed at `/municipalities/new`. A right-click on Pontiac, Michigan opened `/municipalities/new?place=census%3A2665440`.
 
-Evidence:
+Evidence before the fix:
 - `app/static/js/place-search.js:68-84` navigates on every mousedown, regardless of button. The option has no click handler.
 - `app/static/js/place-search.js:117-145` handles keyboard selection separately and closes the list when the field loses focus.
 
-Known:
-- A secondary mouse button selects a place unintentionally. A click event without a preceding mouse press cannot select it. The existing keyboard path is separate.
-
-Unknown:
-- Which assistive input devices send a standalone click in supported browsers.
-
-Next Steps:
-- Prevent blur on primary mouse down and select on click. Preserve Enter keyboard handling. Test primary click, standalone click, secondary click and keyboard selection.
+Outcome:
+- A primary mouse press keeps focus in Name so the list stays open until the click selects a place. A standalone click also works. Right and middle clicks no longer select a place.
+- Chromium tests check primary and standalone clicks, right and middle clicks, and the existing Arrow Down and Enter path.
