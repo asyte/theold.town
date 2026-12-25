@@ -1,6 +1,8 @@
 # Contributing
 
-Work is planned as tasks in [tasks/](tasks/README.md). Each task is about one pull request. Every command is listed in [docs/commands.md](docs/commands.md); a task that adds one adds it there.
+Plan work in [BARD Tracker](https://bardtracker.com/o/21/theold-town) (project 603). Each milestone is an epic. Aim for one pull request per ticket. Use the [task template](docs/templates/task.md) or [bug template](docs/templates/bug.md) for new tickets. Put new bugs first in the backlog and link the GitHub issue.
+
+Use the live ticket for scope, dependencies and status. Record added or changed commands in [docs/commands.md](docs/commands.md) and mention them in the ticket outcome.
 
 ## Branches
 
@@ -14,7 +16,7 @@ Start the commit subject with the task ID:
 M1.003: Load settings from .env with pydantic-settings
 ```
 
-Keep each commit focused. When a task is done, set its `Status:` line to `Closed` in the same pull request.
+Keep each commit focused. Use the ticket's project code (for example `M2.001` or `B084`) and link the BARD ticket in the pull request. Record the outcome and test results in BARD.
 
 ## Checks and tests
 

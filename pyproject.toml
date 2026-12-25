@@ -92,7 +92,7 @@ app = ["templates/**/*", "static/**/*", "i18n/*.toml", "i18n/*.pot", "i18n/**/*.
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-# Python only: keep ruff away from docs/ and tasks/ Markdown.
+# Limit Ruff to Python files.
 include = ["*.py", "*.pyi"]
 extend-exclude = ["migrations"]
 

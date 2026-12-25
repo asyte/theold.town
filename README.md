@@ -3,7 +3,8 @@
 The Old Town puts a town's historical photographs on its map. Each municipality gets its own site on a subdomain (for example `pontiac.theold.town`) where visitors browse old photos by place and date, see where each one was taken, and compare it with the street today. Representatives upload, describe and place the photos in an admin panel. It is one modular Python application (FastAPI with server-rendered Jinja templates) that runs natively on Linux in production and on Windows in development, with no Docker.
 
 - Design: [docs/design.md](docs/design.md)
-- Milestones and tasks, planned code layout and owner decisions: [tasks/README.md](tasks/README.md)
+- [Milestones and tickets in BARD Tracker](https://bardtracker.com/o/21/theold-town)
+- [Project decisions and original code layout](docs/decisions/README.md)
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Every command for running and working on the app: [docs/commands.md](docs/commands.md)
 - Database setup in a few steps: [docs/setup.md](docs/setup.md)
