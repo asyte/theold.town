@@ -903,7 +903,8 @@
 }
 
 .permission-notes,
-#rendered-text pre {
+#rendered-text pre,
+article pre {
   white-space: pre-wrap;
 }
 
