@@ -16,6 +16,7 @@ from fastapi.responses import (
 )
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 from starlette.exceptions import HTTPException
 
 from app.activity import record_activity, snapshot
@@ -258,21 +259,45 @@ async def private_files(
     raise HTTPException(404)
 
 
-@router.get("/{photo_id}/original")
-@router.get("/{photo_id}/thumbnail")
+@router.get("/{photo_id}/original", response_class=StreamingResponse)
+@router.get("/{photo_id}/thumbnail", response_class=StreamingResponse)
 async def private_image(
     request: Request,
-    original: Original,
+    photo_id: uuid.UUID,
+    user: Editor,
     storage: StorageDep,
     db: Database,
     download: bool = False,
     version: uuid.UUID | None = None,
 ) -> StreamingResponse:
-    photo, asset, town = original
-    if version is not None:
-        asset = await version_for_photo(db, photo, version)
-    key = asset.thumbnail_key if request.url.path.endswith("/thumbnail") else asset.storage_key
-    files = await private_files(db, storage, photo.id, town.storage_key, key)
+    thumbnail = request.url.path.endswith("/thumbnail")
+    key_field = ImageAsset.photograph_id if thumbnail else ImageAsset.storage_key
+    statement = (
+        select(ImageAsset, Municipality.storage_key)
+        .join(Photograph, Photograph.id == ImageAsset.photograph_id)
+        .join(Municipality, Municipality.id == Photograph.municipality_id)
+        .where(Photograph.id == photo_id)
+        .options(load_only(ImageAsset.id, key_field, raiseload=True))
+    )
+    if version is None:
+        statement = statement.where(ImageAsset.kind == ImageKind.ORIGINAL)
+    else:
+        # As on the detail page, a version is accessible only with an original.
+        has_original = (
+            select(ImageAsset.id)
+            .where(ImageAsset.photograph_id == Photograph.id, ImageAsset.kind == ImageKind.ORIGINAL)
+            .correlate(Photograph)
+            .exists()
+        )
+        statement = statement.where(ImageAsset.id == version, has_original)
+    row = (
+        await db.execute(scope_to_user(statement, user, Photograph.municipality_id))
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(404)
+    asset, namespace = row
+    key = asset.thumbnail_key if thumbnail else asset.storage_key
+    files = await private_files(db, storage, photo_id, namespace, key)
     headers = {"Cache-Control": PRIVATE_DEFAULT, "X-Robots-Tag": "noindex"}
     if download:
         headers["Content-Disposition"] = f'attachment; filename="{asset.id}.webp"'

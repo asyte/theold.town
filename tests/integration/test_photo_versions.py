@@ -10,7 +10,7 @@ import pytest
 import pyvips
 from dbsupport import add_municipality
 from httpx import AsyncClient, Response
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_publication import Draft, ready, version
 from test_photo_upload import CONFIRMED, TOWN, client
@@ -54,6 +54,72 @@ async def upload(
 
 async def get_version(db: AsyncSession, kind: str) -> ImageAsset:
     return (await db.scalars(select(ImageAsset).where(ImageAsset.kind == kind))).one()
+
+
+@pytest.mark.parametrize("thumbnail", [True, False])
+@pytest.mark.parametrize("use_version", [False, True])
+async def test_private_image_query(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, thumbnail: bool, use_version: bool
+) -> None:
+    photo, asset = draft
+    path = f"/photos/{photo.id}/" + ("thumbnail" if thumbnail else "original")
+    if use_version:
+        assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+        asset = await get_version(db_session, "present_day")
+        path += f"?version={asset.id}"
+    key = asset.thumbnail_key if thumbnail else asset.storage_key
+    expected = await get_storage().namespace("pontiac").get(key)
+    db_session.expunge_all()
+    connection = (await db_session.connection()).sync_connection
+    queries: list[str] = []
+
+    @event.listens_for(connection, "before_cursor_execute")
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        sql = statement.lower()
+        if any(table in sql for table in ("municipality.", "photograph.", "image_asset.")):
+            queries.append(sql)
+
+    try:
+        response = await client.get(path)
+    finally:
+        event.remove(connection, "before_cursor_execute", capture)
+
+    assert response.status_code == 200 and response.content == expected
+    # One scoped lookup, without the switcher, map shapes, photo text or web copies.
+    assert len(queries) == 1
+    sql = queries[0]
+    assert "municipality.storage_key" in sql and "image_asset.id" in sql
+    assert "municipality.name" not in sql
+    assert "municipality.boundary" not in sql and "municipality.tile_areas" not in sql
+    assert "photograph.text" not in sql and "image_asset.derivative_keys" not in sql
+    assert ("image_asset.storage_key" in sql) == (not thumbnail)
+
+
+async def test_version_thumbnail_during_move(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, original = draft
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    asset = await get_version(db_session, "present_day")
+    path = f"/photos/{photo.id}/thumbnail?version={asset.id}"
+    destination = await add_municipality(db_session, "dwight")
+    photo.municipality_id = destination.id
+    db_session.add(PhotoMove(photograph_id=photo.id, source="pontiac"))
+    user = (await db_session.scalars(select(User))).one()
+    user.role = UserRole.REPRESENTATIVE
+    user.municipality_id = TOWN
+    await db_session.commit()
+
+    # The file is still in Pontiac, but only Dwight's representative may read it.
+    assert (await client.get(path)).status_code == 404
+    user.municipality_id = destination.id
+    await db_session.commit()
+    expected = await get_storage().namespace("pontiac").get(asset.thumbnail_key)
+    assert (await client.get(path)).content == expected
+
+    await db_session.delete(original)
+    await db_session.commit()
+    assert (await client.get(path)).status_code == 404
 
 
 async def test_add_check_publish(

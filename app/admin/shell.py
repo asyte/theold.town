@@ -26,7 +26,8 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
@@ -74,8 +75,12 @@ async def municipality_choices(db: AsyncSession, user: User) -> list[Municipalit
 async def load_shell(request: Request, db: Annotated[AsyncSession, Depends(get_session)]) -> None:
     """App-wide dependency (after `admin_guard`): on the admin host, with a signed-in
     user, put the switcher's choices (`municipalities`) and the current choice
-    (`municipality_choice`) on `request.state`. Does nothing elsewhere."""
+    (`municipality_choice`) on `request.state`. Skip streamed files, which never
+    render navigation."""
     if not csrf.is_admin(request.scope):
+        return
+    route = request.scope.get("route")
+    if isinstance(route, APIRoute) and route.response_class is StreamingResponse:
         return
     user: User | None = getattr(request.state, "user", None)
     session: UserSession | None = getattr(request.state, "user_session", None)
