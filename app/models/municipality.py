@@ -377,8 +377,9 @@ def _pick_storage_key(base: str, taken: Collection[str] = ()) -> str:
 async def free_storage_key(db: AsyncSession, subdomain: str) -> str:
     """Pick a portable key, skipping keys still held by renamed municipalities."""
     base = check_subdomain(subdomain)
-    # A long subdomain is cut to make room for the suffix, so match on less of it.
-    prefix = base[: SUBDOMAIN_MAX_LENGTH - 10]
+    # A suffix can replace both the end of a long name and any hyphens
+    # immediately before the cut (see _pick_storage_key).
+    prefix = base[: SUBDOMAIN_MAX_LENGTH - 10].rstrip("-")
     taken = set(
         await db.scalars(
             select(Municipality.storage_key).where(

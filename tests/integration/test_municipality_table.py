@@ -155,6 +155,17 @@ async def test_a_long_free_storage_key_stays_a_label(db_session: AsyncSession) -
     assert key == "a" * 61 + "-2"
 
 
+async def test_key_lookup_includes_suffixes_after_trimming_hyphens(
+    db_session: AsyncSession,
+) -> None:
+    prefix = "a" * 50
+    long = prefix + "-" * 11 + "il"
+    renamed = await add_municipality(db_session, long)
+    renamed.subdomain = "renamed"
+    await add_municipality(db_session, prefix + "-2")
+    assert await free_storage_key(db_session, long) == prefix + "-3"
+
+
 def _sql(assignments: str) -> TextClause:
     """An insert of a valid municipality, with `assignments` overriding columns."""
     columns = {

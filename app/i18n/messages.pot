@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 11:17+0000\n"
+"POT-Creation-Date: 2026-12-24 23:51+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -244,6 +244,10 @@ msgstr ""
 msgid "Municipalities"
 msgstr ""
 
+#: app/admin/municipalities.py
+msgid "Another municipality already uses this subdomain."
+msgstr ""
+
 #: app/admin/municipalities.py app/admin/photo_list.py
 msgid "Draft"
 msgstr ""
@@ -299,10 +303,6 @@ msgstr ""
 
 #: app/admin/municipalities.py
 msgid "Use only letters, digits and hyphens, with no hyphen first or last."
-msgstr ""
-
-#: app/admin/municipalities.py
-msgid "Another municipality already uses this subdomain."
 msgstr ""
 
 #: app/admin/municipalities.py
