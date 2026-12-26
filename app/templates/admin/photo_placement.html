@@ -58,6 +58,7 @@
       {% endif %}
       <p class="form__hint" data-map-wait>{{ _("If the map is unavailable, enter coordinates below.") }}</p>
       <div data-cone-info hidden>
+        <span data-cone-zoom hidden>{{ _("Zoom in to see placement details.") }}</span>
         <strong data-angles data-format="{{ _('Bearing %(bearing)s° · Field of view %(width)s°', bearing='{bearing}', width='{width}') }}"></strong>
         <span data-preview>{{ _("The dashed preview uses north or 60° for missing angles. Only angles you set are saved.") }}</span>
       </div>

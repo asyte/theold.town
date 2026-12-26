@@ -1,5 +1,8 @@
 """Place a draft on the Pontiac fixture map and reopen the editor."""
 
+from math import dist
+
+import pytest
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
 from conftest import choose_municipality
@@ -16,6 +19,9 @@ def centre(element: Locator) -> tuple[float, float]:
 
 
 def open_placement(page: Page, live_server: str) -> None:
+    page.add_init_script(
+        "document.addEventListener('map:ready', e => window.placementMap = e.detail.map, true)"
+    )
     page.goto(live_server + "/photos")
     choose_municipality(page, "Pontiac")
     page.get_by_role("link", name="New photo").click()
@@ -60,6 +66,76 @@ def test_stale_placement(signed_in: Page, live_server: str) -> None:
     expect(page.get_by_label("Subject longitude")).to_be_empty()
 
 
+def test_placement_zoom(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    open_placement(page, live_server)
+    expect(page.locator("[data-tools]")).to_be_visible(timeout=30_000)
+    page.locator("#same-as-camera").uncheck()
+    # The bearing handle lands on the Subject at zoom 16.
+    values = {
+        "subject-lat": "40.88",
+        "subject-lng": "-88.62371",
+        "camera-lat": "40.88",
+        "camera-lng": "-88.625",
+        "viewing-spot-lat": "40.8805",
+        "viewing-spot-lng": "-88.62575",
+        "bearing": "90",
+        "field-of-view": "60",
+        "tilt": "5",
+    }
+    for name, value in values.items():
+        page.locator("#" + name).fill(value)
+    page.locator("[data-map] canvas").scroll_into_view_if_needed()
+    subject = page.locator('[data-pin="subject"]')
+
+    def zoom(level: float, visible_pins: int) -> None:
+        page.evaluate("level => { placementMap.setZoom(level); }", level)
+        for name, value in values.items():
+            expect(page.locator("#" + name)).to_have_value(value)
+        expect(subject).to_be_visible()
+        pins = page.locator("[data-pin]:visible")
+        expect(pins).to_have_count(visible_pins)
+        sizes = pins.evaluate_all("pins => pins.map(pin => [pin.offsetWidth, pin.offsetHeight])")
+        assert sizes == [[13, 13]] * visible_pins
+        x, y = page.evaluate("""() => {
+            const p = placementMap.project([
+                document.getElementById('subject-lng').valueAsNumber,
+                document.getElementById('subject-lat').valueAsNumber
+            ]);
+            const box = placementMap.getCanvas().getBoundingClientRect();
+            return [box.left + p.x, box.top + p.y];
+        }""")
+        assert centre(subject) == pytest.approx((x, y), abs=1)
+        # The center and the larger drag target outside the icon both belong to the Subject.
+        for offset in (0, 10):
+            assert subject.evaluate(
+                "(pin, [x, y]) => document.elementFromPoint(x, y) === pin", [x + offset, y]
+            )
+
+    def cone_radius() -> float:
+        expect(page.locator("[data-cone-zoom]")).to_be_hidden()
+        # Facing east, the wedge's horizontal extent is its radius.
+        wedge = page.locator(".view-cone path")
+        radius = wedge.evaluate("el => el.getBoundingClientRect().width")
+        camera = centre(page.locator('[data-pin="camera"]'))
+        for handle, factor in (("width", 1), ("bearing", 1.5)):
+            position = centre(page.locator(f'[data-pin="{handle}"]'))
+            assert dist(camera, position) == pytest.approx(radius * factor, abs=1)
+        return radius
+
+    zoom(16, 5)
+    original = cone_radius()
+    zoom(15.7, 5)
+    assert 0 < cone_radius() < original
+    for level in (15.69, 10):
+        zoom(level, 1)
+        expect(page.locator(".view-cone")).to_be_hidden()
+        expect(page.locator("[data-cone-zoom]")).to_be_visible()
+    zoom(16, 5)
+    assert cone_radius() == pytest.approx(original)
+
+
 def test_placement(signed_in: Page, live_server: str) -> None:
     page = signed_in
     errors: list[str] = []
@@ -71,7 +147,12 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     )
     canvas = page.locator("[data-map] canvas")
     tools = page.locator("[data-tools]")
-    expect(tools).to_be_visible(timeout=30_000)
+
+    def zoom_for_editing() -> None:
+        expect(tools).to_be_visible(timeout=30_000)
+        page.evaluate("() => { placementMap.setZoom(16); }")
+
+    zoom_for_editing()
     canvas.scroll_into_view_if_needed()
     x, y = centre(canvas)
 
@@ -132,7 +213,7 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     save.click()
     expect(page.get_by_text("Placement saved.")).to_be_visible()
     page.reload()
-    expect(tools).to_be_visible(timeout=30_000)
+    zoom_for_editing()
     canvas.scroll_into_view_if_needed()
     for name, value in values.items():
         assert float(page.locator("#" + name).input_value()) == value
@@ -144,6 +225,7 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     page.get_by_role("button", name="Clear viewing spot").click()
     save.click()
     expect(page.locator("#viewing-spot-lat")).to_be_empty()
+    zoom_for_editing()
     expect(pin("camera")).to_be_visible(timeout=30_000)
     expect(pin("viewing_spot")).to_have_count(0)
     page.get_by_label("Same as camera").check()
