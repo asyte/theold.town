@@ -88,13 +88,13 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
     } else {
       pin.setLngLat(position);
     }
-    return pin.getElement();
   }
 
-  // The cone is a direction, with no implied distance. Draw it at a constant
-  // screen size and put the two handles at different radii even at 10°.
+  const detailZoom = 15.7;
   const cone = document.getElementById("cone").content.firstElementChild.cloneNode(true);
   const info = form.querySelector("[data-cone-info]");
+  const zoomHint = info.querySelector("[data-cone-zoom]");
+  const previewHint = info.querySelector("[data-preview]");
   const angles = info.querySelector("[data-angles]");
   function direction(position) {
     const origin = map.project(point("camera"));
@@ -103,23 +103,33 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
   }
   function turn(position) {
     field("bearing").value = Math.round(normalize(direction(position))) % 360;
-    drawCone();
+    drawOverlays();
   }
   function resize(position) {
     const bearing = normalize(field("bearing").valueAsNumber || 0);
     const difference = normalize(direction(position) - bearing + 180) - 180;
     field("field_of_view").value = Math.min(120, Math.max(10, Math.round(2 * difference)));
-    drawCone();
+    drawOverlays();
   }
 
-  function drawCone() {
+  function drawOverlays() {
     const camera = point("camera");
-    info.hidden = !camera;
-    if (!camera) {
+    const wide = map.getZoom() < detailZoom;
+    for (const name of ["camera", "viewing_spot"]) {
+      const pin = markers.get(name);
+      if (pin) pin.getElement().hidden = wide;
+    }
+    info.hidden = !camera && !(wide && markers.has("viewing_spot"));
+    zoomHint.hidden = !wide;
+    angles.hidden = wide;
+    if (!camera || wide) {
+      cone.remove();
+      previewHint.hidden = true;
       marker("bearing", null);
       marker("width", null);
       return;
     }
+    if (!cone.isConnected) markers.get("camera").getElement().append(cone);
     const origin = map.project(camera);
     const bearing = normalize(field("bearing").valueAsNumber || 0);
     const width = field("field_of_view").valueAsNumber || 60;
@@ -129,9 +139,11 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
     const x = 80 * Math.sin(half * radians);
     const y = -80 * Math.cos(half * radians);
     cone.querySelector("path").setAttribute("d", `M0 0 L${-x} ${y} A80 80 0 0 1 ${x} ${y} Z`);
-    cone.style.transform = `rotate(${rotation}deg)`;
+    // Keep the cone at its full editing size from zoom 16 onward.
+    const scale = Math.min(1, 2 ** (map.getZoom() - 16));
+    cone.style.transform = `rotate(${rotation}deg) scale(${scale})`;
     cone.classList.toggle("is-preview", preview);
-    info.querySelector("[data-preview]").hidden = !preview;
+    previewHint.hidden = !preview;
     angles.textContent = angles.dataset.format
       .replace("{bearing}", Number(bearing.toFixed(2)) % 360).replace("{width}", width);
 
@@ -139,20 +151,19 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
       return map.unproject([origin.x + radius * Math.sin(angle * radians),
                             origin.y - radius * Math.cos(angle * radians)]);
     }
-    marker("bearing", handle(rotation, 120), turn);
-    marker("width", handle(rotation + half, 80), resize);
+    marker("bearing", handle(rotation, 120 * scale), turn);
+    marker("width", handle(rotation + half, 80 * scale), resize);
   }
 
   redraw = () => {
     for (const button of tools) {
       const name = button.dataset.place;
       const position = name === "viewing_spot" && same.checked ? null : point(name);
-      const element = marker(name, position, value => setPoint(name, value));
-      if (element && name === "camera" && !element.contains(cone)) element.append(cone);
+      marker(name, position, value => setPoint(name, value));
     }
-    drawCone();
+    drawOverlays();
   };
-  map.on("move", drawCone);
+  map.on("move", drawOverlays);
   form.querySelector("[data-tools]").hidden = false;
   form.querySelector("[data-help]").hidden = false;
   form.querySelector("[data-map-wait]").hidden = true;

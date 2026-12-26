@@ -987,10 +987,25 @@ article pre {
 }
 
 .placement-pin {
-  width: 26px;
-  height: 26px;
+  width: 13px;
+  height: 13px;
+  border-width: 1px;
   cursor: grab;
   box-shadow: 0 0 0 1px #22201c, 0 2px 5px #0006;
+}
+
+/* Keep the original drag target around the smaller icon. */
+.placement-pin::after {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  left: calc(50% - 13px);
+  top: calc(50% - 13px);
+}
+
+.placement-pin.point-key--subject {
+  z-index: 1;
 }
 
 .point-key--subject {
@@ -1009,7 +1024,7 @@ article pre {
 .point-key--bearing,
 .point-key--width {
   background: white;
-  border: 4px solid #1d5f8a;
+  border: 2px solid #1d5f8a;
 }
 
 .point-key--width {

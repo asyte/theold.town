@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-26 00:17+0000\n"
+"POT-Creation-Date: 2026-12-26 15:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2276,6 +2276,10 @@ msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid "If the map is unavailable, enter coordinates below."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Zoom in to see placement details."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
