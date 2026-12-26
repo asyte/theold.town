@@ -325,6 +325,23 @@
   margin-block: var(--space-3);
 }
 
+.page-actions--centered {
+  justify-content: center;
+}
+
+.page-actions--centered form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.page-actions--centered a.button {
+  display: flex;
+  align-items: center;
+  text-align: center;
+}
+
 /* Problems with one field, between its label and the input. */
 .field-error {
   margin: 0;
