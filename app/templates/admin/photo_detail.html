@@ -1,6 +1,13 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import button with context %}
 {% set heading = _("Draft photo") if photo.status == "draft" else (photo.title or _("Photo")) %}
+{% macro web_copy_status(image, failure) %}
+  {% if image.derivative_status == "failed" %}
+  <span role="alert">{{ failure }}</span>
+  {% elif image.derivative_status != "ready" %}
+  <span role="status">{{ _("Preparing web copies…") }}</span>
+  {% endif %}
+{% endmacro %}
 {% block title %}{{ heading }} – {{ _("The Old Town admin") }}{% endblock %}
 {% block content %}
 <p class="page-actions"><a href="/photos">{{ _("Photos") }}</a>
@@ -39,11 +46,7 @@
 <form action="/photos/{{ photo.id }}/regenerate" method="post" class="page-actions">
   {{ csrf_field() }}
   {{ button(_("Regenerate web copies"), kind="secondary") }}
-  {% if asset.derivative_status == "failed" %}
-  <span role="alert">{{ _("Could not generate web copies of the original.") }}</span>
-  {% elif asset.derivative_status != "ready" %}
-  <span role="status">{{ _("Preparing web copies…") }}</span>
-  {% endif %}
+  {{ web_copy_status(asset, _("Could not generate web copies of the original.")) }}
 </form>
 {% endif %}
 {% set path = "/photos/" ~ photo.id %}
@@ -79,7 +82,7 @@
   <a class="button button--secondary" href="{{ path }}/versions/new?kind=present_day">{{ _("Add present-day photo") }}</a>
 </div>
 {% endif %}
-{% for version, reviewer in versions %}
+{% for version, reviewer, eligible in versions %}
 {% set url = path ~ "/versions/" ~ version.id %}
 <section class="photo-version" id="version-{{ version.id }}">
   <a href="{{ path }}/original?version={{ version.id }}">
@@ -98,10 +101,13 @@
       {% if version.made_by_project %}{{ _("Made by the project") }} · {% endif %}
       {{ version.license or rights.get(version.rights_status, "") }}
     </p>
-    {% if version.checked_against_original_at and reviewer and reviewer.strip() %}
-    <p>{{ _("Checked against the original by %(name)s on %(date)s", name=reviewer, date=version.checked_against_original_at.strftime("%Y-%m-%d %H:%M %Z")) }}</p>
-    {% elif version.needs_review %}
+    {% if not eligible %}
     <p class="photo-list__badge">{{ _("Private until checked against the original") }}</p>
+    {% elif version.checked_against_original_at and reviewer and reviewer.strip() %}
+    <p>{{ _("Checked against the original by %(name)s on %(date)s", name=reviewer, date=version.checked_against_original_at.strftime("%Y-%m-%d %H:%M %Z")) }}</p>
+    {% endif %}
+    {% if photo.is_public and eligible %}
+    {{ web_copy_status(version, _("Could not generate web copies of this version.")) }}
     {% endif %}
     <div class="page-actions">
       {% if not blocked and version.kind != "present_day" %}

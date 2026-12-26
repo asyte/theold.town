@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 23:51+0000\n"
+"POT-Creation-Date: 2026-12-26 00:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1822,6 +1822,10 @@ msgstr ""
 msgid "Photo"
 msgstr ""
 
+#: app/templates/admin/photo_detail.html
+msgid "Preparing web copies…"
+msgstr ""
+
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_upload.html
 #: app/templates/admin/photos.html
 msgid "New photo"
@@ -1867,10 +1871,6 @@ msgstr ""
 
 #: app/templates/admin/photo_detail.html
 msgid "Could not generate web copies of the original."
-msgstr ""
-
-#: app/templates/admin/photo_detail.html
-msgid "Preparing web copies…"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_edit.html
@@ -1952,12 +1952,16 @@ msgid "Made by the project"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
+msgid "Private until checked against the original"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
 #, python-format
 msgid "Checked against the original by %(name)s on %(date)s"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
-msgid "Private until checked against the original"
+msgid "Could not generate web copies of this version."
 msgstr ""
 
 #: app/templates/admin/photo_detail.html app/templates/admin/photo_review.html
