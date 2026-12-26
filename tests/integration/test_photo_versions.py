@@ -20,10 +20,17 @@ from app.config import get_settings
 from app.db import utc_now
 from app.images.jobs import reconcile_web_images
 from app.models.activity import ActivityAction, ActivityEntry
-from app.models.photo import ImageAsset, ImageKind, PermissionScope, Photograph, PhotoMove
+from app.models.photo import (
+    DerivativeStatus,
+    ImageAsset,
+    ImageKind,
+    PermissionScope,
+    Photograph,
+    PhotoMove,
+)
 from app.models.user import User, UserRole
 from app.rights import CreativeCommons, RightsStatus
-from app.storage import get_storage
+from app.storage import NotFoundError, get_storage
 
 __all__ = ["client", "draft", "queue", "ready"]
 pytestmark = pytest.mark.asyncio
@@ -147,6 +154,7 @@ async def test_add_check_publish(
     assert asset.checked_against_original_by == photo.created_by
     detail = await client.get(path)
     assert f"/thumbnail?version={asset.id}" in detail.text and "by Editor" in detail.text
+    assert "Preparing web copies" not in detail.text
     assert (await client.post(path + "/publish")).status_code == 303
     assert set(queue) == {str(asset.id), str(original.id)}
     entries = (
@@ -399,6 +407,49 @@ async def test_altered_web_copies_cannot_replace_original(
     assert not queue
 
 
+async def test_version_web_copy_failure_and_retry(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+    today = await get_version(db_session, "present_day")
+
+    def version_section(html: str) -> str:
+        marker = f'id="version-{today.id}"'
+        assert marker in html
+        return html.partition(marker)[2].partition("</section>")[0]
+
+    files = get_storage().namespace("pontiac")
+    source = today.storage_key
+    data = await files.get(source)
+    await files.delete(source)
+    with pytest.raises(NotFoundError):
+        await run_jobs(queue)
+    await files.put(source, data, content_type="image/webp")
+    await db_session.refresh(original)
+    await db_session.refresh(today)
+    assert original.derivative_status == DerivativeStatus.READY
+    assert today.derivative_status == DerivativeStatus.FAILED
+    detail = (await client.get(path)).text
+    failed = version_section(detail)
+    assert 'role="alert"' in failed and "Could not generate web copies of this version." in failed
+    assert "Could not generate web copies of the original." not in detail
+    assert "Preparing web copies" not in detail
+
+    assert (await client.post(path + "/regenerate")).status_code == 303
+    pending = version_section((await client.get(path)).text)
+    assert 'role="status"' in pending and "Preparing web copies" in pending
+    assert 'role="alert"' not in pending
+    await run_jobs(queue)
+    assert today.derivative_status == DerivativeStatus.READY
+    assert await files.exists(today.derivative_keys["thumb"])
+    regenerated = version_section((await client.get(path)).text)
+    assert 'role="alert"' not in regenerated and 'role="status"' not in regenerated
+
+
 async def test_live_replacements_and_review(
     client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
 ) -> None:
@@ -411,6 +462,9 @@ async def test_live_replacements_and_review(
     for kind in ("colorized", "restored"):
         assert (await upload(client, photo, kind, PROJECT)).status_code == 303
         assets.append(await get_version(db_session, kind))
+    detail = (await client.get(path)).text
+    assert detail.count("Private until checked against the original") == 2
+    assert "Preparing web copies" not in detail
     await unwrap(reconcile_web_images.run)()
     assert not queue
     assert (await client.post(path + "/regenerate")).status_code == 303
@@ -421,6 +475,9 @@ async def test_live_replacements_and_review(
         assert not asset.derivative_keys
         url = f"{path}/versions/{asset.id}/review"
         assert (await client.post(url, data={"original_id": str(original.id)})).status_code == 303
+    detail = (await client.get(path)).text
+    assert "Private until checked against the original" not in detail
+    assert detail.count("Preparing web copies") == 2
     await run_jobs(queue)
     old_files = [v.derivative_keys["thumb"] for v in [original, *assets]]
     result = await upload(client, photo, "original", {}, old=original, width=640)

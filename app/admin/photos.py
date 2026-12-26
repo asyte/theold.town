@@ -182,7 +182,7 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
     if permission:
         await db.refresh(permission, ["documents"])
     versions = await db.execute(
-        select(ImageAsset, User.display_name)
+        select(ImageAsset, User.display_name, ImageAsset.review_allows_publication())
         .outerjoin(User, User.id == ImageAsset.checked_against_original_by)
         .where(ImageAsset.photograph_id == photo.id, ImageAsset.kind != ImageKind.ORIGINAL)
         .order_by(ImageAsset.sort_order, ImageAsset.id)
