@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}
 {% from "admin/macros.html" import button with context %}
 {% set heading = _("Draft photo") if photo.status == "draft" else (photo.title or _("Photo")) %}
+{% set action_class = "page-actions page-actions--centered" if photo.status == "draft" else "page-actions" %}
 {% macro web_copy_status(image, failure) %}
   {% if image.derivative_status == "failed" %}
   <span role="alert">{{ failure }}</span>
@@ -21,7 +22,7 @@
 <p>{{ town.name }} · {{ _("Stored as WebP, %(width)s×%(height)s px", width=asset.stored_width, height=asset.stored_height) }}</p>
 {% if warning %}<p class="flash flash--info">{{ warning }}</p>{% endif %}
 {% if moving %}<p role="status">{{ _("Moving private files. You can replace the image once the move finishes.") }}</p>{% endif %}
-<div class="page-actions">
+<div class="{{ action_class }}">
   {% if photo.status == "draft" %}
   <a class="button" href="/photos/{{ photo.id }}/edit">{{ _("Edit photo") }}</a>
   <a class="button button--secondary" href="/photos/{{ photo.id }}/placement">{{ _("Place photo") }}</a>
@@ -74,7 +75,7 @@
 <h2 id="versions">{{ _("Versions") }}</h2>
 {% if blocked %}<p>{{ blocked }}</p>{% endif %}
 {% if not moving %}
-<div class="page-actions">
+<div class="{{ action_class }}">
   {% if not blocked %}
   <a class="button button--secondary" href="{{ path }}/versions/new?kind=restored">{{ _("Add restoration") }}</a>
   <a class="button button--secondary" href="{{ path }}/versions/new?kind=colorized">{{ _("Add colorization") }}</a>
@@ -109,7 +110,7 @@
     {% if photo.is_public and eligible %}
     {{ web_copy_status(version, _("Could not generate web copies of this version.")) }}
     {% endif %}
-    <div class="page-actions">
+    <div class="{{ action_class }}">
       {% if not blocked and version.kind != "present_day" %}
       <a href="{{ url }}/review">{{ _("Compare with original") }}</a>
       {% endif %}
