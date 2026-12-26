@@ -13,9 +13,19 @@ Older tickets link to historical snapshots in Git. The original scope may now sp
 
 ## Working with the owner
 
-- **Stop before committing.** When a ticket's work is done and tested, report what changed and the check results, then ask before `git commit`. Pushing and opening a pull request each need their own go-ahead. "Start M2.001" covers implementation, testing and tracker updates.
-- **Never merge into `master`** without the owner's say-so.
+- **Ask for any missing approvals.** Committing, pushing, opening a pull request and merging into `master` each require the owner's approval. "Start M2.001" covers implementation, testing and tracker updates only.
+- **`CPPM`** (case-insensitive) means "I authorize commit, push, PR and merge." When the owner gives this instruction, carry out the remaining steps in order for the current work without asking again. Wait for both required CI checks to pass before merging into `master`. Follow the usual reporting and BARD updates at each step. Approval does not carry over to other work. Mentioning or defining the shorthand grants no approval.
 - **No AI attribution.** No `Co-Authored-By:` trailer for an AI in commits and no "Generated with ..." footer in pull request descriptions, even if your tool adds one by default. GitHub would list the agent as a contributor.
+
+## QA run
+
+When the owner says `qa run` to start a session (case-insensitive), process any findings in that message and keep listening across messages until the owner says `end qa run` or otherwise ends the session. Discussing the phrase alone does not start a run.
+
+- **File as you go.** The owner authorizes BARD tickets in project 603 and public GitHub issues for bugs without per-item approval. Keep replies brief so dictation can continue. This is triage only. Leave ticket states alone after filing. Wait for a separate request before starting work, investigating causes, testing or changing code.
+- **Analyze each finding.** Check the intended behavior against the design, decisions and live tickets. Separate independent changes, group related details and apply follow-up corrections to the same records. Search for duplicates before filing. Reuse existing records and add any new evidence.
+- **Broken or regressed behavior** is a Bug. Read the [bug template](docs/templates/bug.md) and follow [Bugs](#bugs). Use the same sanitized title and report in GitHub and BARD, with the issue URL added to BARD. Distinguish what the owner observed from what you verified. Mark missing details and suspected causes as unknown.
+- **Requested improvements** go in BARD only. Read the [task template](docs/templates/task.md) and follow [Planning in BARD](#planning-in-bard). File a Feature for user-facing changes or a Chore for internal work. Include concrete tests and observable acceptance criteria.
+- **Verify and report.** Read back each creation or update and return the linked ticket code and any GitHub issue link. If ambiguity blocks filing, ask a short question and continue with the other findings. At the end, recap created and updated records with links and flag anything still pending.
 
 ## Environment
 
@@ -41,7 +51,7 @@ Older tickets link to historical snapshots in Git. The original scope may now sp
 3. As soon as work on a task begins, set its BARD ticket to `started` and read it back to verify the change. Do this before investigating a bug, writing tests or implementing changes. Preserve unrelated fields and other people's edits. If blocked, report what is missing. If BARD is unavailable, identify the lookup or update that could not be verified and keep any pending update in the handoff.
 4. **Post progress comments in BARD as you work.** After marking the ticket `started`, add a brief comment with your plan. Add a new comment when you confirm a cause, complete a significant change, get test results, or encounter or resolve a blocker. Record what you learned or changed and what comes next. Before pausing or handing off unfinished work, make sure the latest comment covers what remains. Read back each comment to verify it was saved.
 5. Run the ticket's required tests and the applicable checks in CONTRIBUTING.md. Update [docs/commands.md](docs/commands.md) for any added or changed command. Add a final **Outcome** comment to the ticket with the changes, check results, command documentation and any outstanding work. Keep the original requirements intact.
-6. When the **Done when** criteria and tests pass, report the ticket link and results to the owner and stop before committing. Keep the ticket `started` through the local commit.
+6. When the **Done when** criteria and tests pass, report the ticket link, changes and check results to the owner. Stop and ask before committing unless the owner already authorized the commit, including via `CPPM`. Keep the ticket `started` through the local commit.
 7. Update the corresponding BARD ticket after each successful GitHub action. The owner's approval rules above still apply to the GitHub actions. Verify each tracker update by reading it back.
    - After pushing the task branch to GitHub, set the ticket to `finished`.
    - After opening the pull request, link it on the ticket and set the ticket to `delivered`. Keep it `delivered` on further pushes to that pull request.
