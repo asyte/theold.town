@@ -3,6 +3,8 @@ const form = document.getElementById("placement");
 const field = name => form.elements.namedItem(name);
 const same = field("same_as_camera");
 const container = form.querySelector("[data-map]");
+const advanced = form.querySelector("details");
+advanced.addEventListener("invalid", () => { advanced.open = true; }, true);
 let redraw = () => {};
 let suggestPoint = () => {};
 
@@ -67,6 +69,7 @@ async function sendChanges() {
         if (queue.length || editing) continue;
         status.textContent = "";
         for (const [name, message] of Object.entries(result.errors)) {
+          if (advanced.contains(field(name))) advanced.open = true;
           const link = document.createElement("a");
           link.href = "#" + field(name).id;
           link.textContent = message;
@@ -226,16 +229,19 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
 
   const detailZoom = 15.7;
   const cone = document.getElementById("cone").content.firstElementChild.cloneNode(true);
-  const info = form.querySelector("[data-cone-info]");
-  const zoomHint = info.querySelector("[data-cone-zoom]");
-  const previewHint = info.querySelector("[data-preview]");
-  const angles = info.querySelector("[data-angles]");
+  const zoomHint = form.querySelector("[data-cone-zoom]");
+  // Store reach in zoom-16 pixels so the cone covers the same ground at every zoom.
+  const zoomScale = () => 2 ** (map.getZoom() - 16);
+  let reach = 120;
+
   function direction(position) {
     const origin = map.project(point("camera"));
     const { x, y } = map.project(position);
     return Math.atan2(x - origin.x, origin.y - y) / radians + map.getBearing();
   }
   function turn(position) {
+    const distance = map.project(point("camera")).dist(map.project(position));
+    reach = Math.max(120, distance / zoomScale());
     field("bearing").value = Math.round(normalize(direction(position))) % 360;
     drawOverlays();
   }
@@ -253,12 +259,10 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
       const pin = markers.get(name);
       if (pin) pin.getElement().hidden = wide;
     }
-    info.hidden = !camera && !(wide && markers.has("viewing_spot"));
-    zoomHint.hidden = !wide;
-    angles.hidden = wide;
+    zoomHint.hidden = !wide || (!camera && !markers.has("viewing_spot"));
     if (!camera || wide) {
+      if (!camera) reach = 120;
       cone.remove();
-      previewHint.hidden = true;
       marker("bearing", null);
       marker("width", null);
       return;
@@ -273,13 +277,9 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
     const x = 80 * Math.sin(half * radians);
     const y = -80 * Math.cos(half * radians);
     cone.querySelector("path").setAttribute("d", `M0 0 L${-x} ${y} A80 80 0 0 1 ${x} ${y} Z`);
-    // Keep the cone at its full editing size from zoom 16 onward.
-    const scale = Math.min(1, 2 ** (map.getZoom() - 16));
+    const scale = reach / 120 * zoomScale();
     cone.style.transform = `rotate(${rotation}deg) scale(${scale})`;
     cone.classList.toggle("is-preview", preview);
-    previewHint.hidden = !preview;
-    angles.textContent = angles.dataset.format
-      .replace("{bearing}", Number(bearing.toFixed(2)) % 360).replace("{width}", width);
 
     function handle(angle, radius) {
       return map.unproject([origin.x + radius * Math.sin(angle * radians),

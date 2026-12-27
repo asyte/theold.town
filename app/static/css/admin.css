@@ -934,7 +934,8 @@
   margin-block-end: var(--space-3);
 }
 
-.photo-edit summary {
+.photo-edit summary,
+#placement summary {
   cursor: pointer;
   font-weight: 600;
 }
@@ -1079,6 +1080,11 @@ article pre {
   fill: rgb(29 95 138 / 22%);
   stroke: #1d5f8a;
   stroke-width: 2;
+}
+
+.view-cone path,
+.view-cone line {
+  vector-effect: non-scaling-stroke;
 }
 
 .view-cone.is-preview {

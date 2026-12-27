@@ -37,7 +37,7 @@
       <img src="{{ path }}/thumbnail" alt="{{ photo.alt_text or _('Uploaded original') }}">
       {% if photo.title %}<p><strong>{{ photo.title }}</strong></p>{% endif %}
       <p>{{ _("Mark the subject, where the photographer stood and a safe public viewing spot. Leave unknown values blank.") }}</p>
-      <p data-help hidden>{{ _("Place the subject, then the camera if known. Drag a marker to move it. Drag the round handle to turn the camera and the square handle to change the width.") }}</p>
+      <p data-help hidden>{{ _("Place the subject, then the camera if known. Drag a marker to move it. Drag the round handle to aim or extend the cone. Drag the square handle to change its width. A dashed cone previews unknown angles.") }}</p>
       {% if revision %}{{ button(_("Save placement")) }}{% endif %}
     </div>
     {% if tiles_url %}
@@ -62,11 +62,7 @@
       {{ map(tiles_url, _("Photo placement map")) }}
       {% endif %}
       <p class="form__hint" data-map-wait>{{ _("If the map is unavailable, enter coordinates below.") }}</p>
-      <div data-cone-info hidden>
-        <span data-cone-zoom hidden>{{ _("Zoom in to see placement details.") }}</span>
-        <strong data-angles data-format="{{ _('Bearing %(bearing)s° · Field of view %(width)s°', bearing='{bearing}', width='{width}') }}"></strong>
-        <span data-preview>{{ _("The dashed preview uses north or 60° for missing angles. Only angles you set are saved.") }}</span>
-      </div>
+      <p class="form__hint" data-cone-zoom hidden>{{ _("Zoom in to see placement details.") }}</p>
       <template id="cone">
         <svg class="view-cone" viewBox="-130 -130 260 260" aria-hidden="true">
           <path></path>
@@ -92,12 +88,14 @@
     </section>
     {% endfor %}
   </div>
-  <h2>{{ _("Camera angles") }}</h2>
-  <div class="map-view-fields">
-    {{ number("bearing", _("Bearing (°)"), _("Clockwise from north. East is 90°.")) }}
-    {{ number("field_of_view", _("Field of view (°)"), _("From 10° to 120°.")) }}
-    {{ number("tilt", _("Tilt (°)"), _("From −90° to 90°. Level is 0°.")) }}
-  </div>
+  <details{% if errors.bearing or errors.field_of_view or errors.tilt %} open{% endif %}>
+    <summary>{{ _("Advanced") }}</summary>
+    <div class="map-view-fields">
+      {{ number("bearing", _("Bearing (°)"), _("Clockwise from north. East is 90°.")) }}
+      {{ number("field_of_view", _("Field of view (°)"), _("From 10° to 120°.")) }}
+      {{ number("tilt", _("Tilt (°)"), _("From −90° to 90°. Level is 0°.")) }}
+    </div>
+  </details>
   <h2>{{ _("Accuracy") }}</h2>
   {{ number("accuracy_metres", _("Location accuracy (metres)")) }}
   {{ checkbox("location_is_estimate", _("Location is estimated"), checked=form.location_is_estimate) }}

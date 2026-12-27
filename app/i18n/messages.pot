@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 10:43+0000\n"
+"POT-Creation-Date: 2026-12-27 12:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2263,8 +2263,8 @@ msgstr ""
 #: app/templates/admin/photo_placement.html
 msgid ""
 "Place the subject, then the camera if known. Drag a marker to move it. "
-"Drag the round handle to turn the camera and the square handle to change "
-"the width."
+"Drag the round handle to aim or extend the cone. Drag the square handle "
+"to change its width. A dashed cone previews unknown angles."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
@@ -2300,17 +2300,6 @@ msgid "Zoom in to see placement details."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
-#, python-format
-msgid "Bearing %(bearing)s° · Field of view %(width)s°"
-msgstr ""
-
-#: app/templates/admin/photo_placement.html
-msgid ""
-"The dashed preview uses north or 60° for missing angles. Only angles you "
-"set are saved."
-msgstr ""
-
-#: app/templates/admin/photo_placement.html
 msgid "No map is available yet. Enter coordinates below."
 msgstr ""
 
@@ -2333,7 +2322,7 @@ msgid "Uncheck to set a separate spot or leave it unknown."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
-msgid "Camera angles"
+msgid "Advanced"
 msgstr ""
 
 #: app/templates/admin/photo_placement.html

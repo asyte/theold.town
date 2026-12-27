@@ -283,6 +283,8 @@ async def test_invalid_values(client: AsyncClient, draft: Draft, db_session: Asy
         result = await client.post(path, data=fields)
         assert result.status_code == 422
         assert revision(result) == current
+        angle_error = key in {"bearing", "field_of_view", "tilt"}
+        assert ("<details open>" in result.text) == angle_error
         assert f'href="#{key.replace("_", "-")}"' in result.text
         assert 'value="42.638"' in result.text or 'value="-83.293"' in result.text
     location = await db_session.get_one(GeographicLocation, photo.id)
