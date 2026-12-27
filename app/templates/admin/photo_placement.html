@@ -37,12 +37,17 @@
       <img src="{{ path }}/thumbnail" alt="{{ photo.alt_text or _('Uploaded original') }}">
       {% if photo.title %}<p><strong>{{ photo.title }}</strong></p>{% endif %}
       <p>{{ _("Mark the subject, where the photographer stood and a safe public viewing spot. Leave unknown values blank.") }}</p>
-      <p data-help hidden>{{ _("Choose a point and click the map, or drag a marker. Drag the round handle to turn the camera and the square handle to change the width.") }}</p>
+      <p data-help hidden>{{ _("Place the subject, then the camera if known. Drag a marker to move it. Drag the round handle to turn the camera and the square handle to change the width.") }}</p>
       {% if revision %}{{ button(_("Save placement")) }}{% endif %}
     </div>
     {% if tiles_url %}
     <div>
       <div data-tools hidden>
+        <strong role="status" data-prompt
+          data-subject="{{ _('Click or tap to place the subject.') }}"
+          data-camera="{{ _('Click or tap to place the camera if known.') }}"
+          data-viewing-spot="{{ _('Click or tap to place the viewing spot.') }}"
+          data-idle="{{ _('Drag a marker or choose a point to place.') }}"></strong>
         <div class="map-tools">
           {% for name, label, clear in points %}
           <button class="button button--secondary" type="button" data-place="{{ name }}" aria-pressed="false">
@@ -97,7 +102,19 @@
   {{ number("accuracy_metres", _("Location accuracy (metres)")) }}
   {{ checkbox("location_is_estimate", _("Location is estimated"), checked=form.location_is_estimate) }}
   {{ checkbox("direction_is_estimate", _("Direction is estimated"), checked=form.direction_is_estimate) }}
-  {% if revision %}{{ button(_("Save placement")) }}{% endif %}
+  {% if revision %}
+  {{ button(_("Save placement")) }}
+  <div class="placement-save">
+    <span role="status" data-save-status
+      data-saving="{{ _('Saving placement…') }}"
+      data-saved="{{ _('Placement saved.') }}"></span>
+    <span role="alert" data-save-error
+      data-failed="{{ _('Placement could not be saved. Your edits are still here.') }}"
+      data-conflict="{{ _('This placement has changed. Your edits were not saved.') }}"></span>
+    {{ button(_("Retry"), kind="secondary", type="button", attrs={"data-retry": true, "hidden": true}) }}
+    <a href="{{ path }}/placement" data-latest hidden>{{ _("Open the latest placement") }}</a>
+  </div>
+  {% endif %}
 </form>
 {% endblock %}
 {% block scripts %}

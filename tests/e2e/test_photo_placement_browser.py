@@ -1,13 +1,18 @@
 """Place a draft on the Pontiac fixture map and reopen the editor."""
 
 from math import dist
+from urllib.parse import parse_qs
+from uuid import UUID
 
 import pytest
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import choose_municipality
-from playwright.sync_api import Locator, Page, expect
+from conftest import choose_municipality, run_db
+from playwright.sync_api import Browser, Dialog, Locator, Page, Route, expect
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_map_settings_browser import setup, signed_in
+
+from app.models.photo import GeographicLocation
 
 __all__ = ["setup", "signed_in"]
 
@@ -16,6 +21,25 @@ def centre(element: Locator) -> tuple[float, float]:
     box = element.bounding_box()
     assert box is not None
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def editing_view(page: Page) -> tuple[float, float]:
+    expect(page.locator("[data-tools]")).to_be_visible(timeout=30_000)
+    page.evaluate("() => { placementMap.setZoom(16); }")
+    canvas = page.locator("[data-map] canvas")
+    canvas.scroll_into_view_if_needed()
+    return centre(canvas)
+
+
+def saved(page: Page) -> None:
+    expect(page.locator("[data-save-status]")).to_have_text("Placement saved.")
+
+
+def coordinates(page: Page, point: str) -> tuple[float, float]:
+    return (
+        float(page.locator(f"#{point}-lat").input_value()),
+        float(page.locator(f"#{point}-lng").input_value()),
+    )
 
 
 def open_placement(page: Page, live_server: str) -> None:
@@ -136,6 +160,127 @@ def test_placement_zoom(signed_in: Page, live_server: str) -> None:
     assert cone_radius() == pytest.approx(original)
 
 
+def test_two_taps(signed_in: Page, live_server: str, browser: Browser) -> None:
+    open_placement(signed_in, live_server)
+    page = browser.new_page(
+        has_touch=True,
+        viewport={"width": 390, "height": 844},
+        storage_state=signed_in.context.storage_state(),
+    )
+    try:
+        page.goto(signed_in.url)
+        expect(page.locator("[data-tools]")).to_be_visible(timeout=30_000)
+        canvas = page.locator("[data-map] canvas")
+        canvas.scroll_into_view_if_needed()
+        x, y = centre(canvas)
+        page.touchscreen.tap(x - 65, y)
+        expect(page.locator("[data-prompt]")).to_contain_text("place the camera")
+        page.touchscreen.tap(x + 65, y)
+        expect(page.locator("[data-prompt]")).to_contain_text("Drag a marker")
+        saved(page)
+        page.reload()
+        assert coordinates(page, "subject")[1] < coordinates(page, "camera")[1]
+        assert coordinates(page, "camera") == coordinates(page, "viewing-spot")
+    finally:
+        page.close()
+
+
+def test_partial_placement(signed_in: Page, live_server: str, database_url: str) -> None:
+    page = signed_in
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    open_placement(page, live_server)
+    x, y = editing_view(page)
+    prompt = page.locator("[data-prompt]")
+    expect(prompt).to_contain_text("place the subject")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y, steps=6)
+    page.mouse.up()
+    expect(page.locator("#subject-lat")).to_be_empty()
+    page.mouse.move(x + 100, y)
+    page.mouse.click(x + 100, y)
+    saved(page)
+    subject = coordinates(page, "subject")
+    page.reload()
+    x, y = editing_view(page)
+    expect(prompt).to_contain_text("place the camera")
+    expect(page.locator("#camera-lat")).to_be_empty()
+    page.mouse.move(x - 100, y)
+    page.mouse.click(x - 100, y)
+    camera = coordinates(page, "camera")
+    assert camera != subject
+    saved(page)
+    page.get_by_label("Direction is estimated").check()
+    saved(page)
+    page.reload()
+    assert coordinates(page, "subject") == subject
+    assert coordinates(page, "camera") == coordinates(page, "viewing-spot") == camera
+    expect(page.locator("#bearing")).to_be_empty()
+    expect(page.locator("#field-of-view")).to_be_empty()
+    photo_id = UUID(page.url.split("/")[-2])
+
+    async def check_unknown(db: AsyncSession) -> None:
+        location = await db.get_one(GeographicLocation, photo_id)
+        assert location.direction_is_estimate and not location.ar_ready
+        assert location.bearing is location.field_of_view is None
+
+    run_db(database_url, check_unknown)
+    page.locator("#bearing").fill("25")
+    saved(page)
+    page.locator("#bearing").clear()
+    saved(page)
+    page.reload()
+    expect(page.locator("#bearing")).to_be_empty()
+    run_db(database_url, check_unknown)
+    page.get_by_role("button", name="Clear subject").click()
+    saved(page)
+    page.reload()
+    x, y = editing_view(page)
+    expect(prompt).to_contain_text("place the subject")
+    page.mouse.move(x + 50, y)
+    page.mouse.click(x + 50, y)
+    saved(page)
+    expect(prompt).to_contain_text("Drag a marker")
+    assert coordinates(page, "camera") == camera
+
+
+def test_retry_placement(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    open_placement(page, live_server)
+    x, y = editing_view(page)
+    page.mouse.move(x, y)
+    page.mouse.click(x, y)
+    saved(page)
+    page.route(page.url, lambda route: route.fulfill(status=503), times=1)
+    page.mouse.down()
+    page.mouse.move(x + 90, y + 50, steps=8)
+    page.mouse.up()
+    alert = page.locator("#placement [role=alert]")
+    expect(alert).to_contain_text("could not be saved")
+    moved = coordinates(page, "subject")
+    expect(page.locator("#camera-lat")).to_be_empty()
+    expect(page.locator('[data-pin="subject"]')).to_be_visible()
+
+    def stay(dialog: Dialog) -> None:
+        assert dialog.type == "beforeunload"
+        dialog.dismiss()
+
+    with page.expect_event("dialog"):
+        page.once("dialog", stay)
+        page.get_by_role("link", name="Back to photo").click(no_wait_after=True)
+    page.get_by_role("button", name="Retry").click()
+    saved(page)
+    expect(alert).to_be_empty()
+    page.reload()
+    assert coordinates(page, "subject") == moved
+    page.locator("#field-of-view").fill("130")
+    expect(alert.get_by_role("link")).to_have_attribute("href", "#field-of-view")
+    page.locator("#field-of-view").fill("70")
+    saved(page)
+    expect(alert).to_be_empty()
+
+
 def test_placement(signed_in: Page, live_server: str) -> None:
     page = signed_in
     errors: list[str] = []
@@ -145,24 +290,13 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     expect(page.get_by_role("img", name="Uploaded original")).to_have_js_property(
         "naturalWidth", 320
     )
-    canvas = page.locator("[data-map] canvas")
     tools = page.locator("[data-tools]")
-
-    def zoom_for_editing() -> None:
-        expect(tools).to_be_visible(timeout=30_000)
-        page.evaluate("() => { placementMap.setZoom(16); }")
-
-    zoom_for_editing()
-    canvas.scroll_into_view_if_needed()
-    x, y = centre(canvas)
+    x, y = editing_view(page)
 
     def pin(name: str) -> Locator:
         return page.locator(f'[data-pin="{name}"]')
 
-    def place(name: str, dx: float, dy: float) -> None:
-        button = tools.get_by_role("button", name=name)
-        if button.get_attribute("aria-pressed") != "true":
-            button.click()
+    def place(dx: float, dy: float) -> None:
         page.mouse.move(x + dx, y + dy, steps=5)
         page.mouse.click(x + dx, y + dy)
 
@@ -172,26 +306,67 @@ def test_placement(signed_in: Page, live_server: str) -> None:
         page.mouse.move(x + dx, y + dy, steps=12)
         page.mouse.up()
 
-    place("Subject", 160, -40)
-    drag("subject", 175, -20)
-    place("Camera", -100, 50)
+    # Hold the first and last requests. Each drag sends only its final position.
+    requests: list[Route] = []
+
+    def delay(route: Route) -> None:
+        requests.append(route)
+        if len(requests) == 2:
+            route.continue_()
+
+    page.route(page.url, delay, times=3)
+    prompt = page.locator("[data-prompt]")
+    expect(prompt).to_contain_text("place the subject")
+    place(160, -40)
+    expect(prompt).to_contain_text("place the camera")
+    place(-100, 50)
+    expect(prompt).to_contain_text("Drag a marker")
+    original = coordinates(page, "camera")
+    place(-150, -50)
+    assert coordinates(page, "camera") == original == coordinates(page, "viewing-spot")
     expect(page.locator("#bearing")).to_be_empty()
     expect(page.locator("#field-of-view")).to_be_empty()
     drag("camera", 0, 0)
+    status = page.locator("[data-save-status]")
+    expect(status).to_contain_text("Saving")
+    assert len(requests) == 1
+    assert "camera_lat" not in parse_qs(requests[0].request.post_data or "")
+    with page.expect_request(lambda req: len(requests) == 2 and req.url == page.url):
+        requests[0].continue_()
+    expect(status).to_contain_text("Saving")
+    assert len(requests) == 3
+    requests[2].continue_()
+    saved(page)
+    camera = coordinates(page, "camera")
+    subject = coordinates(page, "subject")
+    page.reload()
+    x, y = editing_view(page)
+    assert coordinates(page, "camera") == camera != original
+    assert coordinates(page, "subject") == subject
+    drag("subject", 175, -20)
+    saved(page)
+    assert coordinates(page, "subject") != subject
     assert abs(float(page.locator("#camera-lat").input_value()) - 40.88) < 0.0001
     assert abs(float(page.locator("#camera-lng").input_value()) + 88.625) < 0.0001
     expect(page.locator("#viewing-spot-lat")).to_have_value(
         page.locator("#camera-lat").input_value()
     )
     drag("bearing", 120, 0)
+    saved(page)
     assert abs(float(page.locator("#bearing").input_value()) - 90) <= 1
     drag("width", 57, 57)
     assert abs(float(page.locator("#field-of-view").input_value()) - 90) <= 3
     expect(page.locator(".view-cone")).to_be_visible()
     expect(page.locator("[data-preview]")).to_be_hidden()
-    place("Viewing spot", -80, 40)
+    tools.get_by_role("button", name="Viewing spot").click()
+    place(-80, 40)
     expect(page.locator("#same-as-camera")).not_to_be_checked()
     drag("viewing_spot", -100, 60)
+    saved(page)
+    spot = coordinates(page, "viewing-spot")
+    drag("camera", 15, 10)
+    saved(page)
+    assert coordinates(page, "viewing-spot") == spot
     names = ("subject", "camera", "viewing_spot", "bearing", "width")
     positions = {name: centre(pin(name)) for name in names}
     values = {
@@ -209,23 +384,19 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     }
     results = Axe().run(page)
     assert results.violations_count == 0, results.generate_report()
-    save = page.get_by_role("button", name="Save placement").first
-    save.click()
-    expect(page.get_by_text("Placement saved.")).to_be_visible()
     page.reload()
-    zoom_for_editing()
-    canvas.scroll_into_view_if_needed()
+    new_x, new_y = editing_view(page)
     for name, value in values.items():
         assert float(page.locator("#" + name).input_value()) == value
-    new_x, new_y = centre(canvas)
     for name, (old_x, old_y) in positions.items():
         px, py = centre(pin(name))
         assert abs(px - new_x - (old_x - x)) <= 2
         assert abs(py - new_y - (old_y - y)) <= 2
     page.get_by_role("button", name="Clear viewing spot").click()
-    save.click()
+    saved(page)
+    page.reload()
     expect(page.locator("#viewing-spot-lat")).to_be_empty()
-    zoom_for_editing()
+    editing_view(page)
     expect(pin("camera")).to_be_visible(timeout=30_000)
     expect(pin("viewing_spot")).to_have_count(0)
     page.get_by_label("Same as camera").check()
@@ -242,8 +413,10 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     page.get_by_label("Subject longitude").fill("-88.61")
     expect(pin("subject")).to_be_visible()
     page.get_by_role("button", name="Clear viewing spot").click()
-    save.click()
-    expect(page.get_by_text("Placement saved.")).to_be_visible()
+    saved(page)
+    page.reload()
+    assert coordinates(page, "subject") == (40.88, -88.61)
+    expect(page.locator("#camera-lat")).to_be_empty()
     expect(page.get_by_label("Same as camera")).not_to_be_checked()
     page.get_by_label("Camera latitude").fill("40.88")
     page.get_by_label("Camera longitude").fill("-88.625")

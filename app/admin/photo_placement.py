@@ -6,7 +6,7 @@ import math
 import uuid
 
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from geoalchemy2 import WKTElement
 from sqlalchemy import ColumnElement, func, select
 from starlette.exceptions import HTTPException
@@ -165,7 +165,9 @@ async def placement(
     location, form = await _initial(db, photo.id)
     revision: str | None = _revision(photo, form if location is not None else None)
     errors: dict[str, str] = {}
+    headers = {"Cache-Control": PRIVATE_DEFAULT}
     if request.method == "POST":
+        autosave = request.headers.get("Accept") == "application/json"
         data = await request.form()
         form = {k: v.strip() for k, v in data.items() if isinstance(v, str)}
         for key in FLAGS:
@@ -177,9 +179,20 @@ async def placement(
             values = _parse(request, form, errors)
             if not errors:
                 await _save(db, user, photo, location, form, values)
+                if autosave:
+                    # Match a fresh GET, including normalized angles and PostGIS precision.
+                    # Read while we still hold the photo lock.
+                    _, saved = await _initial(db, photo.id)
+                    revision = _revision(photo, saved)
+                    await db.commit()
+                    return JSONResponse({"revision": revision}, headers=headers)
                 flash(request, _("Placement saved."))
                 await db.commit()
                 return RedirectResponse(f"/photos/{photo.id}/placement", status_code=303)
+        if autosave:
+            return JSONResponse(
+                {"errors": errors}, status_code=409 if revision is None else 422, headers=headers
+            )
 
     town, lat, lng = (
         await db.execute(
@@ -191,7 +204,6 @@ async def placement(
         )
     ).one()
     tiles_url = await editor_tiles_url(storage, town)
-    headers = {"Cache-Control": PRIVATE_DEFAULT}
     if tiles_url:
         headers.update(map_page_headers(settings))
     return templates.TemplateResponse(

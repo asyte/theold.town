@@ -981,6 +981,23 @@ article pre {
   margin-block-end: var(--space-2);
 }
 
+.placement-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--color-surface);
+  font-weight: 600;
+}
+
+.placement-save:has(span:not(:empty)) {
+  padding: var(--space-2);
+  border-top: 2px solid var(--color-accent);
+}
+
+.placement-save [role="alert"] {
+  color: var(--color-error);
+}
+
 @media (min-width: 48rem) {
   .placement-overview {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr);
