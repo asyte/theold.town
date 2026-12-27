@@ -709,6 +709,26 @@
   max-width: 100%;
 }
 
+/* Align the New photo explanation with the label, even when it wraps. */
+.form__field:has(> #confirmed-hint) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-2);
+}
+
+.form__field:has(> #confirmed-hint) .checkbox {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-content: end;
+  font-weight: 600;
+}
+
+#confirmed-hint {
+  grid-column: 2;
+  font-size: 0.875rem;
+}
+
 .site-main .photo-original {
   max-width: 100%;
   height: auto;

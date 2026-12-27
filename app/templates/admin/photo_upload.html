@@ -46,7 +46,13 @@
   {{ select("license", _("Creative Commons license"), licenses, value=replace.license if replace else "",
             attrs={"data-default": default_license}) }}
   {% endif %}
+  {% if photo %}
   {{ checkbox("confirmed", _("I have the right to share this photo on The Old Town. This lets The Old Town display it and does not change who owns it or its license."), attrs={"required": true}) }}
+  {% else %}
+  {{ checkbox("confirmed", _("I have the right to share this photo on The Old Town."),
+              hint=_("This lets The Old Town display it and does not change who owns it or its license."),
+              attrs={"required": true}) }}
+  {% endif %}
   <div role="alert" class="flash flash--error" id="upload-error" tabindex="-1"></div>
   {{ button(heading if photo else _("Upload original"), kind="danger" if replace else "primary", attrs={"disabled": true}) }}
   {% if photo %}<a href="/photos/{{ photo.id }}">{{ _("Cancel") }}</a>{% endif %}
