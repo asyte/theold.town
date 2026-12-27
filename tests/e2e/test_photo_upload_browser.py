@@ -26,6 +26,39 @@ def assert_preview_fits_phone(page: Page, selector: str, expected: str) -> None:
     page.set_viewport_size(viewport)
 
 
+def assert_sharing_confirmation(page: Page) -> None:
+    statement = "I have the right to share this photo on The Old Town."
+    explanation = (
+        "This lets The Old Town display it and does not change who owns it or its license."
+    )
+    checkbox = page.get_by_role("checkbox", name=statement, exact=True)
+    expect(checkbox).to_have_accessible_description(explanation)
+    label = page.get_by_text(statement, exact=True)
+    hint = page.get_by_text(explanation, exact=True)
+    color = "el => getComputedStyle(el).color"
+    font_size = "el => parseFloat(getComputedStyle(el).fontSize)"
+    for width in (320, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        line, help_text = label.bounding_box(), hint.bounding_box()
+        assert line and help_text
+        assert abs(line["x"] - help_text["x"]) < 1
+        gap = help_text["y"] - (line["y"] + line["height"])
+        assert 0 <= gap <= 2
+        assert hint.evaluate(font_size) < label.evaluate(font_size)
+        assert help_text["x"] + help_text["width"] <= width
+        assert hint.evaluate("el => el.scrollWidth <= el.clientWidth")
+        line_height = label.evaluate("el => parseFloat(getComputedStyle(el).lineHeight)")
+        assert (line["height"] > line_height + 1) == (width == 320)
+        assert hint.evaluate(color) == page.locator("#image-hint").evaluate(color)
+        assert hint.evaluate(color) != label.evaluate(color)
+
+    page.get_by_role("button", name="Upload original").click()
+    expect(checkbox).to_be_focused()
+    assert checkbox.evaluate("el => el.validity.valueMissing")
+    label.click()
+    expect(checkbox).to_be_checked()
+
+
 def test_upload(page: Page, live_server: str, admin_user: str, database_url: str) -> None:
     async def add(db: AsyncSession) -> None:
         await add_municipality(db, "pontiac")
@@ -55,7 +88,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     message = warning.inner_text()
     results = Axe().run(page)
     assert results.violations_count == 0, results.generate_report()
-    page.get_by_label("I have the right").check()
+    assert_sharing_confirmation(page)
     page.get_by_role("button", name="Upload original").click()
     expect(page.get_by_role("heading", name="Draft photo")).to_be_visible(timeout=20000)
     expect(page.get_by_text(message)).to_be_visible()
