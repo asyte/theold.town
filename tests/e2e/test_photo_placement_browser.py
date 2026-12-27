@@ -1,6 +1,7 @@
 """Place a draft on the Pontiac fixture map and reopen the editor."""
 
-from math import dist
+import re
+from math import dist, radians, sin
 from urllib.parse import parse_qs
 from uuid import UUID
 
@@ -33,6 +34,17 @@ def editing_view(page: Page) -> tuple[float, float]:
 
 def saved(page: Page) -> None:
     expect(page.locator("[data-save-status]")).to_have_text("Placement saved.")
+
+
+def toggle_advanced(page: Page) -> None:
+    page.locator("#placement summary", has_text="Advanced").press("Enter")
+
+
+def check_angle_controls(page: Page) -> None:
+    expect(page.locator("[data-angles]")).to_have_count(0)
+    expect(page.locator(".placement-overview")).not_to_contain_text(
+        re.compile(r"bearing|field of view|°", re.I)
+    )
 
 
 def coordinates(page: Page, point: str) -> tuple[float, float]:
@@ -96,6 +108,7 @@ def test_placement_zoom(signed_in: Page, live_server: str) -> None:
     open_placement(page, live_server)
     expect(page.locator("[data-tools]")).to_be_visible(timeout=30_000)
     page.locator("#same-as-camera").uncheck()
+    toggle_advanced(page)
     # The bearing handle lands on the Subject at zoom 16.
     values = {
         "subject-lat": "40.88",
@@ -150,6 +163,8 @@ def test_placement_zoom(signed_in: Page, live_server: str) -> None:
 
     zoom(16, 5)
     original = cone_radius()
+    zoom(17, 5)
+    assert cone_radius() == pytest.approx(original * 2)
     zoom(15.7, 5)
     assert 0 < cone_radius() < original
     for level in (15.69, 10):
@@ -216,7 +231,8 @@ def test_partial_placement(signed_in: Page, live_server: str, database_url: str)
     assert coordinates(page, "subject") == subject
     assert coordinates(page, "camera") == coordinates(page, "viewing-spot") == camera
     expect(page.locator("#bearing")).to_be_empty()
-    expect(page.locator("#field-of-view")).to_be_empty()
+    expect(page.locator("#bearing")).to_be_hidden()
+    expect(page.locator("#placement [role=alert]")).to_be_empty()
     photo_id = UUID(page.url.split("/")[-2])
 
     async def check_unknown(db: AsyncSession) -> None:
@@ -225,12 +241,18 @@ def test_partial_placement(signed_in: Page, live_server: str, database_url: str)
         assert location.bearing is location.field_of_view is None
 
     run_db(database_url, check_unknown)
+    toggle_advanced(page)
     page.locator("#bearing").fill("25")
     saved(page)
     page.locator("#bearing").clear()
+    toggle_advanced(page)
     saved(page)
+    page.get_by_role("button", name="Save placement").last.click()
+    expect(page.get_by_text("Placement saved.")).to_be_visible()
     page.reload()
+    toggle_advanced(page)
     expect(page.locator("#bearing")).to_be_empty()
+    expect(page.locator("#placement [role=alert]")).to_be_empty()
     run_db(database_url, check_unknown)
     page.get_by_role("button", name="Clear subject").click()
     saved(page)
@@ -274,11 +296,128 @@ def test_retry_placement(signed_in: Page, live_server: str) -> None:
     expect(alert).to_be_empty()
     page.reload()
     assert coordinates(page, "subject") == moved
+    toggle_advanced(page)
     page.locator("#field-of-view").fill("130")
+    toggle_advanced(page)
     expect(alert.get_by_role("link")).to_have_attribute("href", "#field-of-view")
+    expect(page.locator("#field-of-view")).to_be_visible()
+    alert.get_by_role("link").press("Enter")
+    expect(page.locator("#field-of-view")).to_be_focused()
     page.locator("#field-of-view").fill("70")
     saved(page)
     expect(alert).to_be_empty()
+
+
+@pytest.mark.parametrize("width", [None, 75.5])
+def test_advanced_angles(
+    signed_in: Page, live_server: str, database_url: str, width: float | None
+) -> None:
+    page = signed_in
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    open_placement(page, live_server)
+    photo_id = UUID(page.url.split("/")[-2])
+    bearing = page.locator("#bearing")
+    fov = page.locator("#field-of-view")
+    tilt = page.locator("#tilt")
+
+    async def seed_width(db: AsyncSession) -> None:
+        db.add(GeographicLocation(photograph_id=photo_id, field_of_view=width))
+
+    async def check_width(db: AsyncSession) -> None:
+        location = await db.get_one(GeographicLocation, photo_id)
+        assert location.field_of_view == width
+
+    if width is not None:
+        run_db(database_url, seed_width)
+        page.reload()
+    expect(bearing).to_be_hidden()
+    expect(tilt).to_be_hidden()
+    expect(fov).to_be_hidden()
+    check_angle_controls(page)
+    toggle_advanced(page)
+    page.keyboard.press("Tab")
+    expect(bearing).to_be_focused()
+    expect(bearing).to_be_empty()
+    page.keyboard.press("Tab")
+    expect(fov).to_be_focused()
+    expect(fov).to_have_value("" if width is None else str(width))
+    page.keyboard.press("Tab")
+    expect(tilt).to_be_focused()
+    assert float(tilt.input_value()) == 0
+    check_angle_controls(page)
+    toggle_advanced(page)
+
+    x, y = editing_view(page)
+    # Place the Subject just inside the extended cone's 130 px radius.
+    for dx in (126, -80):
+        page.mouse.move(x + dx, y)
+        page.mouse.click(x + dx, y)
+    saved(page)
+    for pin, dx in (("camera", 0), ("bearing", 195)):
+        page.mouse.move(*centre(page.locator(f'[data-pin="{pin}"]')))
+        page.mouse.down()
+        page.mouse.move(x + dx, y, steps=10)
+        page.mouse.up()
+        saved(page)
+    run_db(database_url, check_width)
+    expect(bearing).to_be_hidden()
+    check_angle_controls(page)
+    camera = centre(page.locator('[data-pin="camera"]'))
+    for name, radius in (("bearing", 195), ("width", 130)):
+        handle = centre(page.locator(f'[data-pin="{name}"]'))
+        assert dist(camera, handle) == pytest.approx(radius, abs=2)
+    # Facing east, the rendered wedge should reach the width handle's radius.
+    radius, span = page.locator(".view-cone path").evaluate("""path => {
+        const rect = path.getBoundingClientRect();
+        return [rect.width, rect.height];
+    }""")
+    assert radius == pytest.approx(130, abs=2)
+    assert span == pytest.approx(260 * sin(radians((width or 60) / 2)), abs=3)
+    expect(page.locator(".view-cone.is-preview")).to_have_count(int(width is None))
+    subject = page.locator('[data-pin="subject"]')
+    page.evaluate("""() => {
+        placementMap.setCenter([document.getElementById("subject-lng").valueAsNumber,
+                                document.getElementById("subject-lat").valueAsNumber]);
+    }""")
+    for zoom in (16, 16.5, 17, 20, 16):
+        page.evaluate("zoom => { placementMap.setZoom(zoom); }", zoom)
+        assert page.locator(".view-cone path").evaluate(
+            """(path, [x, y]) => path.isPointInFill(
+                new DOMPoint(x, y).matrixTransform(path.getScreenCTM().inverse())
+            )""",
+            centre(subject),
+        ), f"Subject outside the cone at zoom {zoom}"
+    toggle_advanced(page)
+    assert float(bearing.input_value()) == pytest.approx(90, abs=1)
+    expect(fov).to_have_value("" if width is None else str(width))
+    check_angle_controls(page)
+    bearing.fill("20.5")
+    tilt.fill("-5.5")
+    toggle_advanced(page)
+    toggle_advanced(page)
+    expect(bearing).to_have_value("20.5")
+    expect(tilt).to_have_value("-5.5")
+    saved(page)
+    page.get_by_role("button", name="Save placement").last.click()
+    expect(page.get_by_text("Placement saved.")).to_be_visible()
+    run_db(database_url, check_width)
+    page.reload()
+    editing_view(page)
+    expect(bearing).to_be_hidden()
+    expect(tilt).to_be_hidden()
+    expect(fov).to_be_hidden()
+    check_angle_controls(page)
+    toggle_advanced(page)
+    check_angle_controls(page)
+    expect(bearing).to_have_value("20.5")
+    expect(tilt).to_have_value("-5.5")
+
+    # Submit without triggering the debounced autosave.
+    tilt.evaluate("input => { input.value = '91'; input.form.requestSubmit(); }")
+    expect(page.locator("#tilt-error")).to_be_visible()
+    expect(tilt).to_be_visible()
+    page.locator('.error-summary a[href="#tilt"]').press("Enter")
+    expect(tilt).to_be_focused()
 
 
 def test_placement(signed_in: Page, live_server: str) -> None:
@@ -326,6 +465,7 @@ def test_placement(signed_in: Page, live_server: str) -> None:
     assert coordinates(page, "camera") == original == coordinates(page, "viewing-spot")
     expect(page.locator("#bearing")).to_be_empty()
     expect(page.locator("#field-of-view")).to_be_empty()
+    check_angle_controls(page)
     drag("camera", 0, 0)
     status = page.locator("[data-save-status]")
     expect(status).to_contain_text("Saving")
@@ -352,12 +492,14 @@ def test_placement(signed_in: Page, live_server: str) -> None:
         page.locator("#camera-lat").input_value()
     )
     drag("bearing", 120, 0)
+    check_angle_controls(page)
     saved(page)
     assert abs(float(page.locator("#bearing").input_value()) - 90) <= 1
     drag("width", 57, 57)
     assert abs(float(page.locator("#field-of-view").input_value()) - 90) <= 3
     expect(page.locator(".view-cone")).to_be_visible()
-    expect(page.locator("[data-preview]")).to_be_hidden()
+    expect(page.locator(".view-cone.is-preview")).to_have_count(0)
+    check_angle_controls(page)
     tools.get_by_role("button", name="Viewing spot").click()
     place(-80, 40)
     expect(page.locator("#same-as-camera")).not_to_be_checked()
