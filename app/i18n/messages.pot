@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 09:59+0000\n"
+"POT-Creation-Date: 2026-12-27 10:43+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -730,7 +730,7 @@ msgstr ""
 msgid "Enter an accuracy of zero metres or more."
 msgstr ""
 
-#: app/admin/photo_placement.py
+#: app/admin/photo_placement.py app/templates/admin/photo_placement.html
 msgid "Placement saved."
 msgstr ""
 
@@ -2262,12 +2262,29 @@ msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid ""
-"Choose a point and click the map, or drag a marker. Drag the round handle"
-" to turn the camera and the square handle to change the width."
+"Place the subject, then the camera if known. Drag a marker to move it. "
+"Drag the round handle to turn the camera and the square handle to change "
+"the width."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid "Save placement"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Click or tap to place the subject."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Click or tap to place the camera if known."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Click or tap to place the viewing spot."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Drag a marker or choose a point to place."
 msgstr ""
 
 #: app/templates/admin/photo_placement.html
@@ -2357,6 +2374,18 @@ msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid "Direction is estimated"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Saving placement…"
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Placement could not be saved. Your edits are still here."
+msgstr ""
+
+#: app/templates/admin/photo_placement.html
+msgid "Retry"
 msgstr ""
 
 #: app/templates/admin/photo_preview.html

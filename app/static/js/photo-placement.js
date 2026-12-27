@@ -4,6 +4,116 @@ const field = name => form.elements.namedItem(name);
 const same = field("same_as_camera");
 const container = form.querySelector("[data-map]");
 let redraw = () => {};
+let suggestPoint = () => {};
+
+const revision = field("placement_revision");
+const status = form.querySelector("[data-save-status]");
+const error = form.querySelector("[data-save-error]");
+const retry = form.querySelector("[data-retry]");
+const latest = form.querySelector("[data-latest]");
+const queue = [];
+let timer;
+let editing = false;
+let sending = false;
+
+function warn(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+function pending() {
+  if (!revision) return;
+  clearTimeout(timer);
+  editing = true;
+  window.addEventListener("beforeunload", warn);
+  if (status.textContent !== status.dataset.saving) status.textContent = status.dataset.saving;
+  error.replaceChildren();
+  retry.hidden = latest.hidden = true;
+}
+
+function save() {
+  if (!revision) return;
+  pending();
+  if (!form.checkValidity()) {
+    status.textContent = "";
+    error.textContent = form.querySelector(":invalid").validationMessage;
+    return;
+  }
+  editing = false;
+  queue.push(new URLSearchParams(new FormData(form)));
+  if (!sending) sendChanges();
+}
+
+// Capture each completed edit immediately, but use the previous response's
+// revision when sending it. Never write a response back over the live fields.
+async function sendChanges() {
+  sending = true;
+  try {
+    while (queue.length) {
+      const body = queue.shift();
+      body.set("placement_revision", revision.value);
+      const response = await fetch(form.action, {
+        method: "POST", body, redirect: "error", headers: { Accept: "application/json" },
+      });
+      if (response.status === 409) {
+        queue.length = 0;
+        status.textContent = "";
+        error.textContent = error.dataset.conflict;
+        latest.hidden = false;
+        return;
+      }
+      const result = await response.json();
+      if (response.status === 422) {
+        if (queue.length || editing) continue;
+        status.textContent = "";
+        for (const [name, message] of Object.entries(result.errors)) {
+          const link = document.createElement("a");
+          link.href = "#" + field(name).id;
+          link.textContent = message;
+          error.append(link, " ");
+        }
+        return;
+      }
+      if (!response.ok || !result.revision) throw new Error();
+      revision.value = result.revision;
+    }
+    if (!editing) {
+      // A successful correction also resolves errors from a manual submission.
+      document.querySelector(".error-summary")?.remove();
+      for (const input of form.querySelectorAll('[aria-invalid="true"]')) {
+        input.removeAttribute("aria-invalid");
+        const wrapper = input.closest(".form__field");
+        wrapper.classList.remove("form__field--error");
+        wrapper.querySelector(".field-error").remove();
+        const hint = wrapper.querySelector(".form__hint");
+        if (hint) input.setAttribute("aria-describedby", hint.id);
+        else input.removeAttribute("aria-describedby");
+      }
+      status.textContent = status.dataset.saved;
+      window.removeEventListener("beforeunload", warn);
+    }
+  } catch {
+    // Retry from the current form, including any changes made during the request.
+    queue.length = 0;
+    status.textContent = "";
+    error.textContent = error.dataset.failed;
+    retry.hidden = false;
+  } finally {
+    sending = false;
+  }
+}
+
+retry?.addEventListener("click", save);
+form.addEventListener("submit", event => {
+  // A native submission must not race a save with the same revision.
+  if (sending) {
+    event.preventDefault();
+    if (editing) save();
+    return;
+  }
+  clearTimeout(timer);
+  window.removeEventListener("beforeunload", warn);
+});
 
 function point(name) {
   const lat = field(name + "_lat").valueAsNumber;
@@ -26,6 +136,7 @@ function setPoint(name, position) {
 }
 
 form.addEventListener("input", ({ target }) => {
+  if (!target.name) return;
   if (target.name.startsWith("viewing_spot_")) same.checked = false;
   if (same.checked && target === same) copyCamera();
   if (same.checked && target.name.startsWith("camera_")) {
@@ -33,11 +144,22 @@ form.addEventListener("input", ({ target }) => {
     if (!field("camera_lat").value && !field("camera_lng").value) same.checked = false;
   }
   redraw();
+  if (/^(subject|camera)_/.test(target.name)) suggestPoint();
+  if (target.type === "number") {
+    pending();
+    timer = setTimeout(save, 600);
+  } else {
+    save();
+  }
 });
 
 for (const button of form.querySelectorAll("[data-clear]")) {
   button.hidden = false;
-  button.addEventListener("click", () => setPoint(button.dataset.clear, null));
+  button.addEventListener("click", () => {
+    setPoint(button.dataset.clear, null);
+    suggestPoint();
+    save();
+  });
 }
 
 const radians = Math.PI / 180;
@@ -48,6 +170,7 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
   map.setMaxPitch(0);
   map.setMaxZoom(20);
   const tools = form.querySelectorAll("[data-place]");
+  const prompt = form.querySelector("[data-prompt]");
   let active;
   function choose(name) {
     active = name;
@@ -55,7 +178,13 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
       button.setAttribute("aria-pressed", String(name === button.dataset.place));
     }
     map.getCanvas().style.cursor = active ? "crosshair" : "";
+    prompt.textContent = prompt.getAttribute("data-" + (name || "idle").replace("_", "-"));
   }
+  suggestPoint = () => {
+    if (!point("subject")) choose("subject");
+    else if (!point("camera")) choose("camera");
+    else choose(null);
+  };
   for (const button of tools) {
     const name = button.dataset.place;
     button.addEventListener("click", () => choose(active === name ? null : name));
@@ -63,9 +192,10 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
   map.on("click", event => {
     if (!active || event.originalEvent.target.closest(".maplibregl-marker")) return;
     setPoint(active, event.lngLat);
-    choose(null);
+    suggestPoint();
+    save();
   });
-  choose(null);
+  suggestPoint();
 
   const markers = new Map();
   function marker(name, position, drag) {
@@ -82,8 +212,12 @@ container?.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
       element.setAttribute("aria-hidden", "true");
       pin = new maplibregl.Marker({ element, draggable: true })
         .setLngLat(position).addTo(map);
+      pin.on("dragstart", pending);
       pin.on("drag", () => drag(pin.getLngLat()));
-      pin.on("dragend", redraw);
+      pin.on("dragend", () => {
+        redraw();
+        save();
+      });
       markers.set(name, pin);
     } else {
       pin.setLngLat(position);

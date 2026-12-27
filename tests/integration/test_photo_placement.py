@@ -40,6 +40,53 @@ def same_as_camera_checked(html: str) -> bool:
     return "checked" in checkbox
 
 
+async def test_autosave_revisions_and_history(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    initial = revision(await client.get(path))
+
+    async def post(token: str, **fields: str) -> Response:
+        response = await client.post(
+            path,
+            data={"placement_revision": token, **SUBJECT, **fields},
+            headers={"Accept": "application/json"},
+        )
+        assert response.headers["cache-control"] == "private, no-store"
+        return response
+
+    first = await post(initial, same_as_camera="1")
+    token = first.json()["revision"]
+    assert token == revision(await client.get(path)) != initial
+    location = await db_session.get_one(GeographicLocation, photo.id)
+    assert location.subject is not None and location.camera is None
+    assert (await post(initial, **CAMERA)).status_code == 409
+    invalid = await post(token, camera_lat="42")
+    assert invalid.status_code == 422 and "camera_lng" in invalid.json()["errors"]
+
+    second = await post(token, **CAMERA, same_as_camera="1", direction_is_estimate="1")
+    assert location.camera is not None and location.camera == location.viewing_spot
+    assert location.direction_is_estimate and not location.ar_ready
+    assert location.bearing is location.field_of_view is None
+    third = await post(second.json()["revision"], **CAMERA, bearing="-90", field_of_view="75")
+    assert location.ar_ready and location.bearing == 270
+    page = await client.get(path)
+    assert third.json()["revision"] == revision(page)
+    assert ">Placement saved.</p>" not in page.text
+    cleared = await post(third.json()["revision"], **CAMERA, bearing="", field_of_view="75")
+    assert cleared.status_code == 200 and not location.ar_ready
+    assert location.bearing is None and location.field_of_view == 75
+    assert (
+        await db_session.scalar(
+            select(func.count())
+            .select_from(ActivityEntry)
+            .filter_by(entity_type="geographic_location")
+        )
+        == 4
+    )
+
+
 async def test_first_placement_requires_current_revision(
     client: AsyncClient, draft: Draft, db_session: AsyncSession
 ) -> None:
