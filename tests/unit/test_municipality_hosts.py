@@ -4,11 +4,14 @@ tests/integration/test_municipalities.py."""
 
 import time
 import uuid
+from dataclasses import replace
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from i18nsupport import pseudo, write_catalogs
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hosts
@@ -84,6 +87,64 @@ def test_a_published_municipality_is_shown(lookups: Lookups, client: TestClient)
     assert (response.status_code, heading(response.text)) == (200, "Pontiac")
     assert "preview-notice" not in response.text
     assert "X-Robots-Tag" not in response.headers
+
+
+def test_town_languages_and_cookies(lookups: Lookups, tmp_path: Path) -> None:
+    catalogs = write_catalogs(tmp_path, {"fr": True, "es": True, "de": False})
+    town = pontiac(MunicipalityStatus.PUBLISHED).municipality
+    assert town
+    lookups.found["pontiac"] = HostLookup(
+        replace(town, languages=("en", "fr", "de"), default_language="fr")
+    )
+    client = TestClient(create_app(catalogs=catalogs), base_url=TOWN, follow_redirects=False)
+    for headers in ({}, {"Cookie": "lang=es", "Accept-Language": "en"}):
+        page = client.get("/", headers=headers)
+        assert "set-cookie" not in page.headers
+        assert '<html lang="fr"' in page.text and pseudo("Photo map") in page.text
+        header, rest = page.text.split("</header>")
+        assert "language-switcher" not in rest
+        assert header.count("<option ") == 2
+        assert '<option value="en"' in header
+        assert '<option value="fr" lang="fr" selected>' in header
+    assert '<html lang="en"' in client.get("/", headers={"Accept-Language": "en-US"}).text
+    for unsupported in ("es", "de"):
+        assert "set-cookie" not in client.post("/language", data={"lang": unsupported}).headers
+    choice = client.post("/language", data={"lang": "en"})
+    assert list(choice.cookies) == ["lang"]
+    assert "set-cookie" not in client.post("/language", data={"lang": "en"}).headers
+    assert '<html lang="en"' in client.get("/").text
+
+
+def test_preview_navigation(lookups: Lookups, settings: Settings, tmp_path: Path) -> None:
+    town = pontiac(MunicipalityStatus.DRAFT).municipality
+    assert town
+    lookups.found["pontiac"] = HostLookup(replace(town, languages=("en", "fr")))
+    app = create_app(settings, write_catalogs(tmp_path, {"fr": True}))
+    client = TestClient(app, base_url=TOWN, follow_redirects=False)
+    query = "?preview=" + preview_token(town.id, settings)
+    page = client.get("/" + query)
+    assert "set-cookie" not in page.headers
+    assert f'href="/{query}#map"' in page.text and f'href="/{query}#search"' in page.text
+    assert f'<link rel="canonical" href="{TOWN}/">' in page.text
+    assert f'action="/language{query}"' in page.text
+    assert f'name="next" value="/{query}"' in page.text
+    assert client.post("/language", data={"lang": "fr"}).status_code == 404
+    change = client.post("/language" + query, data={"lang": "fr", "next": "/" + query})
+    assert change.headers["location"] == "/" + query
+    assert change.headers["cache-control"] == "no-store"
+    assert change.headers["x-robots-tag"] == "noindex"
+    for kind in ("privacy", "terms", "cookies", "copyright", "accessibility"):
+        path = f"/policies/{kind}"
+        assert f'href="{path}{query}"' in page.text
+        assert client.get(path).status_code == 404
+        policy = client.get(path + query)
+        assert policy.status_code == 200
+        assert "set-cookie" not in policy.headers
+        assert '<html lang="fr"' in policy.text
+        assert f'<link rel="canonical" href="{TOWN}{path}">' in policy.text
+        assert policy.headers["x-robots-tag"] == "noindex"
+        assert policy.headers["cache-control"] == "no-store"
+        assert f'href="/{query}"' in policy.text
 
 
 def test_a_draft_is_not_found(lookups: Lookups, client: TestClient) -> None:

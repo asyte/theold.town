@@ -4,11 +4,13 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from i18nsupport import PSEUDO
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import hosts
 from app.hosts import HostedMunicipality, HostLookup
-from app.models.municipality import MunicipalityStatus
+from app.models.municipality import Municipality, MunicipalityStatus
+from app.public import routes
 
 
 def published(subdomain: str) -> HostLookup:
@@ -19,7 +21,7 @@ def published(subdomain: str) -> HostLookup:
             name=subdomain,
             subdomain=subdomain,
             status=MunicipalityStatus.PUBLISHED,
-            languages=("en",),
+            languages=("en", PSEUDO),
             default_language="en",
             storage_key=subdomain,
         )
@@ -36,5 +38,9 @@ def every_subdomain_is_published(monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     async def lookup(_db: AsyncSession, subdomain: str) -> HostLookup:
         return published(subdomain)
 
+    async def details(_db: AsyncSession, town: HostedMunicipality) -> Municipality:
+        return Municipality(id=town.id, description="", state_or_region="")
+
+    monkeypatch.setattr(routes, "home_details", details)
     monkeypatch.setattr(hosts, "look_up_host", lookup)
     yield

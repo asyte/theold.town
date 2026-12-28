@@ -26,7 +26,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.auth.public import PUBLIC
-from app.hosts import SiteKind, site_route
+from app.hosts import HostedMunicipality, SiteKind, preview_headers, site_route
 from app.i18n.catalogs import SOURCE_LANGUAGE, Catalogs, Language
 from app.i18n.negotiation import select_language
 
@@ -37,15 +37,38 @@ MAX_FORM_BYTES = 4096
 _NULL_TRANSLATIONS = NullTranslations()
 
 
-def allowed_languages(catalogs: Catalogs, scope: Scope) -> list[Language]:
-    """The languages a request may be served in. Every complete language for now;
-    M2.001 narrows this to the municipality's languages."""
-    return catalogs.complete
+def allowed_languages(catalogs: Catalogs, town: HostedMunicipality | None) -> list[Language]:
+    """Only offer complete translations, even if a catalog has since been withdrawn."""
+    if town is None:
+        return catalogs.complete
+    allowed = [language for language in catalogs.complete if language.code in town.languages]
+    return allowed or [catalogs.languages[SOURCE_LANGUAGE]]
+
+
+def _set_locale(scope: Scope, catalogs: Catalogs, town: HostedMunicipality | None = None) -> None:
+    headers = Headers(scope=scope)
+    allowed = allowed_languages(catalogs, town)
+    by_code = {language.code: language for language in allowed}
+    default = town.default_language if town else SOURCE_LANGUAGE
+    cookie = _cookie(headers, LANG_COOKIE)
+    # With a saved choice, a town uses that language or its own default.
+    accept = None if town and cookie else headers.get("accept-language")
+    code = select_language(
+        cookie, accept, list(by_code), default if default in by_code else allowed[0].code
+    )
+    state = scope.setdefault("state", {})
+    state["language"] = by_code[code]
+    state["languages"] = allowed
+    state["translations"] = catalogs.translations(code)
+
+
+async def municipality_locale(request: Request) -> None:
+    """Narrow the page and switcher after resolve_municipality has checked access."""
+    _set_locale(request.scope, request.app.state.catalogs, request.state.municipality)
 
 
 class LocaleMiddleware:
-    """Choose each request's language. Runs after `HostMiddleware`, so the site is
-    known when M2.001 needs it."""
+    """Choose an initial language, including for errors before a town is resolved."""
 
     def __init__(self, app: ASGIApp, catalogs: Catalogs) -> None:
         self.app = app
@@ -56,20 +79,7 @@ class LocaleMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = Headers(scope=scope)
-        allowed = allowed_languages(self.catalogs, scope)
-        by_code = {language.code: language for language in allowed}
-        default = by_code.get(SOURCE_LANGUAGE, allowed[0])
-        code = select_language(
-            _cookie(headers, LANG_COOKIE),
-            headers.get("accept-language"),
-            list(by_code),
-            default.code,
-        )
-        state = scope.setdefault("state", {})
-        state["language"] = by_code[code]
-        state["languages"] = allowed
-        state["translations"] = self.catalogs.translations(code)
+        _set_locale(scope, self.catalogs)
 
         async def send_with_vary(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -112,7 +122,7 @@ def current_language(request: Request) -> str:
 # --- Changing language ------------------------------------------------------------
 
 router = APIRouter(
-    route_class=site_route(SiteKind.APEX, SiteKind.ADMIN, SiteKind.MUNICIPALITY),
+    route_class=site_route(SiteKind.APEX, SiteKind.ADMIN),
     include_in_schema=False,
     dependencies=[PUBLIC],  # the sign-in page has the switcher too
 )
@@ -142,13 +152,15 @@ async def change_language(request: Request) -> Response:
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > MAX_FORM_BYTES:
-            return Response(status_code=413)
+            return Response(status_code=413, headers=preview_headers(request))
         body.extend(chunk)
     fields = parse_qs(body.decode("utf-8", "replace"))
     chosen = fields.get("lang", [""])[0]
-    response = RedirectResponse(safe_next(fields.get("next", [None])[0]), status_code=303)
+    response = RedirectResponse(
+        safe_next(fields.get("next", [None])[0]), status_code=303, headers=preview_headers(request)
+    )
     allowed = {language.code for language in getattr(request.state, "languages", [])}
-    if chosen in allowed:
+    if chosen in allowed and chosen != _cookie(request.headers, LANG_COOKIE):
         response.set_cookie(
             LANG_COOKIE,
             chosen,

@@ -42,6 +42,8 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 
 Then open <http://localhost> (homepage), <http://admin.localhost> (admin panel) or <http://pontiac.localhost> (a municipality). With `DEV_PORT=8000` in `.env`, add `:8000` to each URL.
 
+The public footer links to the GitHub tree for the commit identified by `git rev-parse --verify HEAD` at startup. Deploy a clean, published commit and restart the app after updating it. For a fork, a modified build or an installation without Git, set `SOURCE_CODE_URL` to a public copy of the exact source you run.
+
 ## Maps
 
 See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and workers use the newest online build by default. Set `BASEMAP_LOCAL_FILE` to the absolute path of a saved `YYYYMMDD.pmtiles` build and restart workers to use it offline. An explicit `--source PATH_OR_URL` takes precedence for one command.

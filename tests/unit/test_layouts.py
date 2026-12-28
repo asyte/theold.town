@@ -1,5 +1,6 @@
 """Base layouts and error pages (app/templates/, app/errors.py)."""
 
+import re
 from html.parser import HTMLParser
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.auth.public import PUBLIC
+from app.config import load_settings
 from app.main import create_app
 from app.templating import text_direction
 
@@ -36,6 +38,8 @@ class Page(HTMLParser):
         """Every URL the page loads by itself (not links the visitor follows)."""
         urls = []
         for name, attrs in self.tags:
+            if name == "link" and attrs.get("rel") == "canonical":
+                continue  # metadata, never fetched
             if name in ("link", "script", "img", "iframe", "source") and (
                 url := attrs.get("href") or attrs.get("src")
             ):
@@ -135,6 +139,20 @@ def test_unknown_host_gets_the_public_404_page(client: TestClient) -> None:
     response = client.get("/", headers={"Host": "example.com"})
     assert response.status_code == 404
     assert "<h1>Page not found</h1>" in response.text
+
+
+def test_public_footer_links_to_a_revision_or_configured_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    host = "http://pontiac.theold.town:8000/"
+    page = TestClient(create_app()).get(host)
+    assert re.search(r'href="https://github\.com/asyte/theold\.town/tree/[0-9a-f]{40}"', page.text)
+    assert 'href="http://theold.town:8000/#about"' in page.text
+    assert 'href="https://www.openstreetmap.org/copyright"' in page.text
+    source = "https://example.org/releases/42.tar.gz"
+    monkeypatch.setenv("SOURCE_CODE_URL", source)
+    custom = TestClient(create_app(load_settings(env_file=None))).get(host)
+    assert f'href="{source}"' in custom.text
 
 
 def test_other_http_errors_keep_the_default_answer(client: TestClient) -> None:

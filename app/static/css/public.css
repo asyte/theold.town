@@ -1,0 +1,141 @@
+/* Public sites share the paper, ink and typography of base.css. */
+.layout-public .site-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.town-name {
+  font: 600 1rem var(--font-body);
+  padding-inline-start: var(--space-3);
+  margin-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.layout-public .site-nav {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+
+.site-header .language-switcher {
+  margin: 0;
+  min-width: 0;
+}
+
+.language-switcher select {
+  max-width: 100%;
+}
+
+.layout-public .site-main {
+  padding-block: clamp(1rem, 3vw, 2.5rem);
+}
+
+.site-main > .map-layout {
+  display: grid;
+  gap: var(--space-4);
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.photo-map {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  height: 45vh;
+  background-color: #e6eee8;
+  background-image:
+    linear-gradient(#3556470c 1px, transparent 1px),
+    linear-gradient(90deg, #3556470c 1px, transparent 1px);
+  background-size: 2rem 2rem;
+  color: #284d43;
+  border-color: #8ba499;
+  border-radius: 0.5rem;
+}
+
+.photo-map p {
+  font: 700 2rem/1.25 var(--font-heading);
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.photo-panel h1 {
+  margin-block-start: 0;
+}
+
+.region {
+  margin-block-end: var(--space-1);
+  font-size: 0.8125rem;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-link);
+}
+
+.town-description {
+  white-space: pre-line;
+}
+
+.photo-panel figure {
+  margin: var(--space-4) 0;
+}
+
+.photo-panel img {
+  display: block;
+  border-radius: 0.25rem;
+}
+
+.photo-panel figcaption {
+  margin-block-start: var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.photo-panel figcaption strong {
+  display: block;
+  color: var(--color-text);
+}
+
+#search {
+  border-block-start: 1px solid var(--color-border);
+  margin-block-start: var(--space-4);
+}
+
+#search h2 {
+  margin-block: var(--space-3) var(--space-2);
+  font-size: 1.375rem;
+}
+
+#search p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  padding: 0;
+}
+
+.footer-links a {
+  display: inline-block;
+  min-height: 1.5rem;
+}
+
+@media (min-width: 56rem) {
+  .site-main > .map-layout {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: var(--space-5);
+  }
+
+  .photo-map {
+    height: clamp(26rem, 65vh, 44rem);
+  }
+
+  .map-credit {
+    margin-inline-start: auto;
+  }
+}

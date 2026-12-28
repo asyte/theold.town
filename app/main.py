@@ -32,6 +32,7 @@ from app.i18n import web as i18n_web
 from app.logs import RequestLogMiddleware, configure_logging
 from app.proxy import ProxyHeadersMiddleware
 from app.public import routes as public_routes
+from app.public.source import checkout_source_url
 from app.security_headers import SecurityHeadersMiddleware
 from app.storage import close_storages
 from app.storage import web as storage_web
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
         app.dependency_overrides[get_settings] = lambda: settings
     configure_logging(settings)
     app.state.settings = settings
+    app.state.source_code_url = str(settings.source_code_url or checkout_source_url())
     if catalogs is None:
         catalogs = Catalogs()
     app.state.catalogs = catalogs
@@ -111,8 +113,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
     # The last added runs first: proxy headers, then the request log (request ID,
     # access line, 500 page; it sees the visitor's address and host), then security
     # headers (so they are on every response, the 400 for a bad Host included), then
-    # the site, then the page's language (which M2.001 narrows to the site's
-    # languages), then, on the admin host only, the CSRF check and session cookies.
+    # the site, then the initial language, then the admin CSRF check and session cookies.
     geometry_bytes = admin_municipalities.MAX_ENCODED_OUTLINE_BYTES
     app.add_middleware(
         AuthMiddleware,

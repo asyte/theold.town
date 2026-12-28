@@ -1,24 +1,47 @@
-{#- Layout for the public sites: the homepage and each municipality's site.
-M2.001 fills in the header (municipality name, search, the language switcher moved
-up from the footer) and the footer (policy pages, source code, map attribution).
-
-A draft municipality's site shown through a preview link (app/hosts.py) says so
-above the content. -#}
 {% extends "base.html" %}
+{% set town = request.state.municipality %}
+{% set preview_query = query_url(preview=request.query_params.preview) if request.state.preview else "" %}
+{% block head %}
+<link rel="stylesheet" href="{{ static_url('css/public.css') }}">
+{% if not status_code %}
+<meta name="description" content="{% block description %}{{ _('The Old Town: historical photographs, placed on the map.') }}{% endblock %}">
+<link rel="canonical" href="{{ request.url.replace(query='') }}">
+{% endif %}
+{% endblock %}
 {% block body_class %}layout-public{% endblock %}
 {% block brand %}
-<a class="site-brand" href="/">The Old Town</a>
+<a class="site-brand" href="/{{ preview_query }}">
+  <img src="{{ static_url('img/favicon.svg') }}" width="32" height="32" alt="">
+  <span>The Old Town</span>
+  {% if town %}<span class="town-name">{{ town.name }}</span>{% endif %}
+</a>
 {% endblock %}
 {% block nav %}
 <ul class="site-nav__list">
+  {% if town %}
+  <li><a href="/{{ preview_query }}#map">{{ _("Map") }}</a></li>
+  <li><a href="/{{ preview_query }}#search">{{ _("Search") }}</a></li>
+  {% else %}
   <li><a href="/">{{ _("Home") }}</a></li>
+  {% endif %}
 </ul>
 {% endblock %}
+{% block header_language %}{% include "components/language_switcher.html" %}{% endblock %}
+{% block footer_language %}{% endblock %}
 {% block messages %}
 {% if request.state.preview %}
 <p class="preview-notice" role="status">{{ _("Preview: this site is a draft, and the public cannot see it yet.") }}</p>
 {% endif %}
 {% endblock %}
 {% block footer %}
-<p>{{ _("The Old Town: historical photographs, placed on the map.") }}</p>
+<ul class="footer-links">
+  {% for kind, label in policies.items() %}
+  <li><a href="/policies/{{ kind }}{{ preview_query }}">{{ _(label) }}</a></li>
+  {% endfor %}
+</ul>
+<div class="footer-links">
+  <a href="{{ request.url.replace(hostname=request.app.state.settings.base_domain, path='/', query='', fragment='about') }}">{{ _("About The Old Town") }}</a>
+  <a href="{{ request.app.state.source_code_url }}">{{ _("Source code") }}</a>
+  <a class="map-credit" href="https://www.openstreetmap.org/copyright">{{ _("© OpenStreetMap contributors") }}</a>
+</div>
 {% endblock %}

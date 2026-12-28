@@ -5,7 +5,7 @@ the `lang` cookie and comes back to this page. On the admin host the post needs
 the CSRF token (csrf_field, empty on the public sites). Each option is named in its own
 language and marked with `lang`, so screen readers pronounce it correctly. -#}
 {% if languages|length > 1 %}
-<form class="language-switcher" method="post" action="/language">
+<form class="language-switcher" method="post" action="/language{{ preview_query|default('') }}">
   {{ csrf_field() }}
   <label for="language-switcher-lang">{{ _("Language") }}</label>
   <select id="language-switcher-lang" name="lang">
