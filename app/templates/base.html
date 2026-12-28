@@ -33,6 +33,7 @@ Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
       <nav class="site-nav" aria-label="{{ _('Main') }}">
         {% block nav %}{% endblock %}
       </nav>
+      {% block header_language %}{% endblock %}
     </div>
   </header>
   <main id="main" class="container site-main" tabindex="-1">
@@ -42,7 +43,7 @@ Every visible string is marked for translation: {{ _("...") }} or {% trans %}.
   <footer class="site-footer">
     <div class="container">
       {% block footer %}{% endblock %}
-      {% include "components/language_switcher.html" %}
+      {% block footer_language %}{% include "components/language_switcher.html" %}{% endblock %}
     </div>
   </footer>
   {% block scripts %}{% endblock %}

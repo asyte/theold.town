@@ -47,6 +47,7 @@ from app.admin.nav import nav_items
 from app.auth.csrf import csrf_field
 from app.hosts import SiteKind
 from app.i18n.web import current_language, translations
+from app.public import POLICIES
 
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
@@ -182,6 +183,7 @@ def _environment() -> Environment:
     env.globals["csrf_field"] = _csrf_field
     env.globals["nav_items"] = nav_items
     env.globals["query_url"] = query_url
+    env.globals["policies"] = POLICIES
     return env
 
 

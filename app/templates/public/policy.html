@@ -1,0 +1,7 @@
+{% extends "public/base.html" %}
+{% block title %}{{ title }} – {% if town %}{{ town.name }} – {% endif %}The Old Town{% endblock %}
+{% block description %}{{ _("%(policy)s for The Old Town", policy=title) }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ _("This policy has not been published yet.") }}</p>
+{% endblock %}

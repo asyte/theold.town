@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import (
+    AnyHttpUrl,
     Field,
     SecretStr,
     ValidationError,
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
     # --- Sites -------------------------------------------------------------
     base_domain: str = "theold.town"
     admin_subdomain: str = "admin"
+    source_code_url: AnyHttpUrl | None = None
     # Addresses whose X-Forwarded-* headers are believed: the reverse proxy.
     forwarded_allow_ips: str = "127.0.0.1"
 

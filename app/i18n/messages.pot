@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 11:32+0000\n"
+"POT-Creation-Date: 2026-12-28 12:53+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1021,6 +1021,26 @@ msgstr ""
 msgid "This image could not be read. Check the file and try again."
 msgstr ""
 
+#: app/public/__init__.py
+msgid "Privacy policy"
+msgstr ""
+
+#: app/public/__init__.py
+msgid "Terms of use"
+msgstr ""
+
+#: app/public/__init__.py
+msgid "Cookie notice"
+msgstr ""
+
+#: app/public/__init__.py
+msgid "Copyright and takedown policy"
+msgstr ""
+
+#: app/public/__init__.py
+msgid "Accessibility statement"
+msgstr ""
+
 #: app/templates/base.html
 msgid "Skip to main content"
 msgstr ""
@@ -1428,7 +1448,7 @@ msgid ""
 "Michigan."
 msgstr ""
 
-#: app/templates/admin/municipality_find.html
+#: app/templates/admin/municipality_find.html app/templates/public/base.html
 msgid "Search"
 msgstr ""
 
@@ -2662,6 +2682,14 @@ msgid "Turn the map back to north"
 msgstr ""
 
 #: app/templates/public/base.html
+msgid "The Old Town: historical photographs, placed on the map."
+msgstr ""
+
+#: app/templates/public/base.html
+msgid "Map"
+msgstr ""
+
+#: app/templates/public/base.html
 msgid "Home"
 msgstr ""
 
@@ -2669,8 +2697,16 @@ msgstr ""
 msgid "Preview: this site is a draft, and the public cannot see it yet."
 msgstr ""
 
+#: app/templates/public/base.html app/templates/public/home.html
+msgid "About The Old Town"
+msgstr ""
+
 #: app/templates/public/base.html
-msgid "The Old Town: historical photographs, placed on the map."
+msgid "Source code"
+msgstr ""
+
+#: app/templates/public/base.html
+msgid "© OpenStreetMap contributors"
 msgstr ""
 
 #: app/templates/public/error.html
@@ -2679,8 +2715,29 @@ msgstr ""
 
 #: app/templates/public/home.html
 msgid ""
-"This site is being built. Historical photographs will appear here on a "
-"map."
+"The Old Town puts historical photographs on a map so you can see how a "
+"place looked and stand where each photo was taken."
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Photo map"
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "Historical photographs of %(town)s on a map."
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Coming soon"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Photo search"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "When the map opens, you’ll be able to search by address or photo."
 msgstr ""
 
 #: app/templates/public/photo.html
@@ -2689,4 +2746,13 @@ msgstr ""
 
 #: app/templates/public/photo.html
 msgid "Credit"
+msgstr ""
+
+#: app/templates/public/policy.html
+#, python-format
+msgid "%(policy)s for The Old Town"
+msgstr ""
+
+#: app/templates/public/policy.html
+msgid "This policy has not been published yet."
 msgstr ""

@@ -14,7 +14,7 @@ import pytest_asyncio
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from httpx import ASGITransport, AsyncClient, Response
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.admin import municipalities
@@ -31,8 +31,16 @@ from app.models.municipality import (
     SubdomainRedirect,
     TilesStatus,
 )
-from app.models.photo import Photograph, PhotoStatus
+from app.models.photo import (
+    ArchivalSource,
+    DerivativeStatus,
+    ImageAsset,
+    ImageKind,
+    Photograph,
+    PhotoStatus,
+)
 from app.models.user import User, UserRole
+from app.rights import RightsStatus
 from app.storage import FOLDERS
 
 pytestmark = pytest.mark.asyncio
@@ -964,6 +972,69 @@ async def test_a_new_municipality_takes_over_a_redirected_subdomain(
 
 
 # The public site (app/hosts.py)
+
+
+async def test_public_cover_and_metadata(public: AsyncClient, db_session: AsyncSession) -> None:
+    town = await add_municipality(db_session, "pontiac")
+    town.description = 'Main & "Water" streets'
+    other = await add_municipality(db_session, "other")
+    await publish(db_session, town)
+    source = ArchivalSource(name="City archives", notes="Internal notes")
+    db_session.add(source)
+    await db_session.flush()
+    photo = Photograph(
+        municipality_id=town.id,
+        archival_source_id=source.id,
+        title="The crossroads",
+        alt_text="Two carts on Main Street",
+        credit="A. Smith",
+        rights_status=RightsStatus.PUBLIC_DOMAIN,
+        status=PhotoStatus.PUBLISHED,
+        published_at=utc_now(),
+    )
+    db_session.add(photo)
+    await db_session.flush()
+    town.cover_photo_id = photo.id
+    # Stand in for the worker after publication, without queuing jobs.
+    await db_session.execute(
+        insert(ImageAsset).values(
+            photograph_id=photo.id,
+            kind=ImageKind.ORIGINAL,
+            storage_key="originals/private.webp",
+            received_width=800,
+            received_height=600,
+            stored_width=800,
+            stored_height=600,
+            checksum="a" * 64,
+            file_size=100,
+            mime_type="image/webp",
+            derivative_status=DerivativeStatus.READY,
+            derivative_keys={"400": "web/small.webp", "800": "web/large.webp"},
+        )
+    )
+    await db_session.commit()
+    site = "https://pontiac.theold.town/"
+    page = await public.get(site + "?preview=ignored")
+    assert page.status_code == 200 and "set-cookie" not in page.headers
+    html = page.text
+    assert "<title>Pontiac \u2013 Photo map \u2013 The Old Town</title>" in html
+    assert f'<link rel="canonical" href="{site}">' in html
+    assert '<meta name="description" content="Main &amp; &#34;Water&#34; streets">' in html
+    assert "/media/pontiac/web/small.webp 400w, /media/pontiac/web/large.webp 800w" in html
+    assert 'alt="Two carts on Main Street"' in html
+    assert "City archives" in html and "A. Smith" in html and "Public domain" in html
+    assert "Internal notes" not in html and "originals/" not in html
+    # A stale cover selection must never expose another town's or a hidden photo.
+    for owner, status in [(other.id, PhotoStatus.PUBLISHED), (town.id, PhotoStatus.DRAFT)]:
+        await db_session.execute(
+            update(Photograph)
+            .where(Photograph.id == photo.id)
+            .values(municipality_id=owner, status=status)
+        )
+        await db_session.commit()
+        hidden = await public.get(site)
+        assert hidden.status_code == 200
+        assert "<picture>" not in hidden.text and "The crossroads" not in hidden.text
 
 
 def forget_hosts(client: AsyncClient) -> None:

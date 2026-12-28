@@ -2,8 +2,7 @@
 
 The order is: the visitor's explicit choice (the `lang` cookie), then their
 browser's `Accept-Language` header, then the default. Only allowed languages are
-ever chosen: for now every complete language; M2.001 narrows the list to a
-municipality's languages.
+ever chosen. Municipality pages restrict the list to the site's languages.
 """
 
 from collections.abc import Sequence

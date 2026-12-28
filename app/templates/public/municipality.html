@@ -1,0 +1,38 @@
+{% extends "public/base.html" %}
+{% from "components/picture.html" import picture %}
+{% block title %}{{ town.name }} – {{ _("Photo map") }} – The Old Town{% endblock %}
+{% block description %}{{ details.description or _("Historical photographs of %(town)s on a map.", town=town.name) }}{% endblock %}
+{% block content %}
+<div class="map-layout">
+  <section id="map" class="map photo-map" tabindex="-1" aria-label="{{ _('Photo map') }}">
+    <img src="{{ static_url('img/map-placeholder.svg') }}" width="240" height="144" alt="">
+    <p>{{ _("Photo map") }}</p>
+    <span>{{ _("Coming soon") }}</span>
+  </section>
+  <div class="photo-panel">
+    {% if details.state_or_region %}<p class="region">{{ details.state_or_region }}</p>{% endif %}
+    <h1>{{ town.name }}</h1>
+    {% if details.description %}<p class="town-description">{{ details.description }}</p>{% endif %}
+    {% if cover %}
+      {% set photo, asset, source = cover %}
+      {% if asset.web_widths %}
+      <figure>
+        {{ picture(photo, asset, files, photo.alt_text, "(min-width: 56rem) 22rem, 100vw") }}
+        <figcaption>
+          {% if photo.title %}<strong>{{ photo.title }}</strong>{% endif %}
+          {{ source.name }}{% if source.attribution %} · {{ source.attribution }}{% endif %}
+          {% if photo.credit %} · {{ photo.credit }}{% endif %}
+          {% if photo.rights_status %}
+          · <a href="{{ photo.rights_uri }}">{{ photo.license or _(rights[photo.rights_status]) }}</a>
+          {% endif %}
+        </figcaption>
+      </figure>
+      {% endif %}
+    {% endif %}
+    <section id="search" tabindex="-1" aria-labelledby="search-heading">
+      <h2 id="search-heading">{{ _("Photo search") }}</h2>
+      <p>{{ _("When the map opens, you’ll be able to search by address or photo.") }}</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
