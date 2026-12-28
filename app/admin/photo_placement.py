@@ -48,7 +48,12 @@ async def _initial(
     )
     row = result.mappings().one_or_none()
     if row is None:
-        return None, {"tilt": "0", "same_as_camera": "1"}
+        return None, {
+            "tilt": "0",
+            "same_as_camera": "1",
+            "location_is_estimate": "1",
+            "direction_is_estimate": "1",
+        }
     location = row[GeographicLocation]
     form = {key: str(row[col]) for key, col in coordinates.items() if row[col] is not None}
     for name in NUMBERS:
