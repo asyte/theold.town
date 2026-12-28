@@ -128,6 +128,7 @@ def test_same_named_towns(
     page.get_by_label("I have the right").check()
     page.get_by_role("button", name="Upload original").click()
     page.get_by_role("link", name="Edit photo").click()
+    page.locator("summary").filter(has_text="Municipality").click()
     destination = page.get_by_label("Photo municipality")
     expect(destination).to_have_value(str(michigan))
     destination.select_option(label="Pontiac (pontiac-il)")

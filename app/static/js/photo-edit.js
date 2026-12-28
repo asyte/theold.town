@@ -54,6 +54,7 @@ function startEditor() {
     event.preventDefault();
     const bytes = files.reduce((total, file) => total + file.size, 0);
     if (files.length > 10 || files.some(file => !file.size) || bytes > Number(documents.dataset.limit)) {
+      documents.closest("details").open = true;
       documents.setCustomValidity(documents.dataset.error);
       documents.reportValidity();
       return;

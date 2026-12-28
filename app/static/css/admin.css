@@ -916,22 +916,57 @@
   margin-block: var(--space-3);
 }
 
-.photo-edit h2:first-child {
-  margin-block-start: 0;
-}
-
 .photo-edit .form__field > :is(input, select, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
-.photo-edit details,
+#preview,
 .private-permission,
 #new-source {
   padding: var(--space-3);
   background: var(--color-surface);
   border-inline-start: 3px solid var(--color-accent);
   margin-block-end: var(--space-3);
+}
+
+.photo-section {
+  margin-block-end: var(--space-2);
+  padding-inline: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+.photo-section > summary {
+  margin-inline: calc(-1 * var(--space-3));
+  padding: 0.75rem var(--space-3);
+  color: var(--color-accent);
+}
+
+.photo-section > summary:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
+.photo-section > summary h2 {
+  display: inline;
+  font-size: 1.25rem;
+}
+
+.photo-section__private {
+  display: inline-block;
+  padding-inline: var(--space-2);
+  border-radius: 0.25rem;
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font: 600 0.875rem/1.5 var(--font-body);
+  vertical-align: middle;
+}
+
+.photo-section[open] > summary {
+  margin-block-end: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
 }
 
 .photo-edit summary,

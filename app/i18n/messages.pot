@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 12:46+0000\n"
+"POT-Creation-Date: 2026-12-28 09:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1163,7 +1163,8 @@ msgid "Filter the activity log"
 msgstr ""
 
 #: app/templates/admin/activity.html app/templates/admin/activity_entry.html
-#: app/templates/admin/base.html app/templates/admin/photo_upload.html
+#: app/templates/admin/base.html app/templates/admin/photo_edit.html
+#: app/templates/admin/photo_upload.html
 msgid "Municipality"
 msgstr ""
 
@@ -2021,16 +2022,28 @@ msgstr ""
 msgid "Photo details"
 msgstr ""
 
-#: app/templates/admin/photo_edit.html
-msgid "Date and addresses"
+#: app/templates/admin/photo_edit.html app/templates/admin/photos.html
+msgid "Date"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Source and rights"
+msgid "Addresses"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Photographer and source"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Rights and credit"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
 msgid "Save draft"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Description and alt text"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photos.html
@@ -2520,10 +2533,6 @@ msgstr ""
 
 #: app/templates/admin/photos.html
 msgid "Upload date"
-msgstr ""
-
-#: app/templates/admin/photos.html
-msgid "Date"
 msgstr ""
 
 #: app/templates/admin/photos.html
