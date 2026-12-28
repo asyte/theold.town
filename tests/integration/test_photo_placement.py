@@ -35,9 +35,40 @@ async def save_placement(
     return await client.post(path, data=fields, follow_redirects=follow_redirects)
 
 
-def same_as_camera_checked(html: str) -> bool:
-    checkbox = html.split('name="same_as_camera"', 1)[1].split(">", 1)[0]
+def checked(html: str, name: str) -> bool:
+    checkbox = html.split(f'name="{name}"', 1)[1].split(">", 1)[0]
     return "checked" in checkbox
+
+
+@pytest.mark.parametrize("location_estimated", [True, False])
+@pytest.mark.parametrize("direction_estimated", [True, False])
+async def test_placement_estimates(
+    client: AsyncClient, draft: Draft, location_estimated: bool, direction_estimated: bool
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/placement"
+    page = await client.get(path)
+    assert checked(page.text, "location_is_estimate")
+    assert checked(page.text, "direction_is_estimate")
+
+    fields = {**SUBJECT, **CAMERA, "bearing": "90"}
+    if location_estimated:
+        fields["location_is_estimate"] = "1"
+    if direction_estimated:
+        fields["direction_is_estimate"] = "1"
+
+    invalid = await client.post(
+        path, data={**fields, "placement_revision": revision(page), "camera_lat": ""}
+    )
+    assert invalid.status_code == 422
+    assert checked(invalid.text, "location_is_estimate") == location_estimated
+    assert checked(invalid.text, "direction_is_estimate") == direction_estimated
+
+    retry = await client.post(path, data={**fields, "placement_revision": revision(invalid)})
+    assert retry.status_code == 303
+    reopened = await client.get(path)
+    assert checked(reopened.text, "location_is_estimate") == location_estimated
+    assert checked(reopened.text, "direction_is_estimate") == direction_estimated
 
 
 async def test_autosave_revisions_and_history(
@@ -97,9 +128,13 @@ async def test_first_placement_requires_current_revision(
     assert await db_session.get(GeographicLocation, photo.id) is None
 
     # Saving the defaults still creates a location and invalidates the older tab.
-    assert (
-        await save_placement(client, path, {"same_as_camera": "1", "tilt": "0"})
-    ).status_code == 303
+    defaults = {
+        "same_as_camera": "1",
+        "tilt": "0",
+        "location_is_estimate": "1",
+        "direction_is_estimate": "1",
+    }
+    assert (await save_placement(client, path, defaults)).status_code == 303
     result = await client.post(path, data={"placement_revision": initial, **SUBJECT})
     assert result.status_code == 409
     assert 'value="42.63891234"' in result.text and 'value="-83.291"' in result.text
@@ -218,7 +253,7 @@ async def test_unknowns_and_independent_points(
     assert location.ar_ready and location.bearing == 0 and location.field_of_view == 10
     await save(**SUBJECT, **CAMERA, bearing="0", viewing_spot_lat="", viewing_spot_lng="")
     assert location.viewing_spot is None and location.ar_ready
-    assert not same_as_camera_checked((await client.get(path)).text)
+    assert not checked((await client.get(path)).text, "same_as_camera")
     await save(**SUBJECT, **CAMERA, bearing="")
     assert not location.ar_ready and location.camera is not None
     await save(**SUBJECT, bearing="345", viewing_spot_lat="0", viewing_spot_lng="0")
@@ -231,12 +266,12 @@ async def test_viewing_spot_link_survives_edits(
 ) -> None:
     photo, _ = draft
     path = f"/photos/{photo.id}/placement"
-    assert same_as_camera_checked((await client.get(path)).text)
+    assert checked((await client.get(path)).text, "same_as_camera")
 
     async def save(*, linked: bool, **fields: str) -> GeographicLocation:
         page = await save_placement(client, path, fields, follow_redirects=True)
         assert page.status_code == 200
-        assert same_as_camera_checked(page.text) == linked
+        assert checked(page.text, "same_as_camera") == linked
         return await db_session.get_one(GeographicLocation, photo.id)
 
     blank = {"viewing_spot_lat": "", "viewing_spot_lng": ""}
