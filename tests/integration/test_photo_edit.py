@@ -58,6 +58,119 @@ async def save_draft(
     return await client.post(path, data={**await edit_fields(client, path), **data}, files=files)
 
 
+async def test_autosave_revisions_and_history(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    endpoint = path + "/autosave"
+    initial = await edit_fields(client, path)
+    data = {
+        **initial,
+        "title": "Depot",
+        "source": "new",
+        "source_key": str(uuid.uuid4()),
+        "source_name": "Museum",
+        "basis": "permission_granted",
+        "granted_by": "Private name",
+        "notes": "Private grant",
+    }
+    saved = await client.post(endpoint, data=data)
+    assert saved.status_code == 200 and saved.headers["cache-control"] == "private, no-store"
+    assert "Private" not in saved.text
+    assert saved.json() == {"revision": (await edit_fields(client, path))["edit_revision"]}
+    source_id = photo.archival_source_id
+    assert source_id and photo.title == "Depot"
+    data.update(edit_revision=saved.json()["revision"], source_identifier="A1")
+    updated = await client.post(endpoint, data=data)
+    assert updated.status_code == 200
+    assert updated.json() != saved.json()
+    stale = await client.post(endpoint, data={**data, "title": "Stale"})
+    assert stale.status_code == 409 and "revision" not in stale.json()
+    data.update(edit_revision=updated.json()["revision"], notes="Private correction")
+    result = await client.post(endpoint, data=data)
+    assert result.status_code == 200 and result.json() != updated.json()
+    data.update(edit_revision=result.json()["revision"], title="")
+    invalid = await client.post(endpoint, data={**data, "date_mode": "year", "date_start": "1"})
+    assert invalid.status_code == 422 and "date_start" in invalid.json()["errors"]
+    assert photo.title == "Depot"
+    cleared = await client.post(endpoint, data=data)
+    assert cleared.status_code == 200 and photo.title is None
+    data.update(edit_revision=cleared.json()["revision"])
+    assert (await client.post(path, data=data)).status_code == 303
+    source = (await db_session.scalars(select(ArchivalSource))).one()
+    assert source.id == source_id == photo.archival_source_id and source.identifier == "A1"
+    assert photo.use_permission.notes == "Private correction"
+    entries = list(await db_session.scalars(select(ActivityEntry)))
+    assert all(e.actor_id == photo.created_by for e in entries)
+    assert "Private" not in str([(e.before, e.after) for e in entries])
+    assert [e.after for e in entries if e.entity_id == source.id and e.before] == [
+        {"identifier": "A1"}
+    ]
+    assert [
+        e.after
+        for e in entries
+        if e.entity_id == photo.id
+        and e.entity_type == "photograph"
+        and e.before == {"title": "Depot"}
+    ] == [{"title": None}]
+
+
+async def test_autosave_cannot_rewrite_a_source_another_photo_has_adopted(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    data = {
+        **await edit_fields(client, path),
+        "source": "new",
+        "source_key": str(uuid.uuid4()),
+        "source_name": "Library",
+    }
+    saved = await client.post(path + "/autosave", data=data)
+    data.update(edit_revision=saved.json()["revision"])
+    source = (await db_session.scalars(select(ArchivalSource))).one()
+    db_session.add(Photograph(municipality_id=TOWN, archival_source_id=source.id))
+    await db_session.commit()
+
+    data.update(title="Station")
+    edited = await client.post(path + "/autosave", data=data)
+    assert edited.status_code == 200
+    data.update(edit_revision=edited.json()["revision"], source_name="Other library")
+    assert (await client.post(path + "/autosave", data=data)).status_code == 409
+    await db_session.refresh(source)
+    assert source.name == "Library"
+
+
+async def test_autosave_access_and_explicit_actions(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    endpoint = path + "/autosave"
+    other = await add_municipality(db_session, "dwight")
+    evidence = {"documents": ("grant.txt", b"grant")}
+    assert (await save_draft(client, path, {}, files=evidence)).status_code == 303
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    data = {**await edit_fields(client, path), "title": "Depot"}
+    for key, value in (("municipality_id", str(other.id)), ("remove_document", str(doc.id))):
+        assert (await client.post(endpoint, data={**data, key: value})).status_code == 400
+    assert (await client.post(endpoint, data=data, files=evidence)).status_code == 400
+    assert photo.title is None and photo.municipality_id == TOWN
+    assert (await db_session.scalars(select(PermissionDocument))).one().id == doc.id
+    user = (await db_session.scalars(select(User))).one()
+    user.role, user.municipality_id = UserRole.REPRESENTATIVE, other.id
+    await db_session.commit()
+    assert (await client.post(endpoint, data=data)).status_code == 404
+    user.municipality_id = TOWN
+    await db_session.commit()
+    assert (await client.post(endpoint, data={**data, "status": "published"})).status_code == 200
+    assert photo.title == "Depot" and photo.status == PhotoStatus.DRAFT
+    photo.status = PhotoStatus.ARCHIVED
+    await db_session.commit()
+    assert (await client.post(endpoint, data=data)).status_code == 404
+
+
 @pytest.mark.parametrize("intervening", ["search", "thumbnail", "redirect"])
 async def test_draft_confirmation_survives_background_get(
     client: AsyncClient, draft: Draft, intervening: str

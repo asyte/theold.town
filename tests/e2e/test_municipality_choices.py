@@ -132,7 +132,7 @@ def test_same_named_towns(
     destination = page.get_by_label("Photo municipality")
     expect(destination).to_have_value(str(michigan))
     destination.select_option(label="Pontiac (pontiac-il)")
-    page.get_by_role("button", name="Save draft").last.click()
+    page.get_by_role("button", name="Transfer photo").click()
     expect(page.get_by_text("Draft saved.")).to_be_visible()
     expect(destination).to_have_value(str(illinois))
 

@@ -125,7 +125,6 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     page.get_by_role("link", name="Edit photo").click()
     older = page.context.new_page()
     older.goto(page.url)
-    older.get_by_label("Title", exact=True).fill("Unsaved station title")
     older.locator("summary").filter(has_text="Permission").click()
     older.get_by_label("Permission documents").set_input_files(
         {"name": "old.txt", "mimeType": "text/plain", "buffer": b"Older letter"}
@@ -153,7 +152,7 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     page.get_by_label("Permission documents").set_input_files(
         {"name": "letter.txt", "mimeType": "text/plain", "buffer": b"Granted"}
     )
-    save = page.get_by_role("button", name="Save draft").last
+    save = page.get_by_role("button", name="Apply document changes")
     save.click()
     expect(page.locator(".error-summary")).to_be_focused()
     expect(page.get_by_label("End of range")).to_be_visible()
@@ -166,10 +165,13 @@ def test_upload(page: Page, live_server: str, admin_user: str, database_url: str
     expect(page.get_by_text("Draft saved.")).to_be_visible()
     page.locator("summary").filter(has_text="Permission").click()
     expect(page.get_by_role("link", name="Download letter.txt")).to_be_visible()
-    older.get_by_role("button", name="Save draft").last.click()
+    # Keep the old revision, but don't autosave its title before the first tab.
+    older.get_by_label("Title", exact=True).fill("Unsaved station title")
+    older.get_by_role("button", name="Apply document changes").click()
     expect(older.locator(".error-summary")).to_be_focused()
     expect(older.get_by_label("Title", exact=True)).to_have_value("Unsaved station title")
-    expect(older.get_by_role("button", name="Save draft")).to_have_count(0)
+    expect(older.get_by_role("button", name="Apply document changes")).to_have_count(0)
+    older.once("dialog", lambda dialog: dialog.accept())
     older.get_by_role("link", name="Open the latest draft").click()
     expect(older.get_by_label("Title", exact=True)).to_have_value("The old station")
     older.locator("summary").filter(has_text="Permission").click()

@@ -921,6 +921,23 @@
   max-width: 100%;
 }
 
+/* Reserve a line below the links so the fields stay put on narrow screens. */
+.photo-edit-status {
+  min-block-size: 1lh;
+}
+
+.photo-save:has([data-apply]:not([hidden]), #save-error:not(:empty)) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-2);
+  background: var(--color-surface);
+}
+
+.photo-edit :is(input, select, textarea, summary) {
+  scroll-margin-block-start: 6rem;
+}
+
 #preview,
 .private-permission,
 #new-source {
