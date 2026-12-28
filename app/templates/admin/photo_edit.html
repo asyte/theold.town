@@ -20,7 +20,9 @@
   <a href="{{ path }}/edit">{{ _("Open the latest draft") }}</a>
 </div>
 {% else %}
-<p>{{ _("Save a draft at any time. Leave unknown details blank and mark estimates.") }}</p>
+<p>{{ _("Leave unknown details blank and mark estimates.") }}
+  <span id="autosave-help" hidden>{{ _("Photo details save automatically.") }}</span>
+</p>
 {{ error_summary(errors) }}
 {% endif %}
 <form id="photo-edit" class="form photo-edit" action="{{ path }}/edit" method="post" novalidate
@@ -29,6 +31,7 @@
   {% if revision %}
     <input type="hidden" name="original_municipality_id" value="{{ photo.municipality_id }}">
     <input type="hidden" name="edit_revision" value="{{ revision }}">
+    <input type="hidden" name="source_key" value="{{ source_key }}">
   {% endif %}
   <div class="photo-reference">
     <img src="{{ path }}/original" alt="{{ photo.alt_text or _('Uploaded original') }}">
@@ -42,10 +45,27 @@
       {% if is_admin %}<a href="#municipality-id">{{ _("Municipality") }}</a>{% endif %}
       <a href="{{ path }}/placement">{{ _("Place photo") }}</a>
     </nav>
-    {% if revision %}{{ button(_("Save draft")) }}{% endif %}
-    <p class="field-error" role="alert" id="save-error"></p>
+    {% if revision %}
+    <div role="status" class="photo-edit-status">
+      <strong data-unsaved hidden>{{ _("Unsaved Changes") }}</strong>
+      <span class="visually-hidden" data-save-status
+            data-saving="{{ _('Saving changes…') }}" data-saved="{{ _('Saved.') }}"></span>
+    </div>
+    {% endif %}
   </div>
   <div>
+    {% if revision %}
+    <div class="photo-save">
+      {{ button(_("Save changes"), attrs={"data-apply": true,
+          "data-documents": _("Apply document changes"), "data-transfer": _("Transfer photo"),
+          "data-both": _("Transfer photo and apply document changes")}) }}
+      <span class="field-error" role="alert" id="save-error"
+          data-invalid="{{ _('Changes not saved. Check the following fields.') }}"
+          data-conflict="{{ _('This draft has changed. Your edits were not saved.') }}"></span>
+      {{ button(_("Retry"), kind="secondary", type="button", attrs={"data-retry": true, "hidden": true}) }}
+      <a href="{{ path }}/edit" data-latest hidden>{{ _("Open the latest draft") }}</a>
+    </div>
+    {% endif %}
     {% call section(_("Description and alt text"), expanded=true) %}
       {{ input("title", _("Title"), form.title, errors=errors) }}
       {{ textarea("text", _("Text"), form.text, errors=errors, attrs={"rows": 6},
@@ -119,7 +139,7 @@
       {{ textarea("notes", _("Private notes"), form.notes, errors=errors, attrs={"rows": 4}) }}
       {% for doc in documents %}
         <a href="{{ path }}/documents/{{ doc.id }}">{{ _("Download %(name)s", name=doc.filename) }}</a>
-        {{ checkbox("remove_document", _("Delete %(name)s when I save this draft", name=doc.filename),
+        {{ checkbox("remove_document", _("Delete %(name)s when I apply changes", name=doc.filename),
             value=doc.id, id="remove-" ~ doc.id, checked=doc.id|string in removed) }}
       {% endfor %}
       <div id="attachments" hidden>
@@ -136,7 +156,6 @@
             hint=_("Changing the municipality transfers this photo and its private documents to the new municipality. Its representatives will have access immediately.")) }}
       {% endcall %}
     {% endif %}
-    {% if revision %}{{ button(_("Save draft")) }}{% endif %}
   </div>
 </form>
 {% endblock %}

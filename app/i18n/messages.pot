@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 09:46+0000\n"
+"POT-Creation-Date: 2026-12-28 11:32+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1593,6 +1593,7 @@ msgid "Turns the paid features on even on the free plan."
 msgstr ""
 
 #: app/templates/admin/municipality_form.html
+#: app/templates/admin/photo_edit.html
 msgid "Save changes"
 msgstr ""
 
@@ -2011,7 +2012,11 @@ msgid "Open the latest draft"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Save a draft at any time. Leave unknown details blank and mark estimates."
+msgid "Leave unknown details blank and mark estimates."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Photo details save automatically."
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
@@ -2039,7 +2044,35 @@ msgid "Rights and credit"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
-msgid "Save draft"
+msgid "Unsaved Changes"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Saving changes…"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Saved."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Apply document changes"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Transfer photo"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Transfer photo and apply document changes"
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Changes not saved. Check the following fields."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
+msgid "Retry"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
@@ -2198,7 +2231,7 @@ msgstr ""
 
 #: app/templates/admin/photo_edit.html
 #, python-format
-msgid "Delete %(name)s when I save this draft"
+msgid "Delete %(name)s when I apply changes"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html
@@ -2384,10 +2417,6 @@ msgstr ""
 
 #: app/templates/admin/photo_placement.html
 msgid "Placement could not be saved. Your edits are still here."
-msgstr ""
-
-#: app/templates/admin/photo_placement.html
-msgid "Retry"
 msgstr ""
 
 #: app/templates/admin/photo_preview.html

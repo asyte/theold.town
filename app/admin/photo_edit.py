@@ -73,8 +73,10 @@ async def _draft(
     return photo
 
 
-async def _sources(db: Database, photo: Photograph) -> dict[str, ArchivalSource]:
-    sources = await db.scalars(
+async def _sources(
+    db: Database, photo: Photograph, *, only: uuid.UUID | None = None
+) -> dict[str, ArchivalSource]:
+    query = (
         select(ArchivalSource)
         .where(
             or_(
@@ -84,7 +86,9 @@ async def _sources(db: Database, photo: Photograph) -> dict[str, ArchivalSource]
         )
         .order_by(ArchivalSource.name, ArchivalSource.identifier)
     )
-    return {str(source.id): source for source in sources}
+    if only is not None:
+        query = query.where(ArchivalSource.id == only)
+    return {str(source.id): source for source in await db.scalars(query)}
 
 
 def _revision(photo: Photograph, values: dict[str, str]) -> str:
@@ -115,6 +119,7 @@ def _page(
         {
             "photo": photo,
             "revision": revision,
+            "source_key": values.get("source_key") or str(uuid.uuid4()),
             "form": values,
             "errors": {key: _(message) for key, message in errors.items()},
             "is_admin": request.state.user.role == UserRole.ADMIN,
@@ -180,9 +185,85 @@ async def download(
     )
 
 
+def _inline_id(user: Editor, photo: Photograph, values: dict[str, str]) -> uuid.UUID:
+    # A random key per editor page lets the author keep filling in this one
+    # new source across pauses. Never accept an existing source ID for editing.
+    key = values["source_key"]
+    return uuid.uuid5(photo.id, f"{user.id}:{photo.municipality_id}:{key}")
+
+
+def _matches_saved(
+    user: Editor,
+    photo: Photograph,
+    sources: dict[str, ArchivalSource],
+    values: dict[str, str],
+    data: FormData,
+) -> bool:
+    """After a lost response, acknowledge only a complete match, without writing."""
+    if not {"source", "date_mode", "date_start", "date_end", "license"} <= data.keys():
+        return False
+    current = fields.initial_values(photo)
+    for key in (*fields.PHOTO_FIELDS, *fields.PERMISSION_FIELDS, "rights_status"):
+        if key not in data or values[key] != current.get(key, ""):
+            return False
+    if photo.license and values.get("license") != photo.license:
+        return False
+    errors: dict[str, str] = {}
+    if fields.parse_date(values, errors) != (
+        photo.date_start,
+        photo.date_end,
+        photo.date_precision,
+    ):
+        return False
+    if errors or (photo.date_start and bool(values["date_is_estimate"]) != photo.date_is_estimate):
+        return False
+    docs = photo.use_permission.documents if photo.use_permission else []
+    if {str(d.id) for d in docs} != set(data.getlist("existing_document")):
+        return False
+    if values["source"] != "new":
+        return values["source"] == current["source"]
+    source = sources.get(current["source"])
+    return (
+        source is not None
+        and source.id == _inline_id(user, photo, values)
+        and all(
+            getattr(source, key) == (values.get("source_" + key) or None)
+            for key in fields.SOURCE_FIELDS
+        )
+    )
+
+
+async def _continue_source(
+    db: Database,
+    user: Editor,
+    photo: Photograph,
+    source: ArchivalSource,
+    data: dict[str, str | None],
+) -> uuid.UUID:
+    if all(getattr(source, k) == v for k, v in data.items()):
+        return source.id
+    # Another editor could have picked it since the first pause. Lock against
+    # new references and never change a shared source through this editor.
+    await db.refresh(source, with_for_update=True)
+    shared = await db.scalar(
+        select(Photograph.id)
+        .where(Photograph.archival_source_id == source.id, Photograph.id != photo.id)
+        .limit(1)
+    )
+    if shared or source.municipality_id != photo.municipality_id:
+        raise HTTPException(409)
+    before = snapshot(source)
+    for key, value in data.items():
+        setattr(source, key, value)
+    photo.updated_at = utc_now()
+    await record_activity(db, ActivityAction.UPDATED, source, actor=user, before=before)
+    return source.id
+
+
 async def _source(
     db: Database,
     user: Editor,
+    photo: Photograph,
     values: dict[str, str],
     sources: dict[str, ArchivalSource],
     town_id: uuid.UUID,
@@ -190,8 +271,13 @@ async def _source(
     choice = values["source"]
     if not choice:
         return None
+    source_id = None
     if choice == "new":
         data = {key: values.get("source_" + key) or None for key in fields.SOURCE_FIELDS}
+        if town_id == photo.municipality_id and values.get("source_key"):
+            source_id = _inline_id(user, photo, values)
+            if str(source_id) in sources:
+                return await _continue_source(db, user, photo, sources[str(source_id)], data)
     else:
         source = sources[choice]
         if source.municipality_id in (None, town_id):
@@ -199,7 +285,7 @@ async def _source(
         # A move must neither expose a different town's source nor detach it
         # from that town's other photos. Keep a local copy of its provenance.
         data = {key: getattr(source, key) for key in fields.SOURCE_FIELDS}
-    created = ArchivalSource(municipality_id=town_id, **data)
+    created = ArchivalSource(id=source_id, municipality_id=town_id, **data)
     db.add(created)
     await record_activity(db, ActivityAction.CREATED, created, actor=user)
     return created.id
@@ -275,6 +361,21 @@ async def save(
         return await _save(request, db, user, storage, photo, data)
 
 
+@router.post("/edit/autosave")
+async def autosave(
+    request: Request, photo_id: uuid.UUID, db: Database, user: Editor, storage: StorageDep
+) -> Response:
+    size = request.headers.get("content-length", "")
+    if not size.isdecimal() or int(size) > 1024 * 1024:
+        raise HTTPException(413)
+    async with request.form(max_files=0, max_fields=200) as data:
+        photo = await _draft(db, user, photo_id, lock=True)
+        # Even a malformed background request cannot invoke document or move actions.
+        if any(key in data for key in ("municipality_id", "remove_document", "documents")):
+            raise HTTPException(400)
+        return await _save(request, db, user, storage, photo, data, automatic=True)
+
+
 async def _save(
     request: Request,
     db: Database,
@@ -282,6 +383,8 @@ async def _save(
     storage: StorageDep,
     photo: Photograph,
     data: FormData,
+    *,
+    automatic: bool = False,
 ) -> Response:
     _ = gettext(request)
     values = fields.initial_values(photo)
@@ -295,12 +398,35 @@ async def _save(
         raise HTTPException(404)
     if "date_mode" in data:
         values["date_is_estimate"] = "1" if data.get("date_is_estimate") == "1" else ""
-    sources = await _sources(db, photo)
+    # A background save needs at most one source, even for large collections.
+    sources: dict[str, ArchivalSource] = {}
+    if not automatic:
+        sources = await _sources(db, photo)
+    elif values["source"] == "new":
+        if not values.get("source_key"):
+            raise HTTPException(400)
+        sources = await _sources(db, photo, only=_inline_id(user, photo, values))
+    elif values["source"]:
+        try:
+            selected = uuid.UUID(values["source"])
+        except ValueError:
+            pass  # Report the invalid choice with the other field errors below.
+        else:
+            sources = await _sources(db, photo, only=selected)
     removed = {str(key) for key in data.getlist("remove_document")}
+    if automatic and "verify" in data:
+        if data.get("original_municipality_id") == str(photo.municipality_id) and (
+            data.get("edit_revision") == revision
+            or _matches_saved(user, photo, sources, values, data)
+        ):
+            return JSONResponse({"revision": revision}, headers=PRIVATE)
+        return JSONResponse({}, status_code=409, headers=PRIVATE)
     if (
         data.get("original_municipality_id") != str(photo.municipality_id)
         or data.get("edit_revision") != revision
     ):
+        if automatic:
+            return JSONResponse({}, status_code=409, headers=PRIVATE)
         # Keep their input for copying, but never pair it with the latest revision.
         return _page(request, photo, sources, values, None, {}, removed)
 
@@ -322,7 +448,7 @@ async def _save(
     if sum(f.size or 0 for f in uploads) > DOCUMENT_LIMIT:
         errors["documents"] = N_("Choose documents totaling at most 10 MiB.")
     town_id = photo.municipality_id
-    pending = await db.get(PhotoMove, photo.id)
+    pending = None if automatic else await db.get(PhotoMove, photo.id)
     if values["municipality_id"] != str(town_id):
         choices = {str(t.id): t.id for t in request.state.municipalities}
         if values["municipality_id"] not in choices:
@@ -332,10 +458,15 @@ async def _save(
         else:
             town_id = choices[values["municipality_id"]]
     if errors:
+        if automatic:
+            return JSONResponse(
+                {"errors": {k: _(v) for k, v in errors.items()}}, status_code=422, headers=PRIVATE
+            )
         return _page(request, photo, sources, values, revision, errors, removed)
 
     town = await db.get_one(Municipality, photo.municipality_id)
     before = snapshot(photo)
+    source_id = await _source(db, user, photo, values, sources, town_id)
     if town_id != town.id:
         photo.municipality_id = town_id
         db.add(PhotoMove(photograph_id=photo.id, source=town.storage_key))
@@ -354,9 +485,15 @@ async def _save(
         if photo.rights_status == RightsStatus.CREATIVE_COMMONS
         else None
     )
-    photo.archival_source_id = await _source(db, user, values, sources, town_id)
+    photo.archival_source_id = source_id
     await record_activity(db, ActivityAction.UPDATED, photo, actor=user, before=before)
     added, deleted = await _permission(db, user, photo, values, uploads, removed)
+    if automatic:
+        # Capture normalized values and timestamps while we still hold the lock.
+        await db.flush()
+        revision = _revision(photo, fields.initial_values(photo))
+        await db.commit()
+        return JSONResponse({"revision": revision}, headers=PRIVATE)
     files = storage.namespace(town.storage_key)
     retired = retire(db, files, *deleted)
     if pending:
