@@ -38,8 +38,8 @@ def every_subdomain_is_published(monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     async def lookup(_db: AsyncSession, subdomain: str) -> HostLookup:
         return published(subdomain)
 
-    async def details(_db: AsyncSession, town: HostedMunicipality) -> Municipality:
-        return Municipality(id=town.id, description="", state_or_region="")
+    async def details(_db: AsyncSession, town: HostedMunicipality) -> tuple[Municipality, None]:
+        return Municipality(id=town.id, description="", state_or_region=""), None
 
     monkeypatch.setattr(routes, "home_details", details)
     monkeypatch.setattr(hosts, "look_up_host", lookup)

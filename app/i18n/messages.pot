@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 12:53+0000\n"
+"POT-Creation-Date: 2026-12-28 23:11+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2729,7 +2729,11 @@ msgid "Historical photographs of %(town)s on a map."
 msgstr ""
 
 #: app/templates/public/municipality.html
-msgid "Coming soon"
+msgid "The interactive map is unavailable."
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "View the photo list"
 msgstr ""
 
 #: app/templates/public/municipality.html
@@ -2737,7 +2741,7 @@ msgid "Photo search"
 msgstr ""
 
 #: app/templates/public/municipality.html
-msgid "When the map opens, you’ll be able to search by address or photo."
+msgid "Search by address or photo is coming soon."
 msgstr ""
 
 #: app/templates/public/photo.html
@@ -2746,6 +2750,15 @@ msgstr ""
 
 #: app/templates/public/photo.html
 msgid "Credit"
+msgstr ""
+
+#: app/templates/public/photos.html
+msgid "Photo list"
+msgstr ""
+
+#: app/templates/public/photos.html
+#, python-format
+msgid "The photo list for %(town)s is coming soon."
 msgstr ""
 
 #: app/templates/public/policy.html

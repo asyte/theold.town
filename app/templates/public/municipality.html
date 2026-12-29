@@ -1,14 +1,25 @@
 {% extends "public/base.html" %}
 {% from "components/picture.html" import picture %}
+{% from "components/map.html" import map_head, map, map_scripts with context %}
+{% block head %}
+{{ super() }}
+{% if tiles_url %}{{ map_head() }}{% endif %}
+{% endblock %}
 {% block title %}{{ town.name }} – {{ _("Photo map") }} – The Old Town{% endblock %}
 {% block description %}{{ details.description or _("Historical photographs of %(town)s on a map.", town=town.name) }}{% endblock %}
 {% block content %}
 <div class="map-layout">
-  <section id="map" class="map photo-map" tabindex="-1" aria-label="{{ _('Photo map') }}">
-    <img src="{{ static_url('img/map-placeholder.svg') }}" width="240" height="144" alt="">
-    <p>{{ _("Photo map") }}</p>
-    <span>{{ _("Coming soon") }}</span>
-  </section>
+  <div id="map" class="photo-map" tabindex="-1">
+    {% if tiles_url %}
+    {{ map(tiles_url, _("Photo map"), zoom=view.zoom, lat=view.latitude, lng=view.longitude,
+           bounds=view.bounds, min_zoom=[view.zoom, context_zoom]|min) }}
+    {% endif %}
+    <section class="map-fallback" aria-label="{{ _('Photo map') }}">
+      <img src="{{ static_url('img/map-placeholder.svg') }}" width="160" height="96" alt="">
+      <p>{{ _("The interactive map is unavailable.") }}</p>
+      <a href="/photos{{ preview_query }}">{{ _("View the photo list") }}</a>
+    </section>
+  </div>
   <div class="photo-panel">
     {% if details.state_or_region %}<p class="region">{{ details.state_or_region }}</p>{% endif %}
     <h1>{{ town.name }}</h1>
@@ -31,8 +42,11 @@
     {% endif %}
     <section id="search" tabindex="-1" aria-labelledby="search-heading">
       <h2 id="search-heading">{{ _("Photo search") }}</h2>
-      <p>{{ _("When the map opens, you’ll be able to search by address or photo.") }}</p>
+      <p>{{ _("Search by address or photo is coming soon.") }}</p>
     </section>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+{% if tiles_url %}{{ map_scripts() }}{% endif %}
 {% endblock %}

@@ -75,7 +75,14 @@ def test_error_page_strings_from_python_are_translated(client: TestClient) -> No
     assert pseudo("Error %(code)s").replace("%(code)s", "404") in response.text
 
 
-PAGES = [(APEX, "/"), (TOWN, "/"), (ADMIN, "/"), (APEX, "/nope"), (ADMIN, "/nope")]
+PAGES = [
+    (APEX, "/"),
+    (TOWN, "/"),
+    (TOWN, "/photos"),
+    (ADMIN, "/"),
+    (APEX, "/nope"),
+    (ADMIN, "/nope"),
+]
 # Not translated: the site's name, a municipality's name, language names.
 UNTRANSLATED = {"The Old Town", "pontiac", "English", f"Name of {PSEUDO}"}
 

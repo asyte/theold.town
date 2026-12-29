@@ -41,23 +41,52 @@
 }
 
 .photo-map {
-  display: grid;
-  place-items: center;
-  align-content: center;
   height: 45vh;
+  min-height: 18rem;
+}
+
+.photo-map > .map,
+.map-fallback {
+  height: 100%;
+  border: 1px solid #8ba499;
+  border-radius: 0.5rem;
+}
+
+.map-fallback {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: var(--space-3);
+  text-align: center;
+  overflow: auto;
   background-color: #e6eee8;
   background-image:
     linear-gradient(#3556470c 1px, transparent 1px),
     linear-gradient(90deg, #3556470c 1px, transparent 1px);
   background-size: 2rem 2rem;
   color: #284d43;
-  border-color: #8ba499;
-  border-radius: 0.5rem;
 }
 
-.photo-map p {
-  font: 700 2rem/1.25 var(--font-heading);
+.map-fallback p {
+  font: 700 1.375rem/1.25 var(--font-heading);
   margin: var(--space-3) 0 var(--space-1);
+}
+
+.photo-map > .map[data-map-error]:not([data-map-ready]),
+.photo-map > .map[data-map-ready] + .map-fallback {
+  display: none;
+}
+
+@media (scripting: enabled) {
+  .photo-map > .map:not([data-map-error]) + .map-fallback {
+    display: none;
+  }
+}
+
+@media (scripting: none) {
+  .photo-map > .map {
+    display: none;
+  }
 }
 
 .photo-panel h1 {

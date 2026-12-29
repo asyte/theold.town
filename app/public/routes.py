@@ -8,11 +8,12 @@ with `Depends(get_municipality)` and pass `preview_headers(request)` to their
 response, so a preview is never cached or indexed.
 """
 
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -30,9 +31,11 @@ from app.i18n.web import change_language, municipality_locale
 from app.models.municipality import Municipality
 from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph
 from app.public import POLICIES
-from app.security_headers import image_page_headers
+from app.security_headers import image_page_headers, map_page_headers
 from app.storage import StorageDep
 from app.templating import templates
+from app.tiles.estimate import CONTEXT_MAX_ZOOM, context_bounds
+from app.tiles.municipality import municipality_tiles_url
 
 
 def get_municipality(request: Request) -> HostedMunicipality:
@@ -68,20 +71,57 @@ async def policy_placeholder(request: Request, kind: str) -> HTMLResponse:
     )
 
 
-async def home_details(db: AsyncSession, town: HostedMunicipality) -> Municipality:
-    """Fetch only the home page fields, leaving large map geometries in PostgreSQL."""
-    details = await db.get(
-        Municipality,
-        town.id,
-        options=[
-            load_only(
-                Municipality.description, Municipality.state_or_region, Municipality.cover_photo_id
-            )
-        ],
+@municipality_router.get("/photos", response_class=HTMLResponse)
+async def photo_list_placeholder(request: Request) -> HTMLResponse:
+    """Give the map fallback a destination until the paginated list in M2.004."""
+    return templates.TemplateResponse(
+        request, "public/photos.html", headers=preview_headers(request)
     )
-    if details is None:
+
+
+@dataclass(frozen=True)
+class MapView:
+    longitude: float
+    latitude: float
+    zoom: int
+    bounds: tuple[float, float, float, float]
+
+
+async def home_details(
+    db: AsyncSession, town: HostedMunicipality
+) -> tuple[Municipality, MapView | None]:
+    """Fetch only the home page fields, leaving large map geometries in PostgreSQL."""
+    areas = Municipality.tile_areas
+    result = await db.execute(
+        select(
+            Municipality,
+            func.ST_X(Municipality.default_center),
+            func.ST_Y(Municipality.default_center),
+            func.ST_XMin(areas),
+            func.ST_YMin(areas),
+            func.ST_XMax(areas),
+            func.ST_YMax(areas),
+        )
+        .where(Municipality.id == town.id)
+        .options(
+            load_only(
+                Municipality.description,
+                Municipality.state_or_region,
+                Municipality.cover_photo_id,
+                Municipality.storage_key,
+                Municipality.tiles_path,
+                Municipality.default_zoom,
+            )
+        )
+    )
+    row = result.one_or_none()
+    if row is None:
         raise HTTPException(404)
-    return details
+    details, lng, lat, west, south, east, north = row
+    if details.default_zoom is None or west is None:
+        return details, None
+    bounds = context_bounds([(west, south, east, north)])
+    return details, MapView(lng, lat, details.default_zoom, bounds)
 
 
 @municipality_router.get("/", response_class=HTMLResponse)
@@ -91,7 +131,9 @@ async def municipality_home(
     db: Annotated[AsyncSession, Depends(get_session)],
     storage: StorageDep,
 ) -> HTMLResponse:
-    details = await home_details(db, municipality)
+    details, view = await home_details(db, municipality)
+    tiles_url = municipality_tiles_url(storage, details) if view else None
+    page_headers = map_page_headers if tiles_url else image_page_headers
     cover = None
     if details.cover_photo_id:
         cover = (
@@ -112,9 +154,12 @@ async def municipality_home(
         "public/municipality.html",
         {
             "details": details,
+            "view": view,
+            "tiles_url": tiles_url,
+            "context_zoom": CONTEXT_MAX_ZOOM,
             "cover": cover,
             "files": storage.namespace(municipality.storage_key),
             "rights": RIGHTS,
         },
-        headers=image_page_headers(request.app.state.settings) | preview_headers(request),
+        headers=page_headers(request.app.state.settings) | preview_headers(request),
     )

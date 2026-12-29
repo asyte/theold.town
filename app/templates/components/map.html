@@ -25,8 +25,9 @@ when it moves to a new version. -#}
 {#- `label` names the map for screen readers (MapLibre puts it on the map's canvas,
 which it makes a landmark region). Omit the PMTiles URL for an outline alone. `outline`, a
 GeoJSON Polygon or MultiPolygon as text, is drawn on the map, which opens on it
-unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). -#}
-{% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none, fit=true) %}
+unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). Optional
+`bounds` limit panning (west, south, east, north). -#}
+{% macro map(tiles_url, label, zoom=1, lat=20, lng=0, outline=none, fit=true, bounds=none, min_zoom=0) %}
 {% set locale = {
   "Map.Title": label,
   "AttributionControl.ToggleAttribution": _("Show or hide the map credits"),
@@ -40,6 +41,7 @@ unless `fit` is false (it opens on `lat`, `lng` and `zoom` then). -#}
   data-style="{{ static_url('map/style.json') }}"
   {% if tiles_url %}data-tiles="{{ tiles_url }}"{% endif %}
   data-zoom="{{ zoom }}" data-lat="{{ lat }}" data-lng="{{ lng }}"
+  {% if bounds %}data-bounds="{{ bounds|tojson }}" data-min-zoom="{{ min_zoom }}"{% endif %}
   {%- if outline %} data-outline="{{ outline }}"{% if not fit %} data-fit="false"{% endif %}{% endif %}
   data-locale='{{ locale|tojson }}'></div>
 {% endmacro %}
