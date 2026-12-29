@@ -106,6 +106,8 @@ def site(live_server: str, database_url: str) -> str:
 @pytest.fixture
 def map_page(page: Page) -> Page:
     archive = FIXTURE.read_bytes()
+    thumbnail = pyvips.Image.black(320, 200).webpsave_buffer()
+    page.route(THUMBNAIL, lambda route: route.fulfill(content_type="image/webp", body=thumbnail))
 
     def serve_range(route: Route) -> None:
         start, end = map(int, route.request.headers["range"].removeprefix("bytes=").split("-"))
@@ -151,7 +153,9 @@ def test_public_map(map_page: Page, site: str) -> None:
         assert page.evaluate("townMap.queryRenderedFeatures().length") > 0
         assert requested.count(ARCHIVE) > 1
         assert all(
-            url.startswith(site) or url == ARCHIVE for url in requested if url.startswith("http")
+            url.startswith(site) or url in (ARCHIVE, THUMBNAIL)
+            for url in requested
+            if url.startswith("http")
         )
         expect(page.locator(".maplibregl-ctrl-attrib")).to_contain_text("OpenStreetMap")
         expect(page.locator(".map-fallback")).to_be_hidden()
@@ -190,8 +194,6 @@ def test_public_map(map_page: Page, site: str) -> None:
 def test_photo_markers(map_page: Page, site: str, width: int) -> None:
     page = map_page
     page.set_viewport_size({"width": width, "height": 720})
-    thumbnail = pyvips.Image.black(320, 200).webpsave_buffer()
-    page.route(THUMBNAIL, lambda route: route.fulfill(content_type="image/webp", body=thumbnail))
     page.goto(site)
     cluster = page.get_by_role("button", name="Zoom in on 2 photos")
     expect(cluster).to_have_text("2", timeout=30_000)
@@ -269,7 +271,63 @@ def test_coincident_markers(map_page: Page, site: str) -> None:
     expect(group).to_be_focused()
 
 
-def test_without_webgl(page: Page, site: str) -> None:
+def test_photos_in_view(map_page: Page, site: str) -> None:
+    page = map_page
+    page.set_viewport_size({"width": 1280, "height": 800})
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    page.goto(site)
+    panel = page.get_by_role("region", name="Photos in view")
+    links = panel.get_by_role("link")
+    expect(links).to_have_count(5, timeout=30_000)
+    assert requests.count(site + "photos.geojson") == 1
+    expect(page.get_by_role("link", name="All photos")).to_have_attribute("href", "/photos")
+    station = panel.get_by_role("link", name="Station <west> About 1910s\u20131920s")
+    expect(station).to_have_attribute("href", f"/photos/{STATION}-station")
+    expect(station.locator("img")).to_have_js_property("naturalWidth", 320)
+    station.focus()
+    page.evaluate("townMap.setZoom(15)")
+    expect(links).to_have_count(2)
+    expect(station).to_be_focused()
+    expect(panel.get_by_role("link", name="Untitled photo Date unknown")).to_be_visible()
+    page.evaluate("townMap.panTo([-88.642, 40.88])")
+    expect(links).to_have_count(3)
+    expect(station).to_have_count(0)
+    assert set(panel.locator("strong").all_text_contents()) == {"Mill", "Mill gate", "Mill yard"}
+    page.evaluate("townMap.panTo([-88.66, 40.88])")
+    expect(links).to_have_count(0)
+    expect(panel.get_by_text("No photos in this area.", exact=False)).to_be_visible()
+    expect(panel.get_by_role("status")).to_have_text("(0)")
+
+
+def test_phone_photo_toggle(map_page: Page, site: str) -> None:
+    page = map_page
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.goto(site)
+    show_list = page.get_by_role("button", name="Show list")
+    expect(show_list).to_be_visible(timeout=30_000)
+    panel = page.get_by_role("region", name="Photos in view")
+    expect(panel).to_be_hidden()
+    page.evaluate("townMap.jumpTo({center: [-88.642, 40.88], zoom: 15})")
+    show_list.press("Enter")
+    expect(page.locator("canvas")).to_be_hidden()
+    expect(panel.get_by_role("link")).to_have_count(3)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    page.get_by_role("button", name="Show map").press("Space")
+    expect(page.locator("canvas")).to_be_visible()
+    expect(panel).to_be_hidden()
+    assert page.evaluate("townMap.getCenter().lng") == pytest.approx(-88.642)
+    show_list.click()
+    page.get_by_role("link", name="Map", exact=True).click()
+    expect(page.locator("#map")).to_be_visible()
+    expect(page.locator("#map")).to_be_focused()
+    expect(page.locator("canvas")).to_be_visible()
+
+
+def test_without_webgl(map_page: Page, site: str) -> None:
+    page = map_page
     page.add_init_script("""
         const getContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
@@ -279,7 +337,15 @@ def test_without_webgl(page: Page, site: str) -> None:
     page.goto(site)
     expect(page.locator("[data-map]")).to_be_hidden()
     expect(page.get_by_text("The interactive map is unavailable.")).to_be_visible()
+    expect(page.get_by_role("button", name="Show list")).to_have_count(0)
     page.get_by_role("link", name="View the photo list").click()
     expect(page).to_have_url(site + "photos")
     expect(page.get_by_role("heading", name="Photo list")).to_be_visible()
     expect(page.locator('script[src*="map.js"]')).to_have_count(0)
+    photos = page.get_by_role("main").get_by_role("link")
+    expect(photos).to_have_count(5)
+    station = page.get_by_role("link", name="Station <west> About 1910s\u20131920s")
+    expect(station).to_have_attribute("href", f"/photos/{STATION}-station")
+    expect(station.locator("img")).to_have_js_property("naturalWidth", 320)
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()

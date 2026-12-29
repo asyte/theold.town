@@ -2,7 +2,6 @@
 
 import hashlib
 from datetime import date
-from urllib.parse import quote
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -13,6 +12,7 @@ from sqlalchemy.orm import aliased
 from app.db import SRID
 from app.hosts import HostedMunicipality, preview_headers
 from app.models.photo import GeographicLocation, ImageAsset, ImageKind, Photograph
+from app.public import photo_url
 from app.storage import NamespaceStorage
 from app.tiles.basemap import BBox
 
@@ -96,7 +96,6 @@ async def photo_feed(
     for row in rows:
         if latest is None or row.updated_at > latest:
             latest = row.updated_at
-        slug = quote(row.slug or "photo", safe="")
         properties = {
             "id": str(row.id),
             "title": row.title,
@@ -105,7 +104,7 @@ async def photo_feed(
             "date_precision": row.date_precision,
             "date_is_estimate": row.date_is_estimate,
             "thumbnail_url": files.public_url(row.thumbnail) if row.thumbnail else None,
-            "photo_url": f"/photos/{row.id}-{slug}",
+            "photo_url": photo_url(row.id, row.slug),
             "has_colorized": row.has_colorized,
             "ar_ready": row.ar_ready,
         }

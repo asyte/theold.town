@@ -8,16 +8,18 @@ with `Depends(get_municipality)` and pass `preview_headers(request)` to their
 response, so a preview is never cached or indexed.
 """
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from app.admin.photo_form import RIGHTS
+from app.admin.photo_form import RIGHTS, date_label
 from app.db import get_session
 from app.hosts import (
     HostedMunicipality,
@@ -30,7 +32,7 @@ from app.i18n import gettext
 from app.i18n.web import change_language, municipality_locale
 from app.models.municipality import Municipality
 from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph
-from app.public import POLICIES
+from app.public import POLICIES, photo_url
 from app.public.geojson import photo_feed
 from app.security_headers import image_page_headers, map_page_headers
 from app.storage import StorageDep
@@ -93,11 +95,64 @@ async def photos_geojson(
     )
 
 
+PHOTOS_PER_PAGE = 24
+
+
+async def published_photos(
+    db: AsyncSession, municipality: HostedMunicipality, page: int
+) -> tuple[Sequence[Row[Photograph, str | None]], int]:
+    """One page of public photographs, including those awaiting a thumbnail."""
+    published = (Photograph.municipality_id == municipality.id, Photograph.is_public)
+    total = await db.scalar(select(func.count()).select_from(Photograph).where(*published))
+    pages = max(1, math.ceil((total or 0) / PHOTOS_PER_PAGE))
+    if page > pages:
+        raise HTTPException(404)
+    photos = await db.execute(
+        select(Photograph, ImageAsset.derivative_keys["thumb"].as_string())
+        .outerjoin(
+            ImageAsset,
+            (ImageAsset.photograph_id == Photograph.id) & (ImageAsset.kind == ImageKind.ORIGINAL),
+        )
+        .where(*published)
+        .options(
+            load_only(
+                Photograph.title,
+                Photograph.slug,
+                Photograph.date_start,
+                Photograph.date_end,
+                Photograph.date_precision,
+                Photograph.date_is_estimate,
+            )
+        )
+        .order_by(Photograph.published_at.desc(), Photograph.id)
+        .offset((page - 1) * PHOTOS_PER_PAGE)
+        .limit(PHOTOS_PER_PAGE)
+    )
+    return photos.all(), pages
+
+
 @municipality_router.get("/photos", response_class=HTMLResponse)
-async def photo_list_placeholder(request: Request) -> HTMLResponse:
-    """Give the map fallback a destination until the paginated list in M2.004."""
+async def photo_list(
+    request: Request,
+    municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
+    db: Annotated[AsyncSession, Depends(get_session)],
+    storage: StorageDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> HTMLResponse:
+    photos, pages = await published_photos(db, municipality, page)
     return templates.TemplateResponse(
-        request, "public/photos.html", headers=preview_headers(request)
+        request,
+        "public/photos.html",
+        {
+            "photos": photos,
+            "files": storage.namespace(municipality.storage_key),
+            "photo_url": photo_url,
+            "date_label": date_label,
+            "page": page,
+            "pages": pages,
+            "paging": {"preview": request.query_params["preview"]} if request.state.preview else {},
+        },
+        headers=image_page_headers(request.app.state.settings) | preview_headers(request),
     )
 
 

@@ -9,6 +9,12 @@
 {% block description %}{{ details.description or _("Historical photographs of %(town)s on a map.", town=town.name) }}{% endblock %}
 {% block content %}
 <div class="map-layout">
+  {% if tiles_url %}
+  <button type="button" class="map-toggle" aria-controls="map photos-in-view" hidden>
+    <span>{{ _("Show list") }}</span>
+    <span>{{ _("Show map") }}</span>
+  </button>
+  {% endif %}
   <div id="map" class="photo-map" tabindex="-1">
     {% if tiles_url %}
     {{ map(tiles_url, _("Photo map"), zoom=view.zoom, lat=view.latitude, lng=view.longitude,
@@ -43,8 +49,8 @@
       <a class="photo-popup__link">
         <img alt="" width="88" height="76" hidden>
         <span>
-          <span id="popup-title"></span>
-          <span id="popup-date"></span>
+          <span id="popup-title" class="photo-title"></span>
+          <span id="popup-date" class="photo-date"></span>
         </span>
       </a>
       <button type="button" class="photo-popup__close" aria-label="{{ _('Close photo') }}">×</button>
@@ -56,6 +62,21 @@
     {% if details.state_or_region %}<p class="region">{{ details.state_or_region }}</p>{% endif %}
     <h1>{{ town.name }}</h1>
     {% if details.description %}<p class="town-description">{{ details.description }}</p>{% endif %}
+    {% if tiles_url %}
+    <section id="photos-in-view" aria-labelledby="in-view-heading" hidden>
+      <h2 id="in-view-heading">{{ _("Photos in view") }} <span role="status"></span></h2>
+      <p hidden>{{ _("No photos in this area. Try moving or zooming out on the map.") }}</p>
+      <ul class="photo-list" role="list"></ul>
+      <template>
+        <li>
+          <a>
+            <img alt="" width="88" height="76" loading="lazy">
+            <span><strong class="photo-title"></strong><span class="photo-date"></span></span>
+          </a>
+        </li>
+      </template>
+    </section>
+    {% endif %}
     {% if cover %}
       {% set photo, asset, source = cover %}
       {% if asset.web_widths %}
