@@ -1,6 +1,27 @@
 {% extends "public/base.html" %}
+{% from "admin/macros.html" import pagination with context %}
 {% block title %}{{ _("Photo list") }} – {{ town.name }} – The Old Town{% endblock %}
+{% block canonical_query %}{% if page > 1 %}{{ query_url(page=page) }}{% endif %}{% endblock %}
 {% block content %}
 <h1>{{ _("Photo list") }}</h1>
-<p>{{ _("The photo list for %(town)s is coming soon.", town=town.name) }}</p>
+{% if photos %}
+<ul class="photo-list" role="list">
+  {% for photo, thumbnail in photos %}
+  <li>
+    <a href="{{ photo_url(photo.id, photo.slug) }}{{ preview_query }}">
+      {% if thumbnail %}
+      <img src="{{ files.public_url(thumbnail) }}" alt="" width="88" height="76" loading="lazy">
+      {% endif %}
+      <span>
+        <strong>{{ photo.title or _("Untitled photo") }}</strong>
+        <span class="photo-date">{{ date_label(request, photo) if photo.date_start else _("Date unknown") }}</span>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{{ pagination(page, pages, query=paging) }}
+{% else %}
+<p>{{ _("No photos have been published yet.") }}</p>
+{% endif %}
 {% endblock %}

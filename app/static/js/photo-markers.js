@@ -5,7 +5,6 @@ const template = document.getElementById("photo-marker");
 const popup = document.querySelector(".photo-popup");
 const labels = popup.dataset;
 const link = popup.querySelector("a");
-const image = popup.querySelector("img");
 const next = popup.querySelector(".photo-popup__next");
 
 function dateLabel(photo) {
@@ -21,13 +20,64 @@ function dateLabel(photo) {
   return photo.date_is_estimate ? labels.estimate.replace("{date}", date) : date;
 }
 
-function fillCard(photo) {
-  link.href = photo.photo_url + labels.preview;
+function fillLink(anchor, photo) {
+  const image = anchor.querySelector("img");
+  anchor.href = photo.photo_url + labels.preview;
   image.hidden = !photo.thumbnail_url;
   if (photo.thumbnail_url) image.src = photo.thumbnail_url;
   else image.removeAttribute("src");
-  popup.querySelector("#popup-title").textContent = photo.title || labels.untitled;
-  popup.querySelector("#popup-date").textContent = dateLabel(photo);
+  anchor.querySelector(".photo-title").textContent = photo.title || labels.untitled;
+  anchor.querySelector(".photo-date").textContent = dateLabel(photo);
+}
+
+function showPhotoList(map, features) {
+  const panel = document.getElementById("photos-in-view");
+  const list = panel.querySelector("ul");
+  const item = panel.querySelector("template").content.firstElementChild;
+  const count = panel.querySelector("[role=status]");
+  const toggle = document.querySelector(".map-toggle");
+  const layout = toggle.closest(".map-layout");
+  toggle.addEventListener("click", () => layout.classList.toggle("show-list"));
+  document.querySelector('.site-nav a[href$="#map"]').addEventListener("click", () => {
+    layout.classList.remove("show-list");
+  });
+
+  // Use each subject, even when it is inside a cluster whose centre lies
+  // outside the viewport. Keep existing links in place across map movements.
+  const rows = new Map();
+  function updateList() {
+    const { clientWidth, clientHeight } = container;
+    const visible = new Set();
+    let previous = null;
+    for (const { geometry, properties } of features) {
+      const { x, y } = map.project(geometry.coordinates);
+      if (x < 0 || y < 0 || x > clientWidth || y > clientHeight) continue;
+      const id = properties.id;
+      visible.add(id);
+      if (!rows.has(id)) {
+        const row = item.cloneNode(true);
+        fillLink(row.querySelector("a"), properties);
+        if (previous) previous.after(row);
+        else list.prepend(row);
+        rows.set(id, row);
+      }
+      previous = rows.get(id);
+    }
+    for (const [id, row] of rows) {
+      if (!visible.has(id)) {
+        row.remove();
+        rows.delete(id);
+      }
+    }
+    const label = `(${visible.size})`;
+    if (count.textContent !== label) count.textContent = label;
+    panel.querySelector("p").hidden = visible.size > 0;
+    list.hidden = visible.size === 0;
+  }
+  updateList();
+  map.on("moveend", updateList);
+  map.on("resize", updateList);
+  panel.hidden = toggle.hidden = false;
 }
 
 function positionCard(button) {
@@ -50,11 +100,11 @@ function openCard(button, photos) {
   next.hidden = photos.length === 1;
   next.onclick = () => {
     index = (index + 1) % photos.length;
-    fillCard(photos[index].properties);
+    fillLink(link, photos[index].properties);
     positionCard(button);
     link.focus({ preventScroll: true });
   };
-  fillCard(photos[0].properties);
+  fillLink(link, photos[0].properties);
   popup.show();
   positionCard(button);
 }
@@ -84,6 +134,7 @@ container.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
     paint: { "circle-opacity": 0 },
   });
   const source = map.getSource("photos");
+  source.getData().then(data => showPhotoList(map, data.features));
   map.on("movestart", () => popup.close());
   map.on("click", event => {
     if (!event.originalEvent.target.closest(".photo-marker")) popup.close();

@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="{{ static_url('css/public.css') }}">
 {% if not status_code %}
 <meta name="description" content="{% block description %}{{ _('The Old Town: historical photographs, placed on the map.') }}{% endblock %}">
-<link rel="canonical" href="{{ request.url.replace(query='') }}">
+<link rel="canonical" href="{{ request.url.replace(query='') }}{% block canonical_query %}{% endblock %}">
 {% endif %}
 {% endblock %}
 {% block body_class %}layout-public{% endblock %}
@@ -20,6 +20,7 @@
 <ul class="site-nav__list">
   {% if town %}
   <li><a href="/{{ preview_query }}#map">{{ _("Map") }}</a></li>
+  <li><a href="/photos{{ preview_query }}">{{ _("All photos") }}</a></li>
   <li><a href="/{{ preview_query }}#search">{{ _("Search") }}</a></li>
   {% else %}
   <li><a href="/">{{ _("Home") }}</a></li>

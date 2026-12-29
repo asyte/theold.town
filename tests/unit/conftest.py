@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Iterator
+from unittest.mock import AsyncMock
 
 import pytest
 from i18nsupport import PSEUDO
@@ -42,5 +43,6 @@ def every_subdomain_is_published(monkeypatch: pytest.MonkeyPatch) -> Iterator[No
         return Municipality(id=town.id, description="", state_or_region=""), None
 
     monkeypatch.setattr(routes, "home_details", details)
+    monkeypatch.setattr(routes, "published_photos", AsyncMock(return_value=([], 1)))
     monkeypatch.setattr(hosts, "look_up_host", lookup)
     yield
