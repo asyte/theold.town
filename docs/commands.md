@@ -46,6 +46,27 @@ The public footer links to the GitHub tree for the commit identified by `git rev
 
 ## Maps
 
+With the app running, inspect the [published photo feed](api/geojson.md) in PowerShell.
+Use `curl.exe` so the municipality subdomain resolves in Windows PowerShell 5.1.
+Add the development port to the URL if configured.
+
+```powershell
+$feed = 'http://pontiac.localhost/photos.geojson'
+$photos = curl.exe -fsS $feed | ConvertFrom-Json
+$photos.features.Count
+$photos.features.properties | Format-Table title, date_start, date_end, ar_ready
+(curl.exe -fsS "${feed}?from=1912&to=1912" | ConvertFrom-Json).features.Count
+```
+
+To check caching, run these lines with the same `$feed`. The second request
+prints `304` if the feed is unchanged. After publishing a test photo, repeat
+only the last line with the old tag and expect `200`.
+
+```powershell
+$tag = (curl.exe -fsS -D - -o NUL $feed | Select-String '^etag: ').Line.Split(' ')[1]
+"If-None-Match: $tag" | curl.exe -fsS -H '@-' -o NUL -w '%{http_code}' $feed
+```
+
 See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and workers use the newest online build by default. Set `BASEMAP_LOCAL_FILE` to the absolute path of a saved `YYYYMMDD.pmtiles` build and restart workers to use it offline. An explicit `--source PATH_OR_URL` takes precedence for one command.
 
 | To | Run |

@@ -11,7 +11,7 @@ response, so a preview is never cached or indexed.
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +31,7 @@ from app.i18n.web import change_language, municipality_locale
 from app.models.municipality import Municipality
 from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph
 from app.public import POLICIES
+from app.public.geojson import photo_feed
 from app.security_headers import image_page_headers, map_page_headers
 from app.storage import StorageDep
 from app.templating import templates
@@ -68,6 +69,27 @@ async def policy_placeholder(request: Request, kind: str) -> HTMLResponse:
         "public/policy.html",
         {"title": gettext(request)(POLICIES[kind])},
         headers=preview_headers(request),
+    )
+
+
+@municipality_router.get("/photos.geojson")
+async def photos_geojson(
+    request: Request,
+    municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
+    db: Annotated[AsyncSession, Depends(get_session)],
+    storage: StorageDep,
+    bbox: str | None = None,
+    from_year: Annotated[int | None, Query(alias="from", ge=1, le=9999)] = None,
+    to_year: Annotated[int | None, Query(alias="to", ge=1, le=9999)] = None,
+) -> Response:
+    return await photo_feed(
+        request,
+        db,
+        municipality,
+        storage.namespace(municipality.storage_key),
+        bbox,
+        from_year,
+        to_year,
     )
 
 
