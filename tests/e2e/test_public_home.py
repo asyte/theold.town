@@ -1,23 +1,37 @@
 """The public municipality home on a phone and a wider screen."""
 
+from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+import pyvips
 from axe_playwright_python.sync_playwright import Axe
 from conftest import run_db
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from playwright.sync_api import Page, Route, expect
+from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.db import utc_now
 from app.models.municipality import MunicipalityStatus, TilesStatus
+from app.models.photo import (
+    DatePrecision,
+    GeographicLocation,
+    ImageAsset,
+    ImageKind,
+    Photograph,
+    PhotoStatus,
+)
 from app.tiles.basemap import PMTILES_TYPE
 
 CDN = "https://cdn.example.org"
 ARCHIVE = CDN + "/media/pontiac/tiles/active.pmtiles"
 FIXTURE = Path(__file__).resolve().parents[1] / "data" / "basemap-pontiac.pmtiles"
+STATION = uuid4()
+THUMBNAIL = CDN + "/media/pontiac/web/station.webp"
 
 
 @pytest.fixture(scope="module")
@@ -40,14 +54,58 @@ def site(live_server: str, database_url: str) -> str:
         town.tiles_status = TilesStatus.RUNNING  # Keep serving the previous build.
         town.status = MunicipalityStatus.PUBLISHED
         town.published_at = utc_now()
+        station = Photograph(
+            id=STATION,
+            title="Station <west>",
+            slug="station",
+            date_start=date(1910, 1, 1),
+            date_end=date(1929, 12, 31),
+            date_precision=DatePrecision.DECADE,
+            date_is_estimate=True,
+        )
+        for photo, longitude in [
+            (station, -88.625),
+            (Photograph(), -88.620),
+            (Photograph(title="Mill"), -88.642),
+            (Photograph(title="Mill yard"), -88.642),
+            (Photograph(title="Mill gate"), -88.642),
+        ]:
+            photo.municipality_id = town.id
+            photo.status = PhotoStatus.PUBLISHED
+            photo.published_at = utc_now()
+            db.add(photo)
+            await db.flush()
+            location = GeographicLocation(
+                photograph_id=photo.id, subject=WKTElement(f"POINT({longitude} 40.88)", srid=4326)
+            )
+            if photo is station:
+                location.camera = WKTElement("POINT(-88.624 40.881)", srid=4326)
+                location.bearing = 0
+            db.add(location)
+        # Seed an already generated public copy without queueing the image job.
+        await db.execute(
+            insert(ImageAsset).values(
+                photograph_id=STATION,
+                kind=ImageKind.ORIGINAL,
+                storage_key="originals/station.webp",
+                checksum="a" * 64,
+                received_width=320,
+                received_height=200,
+                stored_width=320,
+                stored_height=200,
+                file_size=512,
+                mime_type="image/webp",
+                derivative_keys={"thumb": "web/station.webp"},
+            )
+        )
 
     run_db(database_url, add)
     return live_server.replace("admin.localhost", "pontiac.localhost") + "/"
 
 
-def test_public_map(page: Page, site: str) -> None:
+@pytest.fixture
+def map_page(page: Page) -> Page:
     archive = FIXTURE.read_bytes()
-    requested: list[str] = []
 
     def serve_range(route: Route) -> None:
         start, end = map(int, route.request.headers["range"].removeprefix("bytes=").split("-"))
@@ -63,11 +121,17 @@ def test_public_map(page: Page, site: str) -> None:
         )
 
     page.route(ARCHIVE, serve_range)
-    page.on("request", lambda request: requested.append(request.url))
     page.emulate_media(reduced_motion="reduce")
     page.add_init_script(
         "document.addEventListener('map:ready', e => window.townMap = e.detail.map, true)"
     )
+    return page
+
+
+def test_public_map(map_page: Page, site: str) -> None:
+    page = map_page
+    requested: list[str] = []
+    page.on("request", lambda request: requested.append(request.url))
     axe = Axe()
     for width in (320, 1280):
         requested.clear()
@@ -110,7 +174,7 @@ def test_public_map(page: Page, site: str) -> None:
             expect(page.locator(target)).to_be_focused()
         assert not page.context.cookies()
 
-    page.get_by_role("button", name="Zoom in").click()
+    page.get_by_role("button", name="Zoom in", exact=True).click()
     assert page.evaluate("townMap.getZoom() === 13 && !townMap.isMoving()")
     page.get_by_role("button", name="Zoom out").click()
     page.locator("canvas").press("ArrowRight")
@@ -120,6 +184,89 @@ def test_public_map(page: Page, site: str) -> None:
         [-88.09, 40.35, 15]
     )
     assert page.evaluate("townMap.setZoom(0).getZoom()") == 9
+
+
+@pytest.mark.parametrize("width", [320, 1280])
+def test_photo_markers(map_page: Page, site: str, width: int) -> None:
+    page = map_page
+    page.set_viewport_size({"width": width, "height": 720})
+    thumbnail = pyvips.Image.black(320, 200).webpsave_buffer()
+    page.route(THUMBNAIL, lambda route: route.fulfill(content_type="image/webp", body=thumbnail))
+    page.goto(site)
+    cluster = page.get_by_role("button", name="Zoom in on 2 photos")
+    expect(cluster).to_have_text("2", timeout=30_000)
+    cluster.click()
+    station = page.get_by_role("button", name="Station <west> (AR-ready)")
+    expect(station).to_be_visible()
+    assert page.evaluate("townMap.getZoom()") > 12
+    assert station.evaluate("""button => {
+        const pin = button.getBoundingClientRect();
+        const canvas = townMap.getCanvas().getBoundingClientRect();
+        const subject = townMap.project([-88.625, 40.88]);
+        return [pin.left + pin.width/2 - canvas.left - subject.x,
+                pin.top + pin.height/2 - canvas.top - subject.y];
+    }""") == pytest.approx([0, 0], abs=1)
+    station.click()
+    popup = page.get_by_role("dialog", name="Station <west>")
+    link = popup.get_by_role("link", name="Station <west>")
+    expect(link).to_have_attribute("href", f"/photos/{STATION}-station")
+    expect(popup.get_by_text("About 1910s\u20131920s")).to_be_visible()
+    expect(popup.locator("img")).to_have_js_property("naturalWidth", 320)
+    assert popup.evaluate("""el => {
+        const card = el.getBoundingClientRect();
+        const map = el.parentElement.getBoundingClientRect();
+        return card.left >= map.left && card.right <= map.right
+            && card.top >= map.top && card.bottom <= map.bottom;
+    }""")
+    results = Axe().run(page)
+    assert results.violations_count == 0, results.generate_report()
+    popup.get_by_role("button", name="Close photo").click()
+    expect(station).to_be_focused()
+
+    # Tab from the map canvas to the other marker, in either tile order.
+    untitled = page.get_by_role("button", name="Untitled photo")
+    page.locator("canvas").focus()
+    for _ in range(3):
+        page.keyboard.press("Tab")
+        if untitled.evaluate("el => el === document.activeElement"):
+            break
+    expect(untitled).to_be_focused()
+    page.keyboard.press("Enter")
+    card = page.get_by_role("dialog", name="Untitled photo")
+    expect(card.get_by_role("link")).to_be_focused()
+    expect(card.get_by_text("Date unknown")).to_be_visible()
+    expect(card.locator("img")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(untitled).to_be_focused()
+
+    # Switching markers directly should also change the return target.
+    station.click()
+    untitled.click()
+    expect(card.get_by_role("link")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(untitled).to_be_focused()
+    page.evaluate("townMap.setZoom(12)")
+    expect(cluster).to_be_visible()
+    expect(station).to_have_count(0)
+
+
+def test_coincident_markers(map_page: Page, site: str) -> None:
+    page = map_page
+    page.goto(site)
+    page.get_by_role("button", name="Zoom in on 3 photos").press("Space")
+    group = page.get_by_role("button", name="Browse 3 photos")
+    expect(group).to_be_visible()
+    assert page.evaluate("townMap.getZoom()") == 15
+    group.press("Enter")
+    popup = page.get_by_role("dialog")
+    titles = set()
+    for _ in range(3):
+        titles.add(popup.locator("#popup-title").inner_text())
+        popup.get_by_role("button", name="Next photo").click()
+    assert titles == {"Mill", "Mill yard", "Mill gate"}
+    page.keyboard.press("Escape")
+    expect(group).to_be_focused()
 
 
 def test_without_webgl(page: Page, site: str) -> None:
