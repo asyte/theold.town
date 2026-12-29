@@ -9,6 +9,7 @@
 //   data-style     the style (app/static/map/style.json)
 //   data-tiles     the PMTiles file, omitted for an outline without a basemap
 //   data-locale    MapLibre's interface strings, translated (JSON)
+//   data-bounds    optional limits on the map centre, with data-min-zoom
 //   data-outline   optional: a GeoJSON Polygon or MultiPolygon to draw; the map
 //                  opens fitted to it, unless data-fit is "false"
 // When the map has loaded, the element gets data-map-ready="true" and a "map:ready"
@@ -29,7 +30,13 @@ async function loadStyle(url, tilesUrl) {
   if (!tilesUrl) return { version: 8, sources: {}, layers: [] };
   const response = await fetch(url);
   if (!response.ok) throw new Error(`style: ${response.status}`);
-  const style = await response.json();
+  // The vendored style uses name:en with local-name fallbacks.
+  const language = document.documentElement.lang.split("-")[0];
+  const style = language && language !== "en"
+    ? JSON.parse(await response.text(), (_, value) => (
+        value === "name:en" ? "name:" + language : value
+      ))
+    : await response.json();
   style.glyphs = sameOrigin(style.glyphs);
   style.sprite = sameOrigin(style.sprite);
   const tiles = new URL(tilesUrl, window.location.href).href;
@@ -79,6 +86,30 @@ function drawOutline(map, geometry) {
   });
 }
 
+function mapLimits(data, maplibregl) {
+  const maxZoom = 15;
+  if (!data.bounds) return { maxZoom };
+
+  // MapLibre's maxBounds constrains the whole viewport and can change the
+  // opening zoom on wide screens. Limit just the centre to the extracted region,
+  // allowing the saved centre even when it sits outside the tile areas.
+  const [west, south, east, north] = JSON.parse(data.bounds);
+  const minZoom = Number(data.minZoom);
+  const clamp = (low, high) => value => Math.max(low, Math.min(value, high));
+  const longitude = clamp(Math.min(west, data.lng), Math.max(east, data.lng));
+  const latitude = clamp(Math.min(south, data.lat), Math.max(north, data.lat));
+  const zoomLevel = clamp(minZoom, maxZoom);
+  return {
+    minZoom, maxZoom,
+    transformConstrain(center, zoom) {
+      return {
+        center: new maplibregl.LngLat(longitude(center.lng), latitude(center.lat)),
+        zoom: zoomLevel(zoom),
+      };
+    },
+  };
+}
+
 async function showMap(element) {
   const data = element.dataset;
   const module = await import(data.maplibre);
@@ -96,7 +127,9 @@ async function showMap(element) {
     ...(fit
       ? { bounds: outlineBounds(outline), fitBoundsOptions: { padding: 32 } }
       : { center: [Number(data.lng ?? 0), Number(data.lat ?? 20)], zoom: Number(data.zoom ?? 1) }),
-    maxZoom: 15,
+    ...mapLimits(data, maplibregl),
+    // Keyboard navigation is on by default. MapLibre follows the browser's
+    // reduced-motion preference for zoom and pan when reduceMotion is unset.
     attributionControl: { compact: false },
     locale: data.locale ? JSON.parse(data.locale) : {},
   });

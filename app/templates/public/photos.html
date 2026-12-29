@@ -1,0 +1,6 @@
+{% extends "public/base.html" %}
+{% block title %}{{ _("Photo list") }} – {{ town.name }} – The Old Town{% endblock %}
+{% block content %}
+<h1>{{ _("Photo list") }}</h1>
+<p>{{ _("The photo list for %(town)s is coming soon.", town=town.name) }}</p>
+{% endblock %}

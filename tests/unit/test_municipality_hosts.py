@@ -125,6 +125,13 @@ def test_preview_navigation(lookups: Lookups, settings: Settings, tmp_path: Path
     page = client.get("/" + query)
     assert "set-cookie" not in page.headers
     assert f'href="/{query}#map"' in page.text and f'href="/{query}#search"' in page.text
+    assert "map.js" not in page.text and "maplibre" not in page.text
+    assert f'href="/photos{query}"' in page.text
+    photos = client.get("/photos" + query)
+    assert photos.status_code == 200 and photos.headers["cache-control"] == "no-store"
+    assert photos.headers["x-robots-tag"] == "noindex"
+    assert f'href="/{query}#map"' in photos.text
+    assert client.get("/photos").status_code == 404
     assert f'<link rel="canonical" href="{TOWN}/">' in page.text
     assert f'action="/language{query}"' in page.text
     assert f'name="next" value="/{query}"' in page.text
