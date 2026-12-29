@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-28 23:11+0000\n"
+"POT-Creation-Date: 2026-12-29 09:50+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -402,7 +402,8 @@ msgid "No cover photo"
 msgstr ""
 
 #: app/admin/municipalities.py app/templates/admin/photo_preview.html
-#: app/templates/admin/photos.html app/templates/public/photo.html
+#: app/templates/admin/photos.html app/templates/public/municipality.html
+#: app/templates/public/photo.html
 msgid "Untitled photo"
 msgstr ""
 
@@ -583,12 +584,12 @@ msgstr ""
 msgid "Display and altered versions"
 msgstr ""
 
-#: app/admin/photo_form.py
+#: app/admin/photo_form.py app/templates/public/municipality.html
 #, python-format
 msgid "%(start)s–%(end)s"
 msgstr ""
 
-#: app/admin/photo_form.py
+#: app/admin/photo_form.py app/templates/public/municipality.html
 #, python-format
 msgid "About %(date)s"
 msgstr ""
@@ -2734,6 +2735,38 @@ msgstr ""
 
 #: app/templates/public/municipality.html
 msgid "View the photo list"
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "Zoom in on %(count)s photos"
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "Browse %(count)s photos"
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "%(title)s (AR-ready)"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Date unknown"
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "%(year)ss"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Close photo"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "Next photo"
 msgstr ""
 
 #: app/templates/public/municipality.html

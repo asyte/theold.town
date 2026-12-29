@@ -19,6 +19,38 @@
       <p>{{ _("The interactive map is unavailable.") }}</p>
       <a href="/photos{{ preview_query }}">{{ _("View the photo list") }}</a>
     </section>
+    {% if tiles_url %}
+    <template id="photo-marker">
+      <button type="button" class="photo-marker" aria-haspopup="dialog">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <circle cx="8" cy="9" r="1" fill="currentColor"/>
+          <path d="m3 17 5-4 3 2 5-6 6 7"/>
+        </svg>
+      </button>
+    </template>
+    <dialog class="photo-popup" aria-labelledby="popup-title" aria-describedby="popup-date"
+      data-preview="{{ preview_query }}"
+      data-zoom="{{ _('Zoom in on %(count)s photos', count='{count}') }}"
+      data-group="{{ _('Browse %(count)s photos', count='{count}') }}"
+      data-untitled="{{ _('Untitled photo') }}"
+      data-ar="{{ _('%(title)s (AR-ready)', title='{title}') }}"
+      data-unknown="{{ _('Date unknown') }}"
+      data-decade="{{ _('%(year)ss', year='{year}') }}"
+      data-range="{{ _('%(start)s–%(end)s', start='{start}', end='{end}') }}"
+      data-estimate="{{ _('About %(date)s', date='{date}') }}">
+      <a class="photo-popup__link">
+        <img alt="" width="88" height="76" hidden>
+        <span>
+          <span id="popup-title"></span>
+          <span id="popup-date"></span>
+        </span>
+      </a>
+      <button type="button" class="photo-popup__close" aria-label="{{ _('Close photo') }}">×</button>
+      <button type="button" class="photo-popup__next" hidden>{{ _("Next photo") }}</button>
+    </dialog>
+    {% endif %}
   </div>
   <div class="photo-panel">
     {% if details.state_or_region %}<p class="region">{{ details.state_or_region }}</p>{% endif %}
@@ -48,5 +80,8 @@
 </div>
 {% endblock %}
 {% block scripts %}
-{% if tiles_url %}{{ map_scripts() }}{% endif %}
+{% if tiles_url %}
+<script type="module" src="{{ static_url('js/photo-markers.js') }}"></script>
+{{ map_scripts() }}
+{% endif %}
 {% endblock %}

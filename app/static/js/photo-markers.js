@@ -1,0 +1,145 @@
+// The public map uses MapLibre's cluster index and native buttons for the
+// points in view. Keep the same button across redraws so it can retain focus.
+const container = document.querySelector(".photo-map [data-map]");
+const template = document.getElementById("photo-marker");
+const popup = document.querySelector(".photo-popup");
+const labels = popup.dataset;
+const link = popup.querySelector("a");
+const image = popup.querySelector("img");
+const next = popup.querySelector(".photo-popup__next");
+
+function dateLabel(photo) {
+  const precision = photo.date_precision;
+  if (!photo.date_start || precision === "unknown") return labels.unknown;
+  function format(date) {
+    if (precision === "decade") return labels.decade.replace("{year}", date.slice(0, 3) + "0");
+    return date.slice(0, { day: 10, month: 7, year: 4 }[precision]);
+  }
+  const start = format(photo.date_start);
+  const end = format(photo.date_end);
+  const date = start === end ? start : labels.range.replace("{start}", start).replace("{end}", end);
+  return photo.date_is_estimate ? labels.estimate.replace("{date}", date) : date;
+}
+
+function fillCard(photo) {
+  link.href = photo.photo_url + labels.preview;
+  image.hidden = !photo.thumbnail_url;
+  if (photo.thumbnail_url) image.src = photo.thumbnail_url;
+  else image.removeAttribute("src");
+  popup.querySelector("#popup-title").textContent = photo.title || labels.untitled;
+  popup.querySelector("#popup-date").textContent = dateLabel(photo);
+}
+
+function positionCard(button) {
+  // Prefer the space above the marker, keeping the card inside a phone map.
+  const bounds = container.getBoundingClientRect();
+  const pin = button.getBoundingClientRect();
+  const left = pin.left + pin.width / 2 - bounds.left - popup.offsetWidth / 2;
+  const above = pin.top - bounds.top - popup.offsetHeight - 8;
+  const top = above >= 4 ? above : pin.bottom - bounds.top + 8;
+  popup.style.left = Math.max(4, Math.min(left, bounds.width - popup.offsetWidth - 4)) + "px";
+  popup.style.top = Math.min(top, bounds.height - popup.offsetHeight - 4) + "px";
+}
+
+function openCard(button, photos) {
+  // MapLibre suppresses mouse-down focus. Reset the dialog's return target
+  // even when clicking directly from one marker to another.
+  popup.close();
+  button.focus({ preventScroll: true });
+  let index = 0;
+  next.hidden = photos.length === 1;
+  next.onclick = () => {
+    index = (index + 1) % photos.length;
+    fillCard(photos[index].properties);
+    positionCard(button);
+    link.focus({ preventScroll: true });
+  };
+  fillCard(photos[0].properties);
+  popup.show();
+  positionCard(button);
+}
+
+popup.querySelector(".photo-popup__close").addEventListener("click", () => popup.close());
+popup.addEventListener("keydown", event => {
+  if (event.key === "Escape") popup.close();
+});
+popup.addEventListener("focusout", event => {
+  if (!popup.contains(event.relatedTarget)) popup.close();
+});
+
+container.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
+  const maxZoom = map.getMaxZoom();
+  map.addSource("photos", {
+    type: "geojson",
+    data: "/photos.geojson" + labels.preview,
+    cluster: true,
+    clusterMaxZoom: maxZoom,
+    maxzoom: maxZoom + 1,
+  });
+  // A layer keeps the source tiles loaded. The buttons supply the visuals.
+  map.addLayer({
+    id: "photos",
+    type: "circle",
+    source: "photos",
+    paint: { "circle-opacity": 0 },
+  });
+  const source = map.getSource("photos");
+  map.on("movestart", () => popup.close());
+  map.on("click", event => {
+    if (!event.originalEvent.target.closest(".photo-marker")) popup.close();
+  });
+
+  function addMarker(feature, atLimit) {
+    const props = feature.properties;
+    const point = feature.geometry.coordinates;
+    const button = template.content.firstElementChild.cloneNode(true);
+    if (props.cluster) {
+      button.classList.add("photo-marker--cluster");
+      button.textContent = props.point_count;
+      const label = atLimit ? labels.group : labels.zoom;
+      button.setAttribute("aria-label", label.replace("{count}", props.point_count));
+      if (!atLimit) button.removeAttribute("aria-haspopup");
+      button.addEventListener("click", async () => {
+        if (atLimit) {
+          // Coincident subjects may never separate, even at maximum zoom.
+          const photos = await source.getClusterLeaves(props.cluster_id, props.point_count, 0);
+          if (button.isConnected) openCard(button, photos);
+        } else {
+          const zoom = await source.getClusterExpansionZoom(props.cluster_id);
+          if (!button.isConnected) return;
+          map.getCanvas().focus({ preventScroll: true });
+          map.easeTo({ center: point, zoom: Math.min(zoom, maxZoom) });
+        }
+      });
+    } else {
+      const title = props.title || labels.untitled;
+      button.classList.toggle("photo-marker--ar", props.ar_ready);
+      button.setAttribute("aria-label", props.ar_ready
+        ? labels.ar.replace("{title}", () => title) : title);
+      button.addEventListener("click", () => openCard(button, [feature]));
+    }
+    return new maplibregl.Marker({ element: button }).setLngLat(point).addTo(map);
+  }
+
+  const markers = new Map();
+  map.on("idle", () => {
+    const visible = new Set();
+    const atLimit = map.getZoom() >= maxZoom;
+    const { clientWidth, clientHeight } = container;
+    for (const feature of map.querySourceFeatures("photos")) {
+      const { x, y } = map.project(feature.geometry.coordinates);
+      if (x < 0 || y < 0 || x > clientWidth || y > clientHeight) continue;
+      const props = feature.properties;
+      const key = props.cluster ? props.cluster_id + ":" + atLimit : props.id;
+      // Tile buffers may include the same feature more than once.
+      visible.add(key);
+      if (!markers.has(key)) markers.set(key, addMarker(feature, atLimit));
+    }
+    for (const [key, marker] of markers) {
+      if (!visible.has(key)) {
+        marker.remove();
+        markers.delete(key);
+      }
+    }
+  });
+});
