@@ -8,7 +8,13 @@ from fastapi import Request
 from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from app.i18n import N_, gettext
-from app.models.photo import DatePrecision, PermissionBasis, PermissionScope, Photograph
+from app.models.photo import (
+    DatePrecision,
+    PermissionBasis,
+    PermissionScope,
+    Photograph,
+    SubjectStatus,
+)
 from app.rights import CreativeCommons, RightsStatus
 
 PHOTO_FIELDS = (
@@ -32,6 +38,12 @@ DATES = {
     "year": N_("Year"),
     "decade": N_("Decade"),
     "range": N_("Range"),
+}
+SUBJECT_STATUSES = {
+    SubjectStatus.UNKNOWN: N_("Unknown"),
+    SubjectStatus.STANDING: N_("Standing"),
+    SubjectStatus.ALTERED: N_("Altered"),
+    SubjectStatus.GONE: N_("Gone"),
 }
 RIGHTS = {
     RightsStatus.PUBLIC_DOMAIN: N_("Public domain"),
@@ -92,6 +104,7 @@ def initial_values(photo: Photograph) -> dict[str, str]:
     values = {key: getattr(photo, key) or "" for key in PHOTO_FIELDS}
     values.update(
         municipality_id=str(photo.municipality_id),
+        subject_status=photo.subject_status,
         source=str(photo.archival_source_id or ""),
         rights_status=photo.rights_status or "",
         license=photo.license or "",
@@ -159,6 +172,8 @@ def _valid_source_url(url: str) -> bool:
 
 
 def validate(values: dict[str, str], errors: dict[str, str]) -> None:
+    if "subject_status" in values and values["subject_status"] not in SUBJECT_STATUSES:
+        errors["subject_status"] = N_("Choose one of the listed options.")
     for key, choices in (
         ("rights_status", RIGHTS),
         ("basis", BASES),

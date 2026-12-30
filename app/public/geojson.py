@@ -55,6 +55,7 @@ async def photo_feed(
             Photograph.id,
             Photograph.slug,
             Photograph.title,
+            Photograph.subject_status,
             Photograph.date_start,
             Photograph.date_end,
             Photograph.date_precision,
@@ -90,6 +91,7 @@ async def photo_feed(
         properties = {
             "id": str(row.id),
             "title": row.title,
+            "subject_status": row.subject_status,
             "date_start": row.date_start.isoformat() if row.date_start else None,
             "date_end": row.date_end.isoformat() if row.date_end else None,
             "date_precision": row.date_precision,

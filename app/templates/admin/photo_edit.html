@@ -76,6 +76,14 @@
       </details>
       {{ textarea("alt_text", _("Alt text"), form.alt_text, errors=errors, attrs={"rows": 3},
           hint=_("Describe what a person can see, including the main subject and its surroundings. Aim for one or two sentences, about 125 characters.")) }}
+      {% set subject_hint %}
+        {{ _("Choose Unknown if you’re unsure.") }}<br>
+        {{ _("Standing means the subject is still there and largely unchanged.") }}<br>
+        {{ _("Altered means it has changed substantially, moved or been rebuilt.") }}<br>
+        {{ _("Gone means it was demolished or destroyed.") }}
+      {% endset %}
+      {{ select("subject_status", _("Subject status today"), subject_statuses, form.subject_status,
+          errors=errors, hint=subject_hint) }}
     {% endcall %}
 
     {% call section(_("Date"), ["date_mode", "date_start", "date_end"]) %}

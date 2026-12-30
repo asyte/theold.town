@@ -35,7 +35,7 @@ One app serves every municipality, each on its own subdomain. New municipalities
 Each municipality's site centers on an interactive map of its photos.
 
 - **Map:** markers on each photo's subject (clustered when dense), search by address or photo, date and decade filters, current location and nearby photos (worked out on the phone, also offline), camera-direction arrows, directions to a photo's safe viewing spot, and optional historical map and aerial overlays.
-- **Photo page:** a permanent link showing whatever is known: title, optional text (from a caption to a longer story), date or date range, historical and current address, photographer, source, rights, location, camera direction and location accuracy. Shared links preview the photo and its title.
+- **Photo page:** a permanent link showing whatever is known about the photo, including title, optional text (from a caption to a longer story), date or date range, historical and current address, photographer, source, rights, location, camera direction and location accuracy. The photo page, map popup and photo list also tell visitors whether the subject still stands, has been substantially altered or is gone. They omit this detail when it is unknown. Shared links preview the photo and its title.
 - **Versions:** original, restored, colorized and present-day, with zoom.
 - **Timeline:** filter by year, decade or date range, and see one place's photos in date order. A place is a point on the map and a radius around it.
 - **Then and now:** compare with present-day images side by side, with a slider, or as an overlay.
@@ -51,7 +51,7 @@ One panel at `admin.theold.town`. The admin manages everything. Each municipalit
 
 - **Dashboard and alerts:** counts of municipalities, photos (draft, published, unlocated), original and colorized images, open flags and storage used. Flags and alerts are also emailed.
 - **Municipalities:** create, edit, publish and archive. Settings are name, state or region, country, subdomain, description, cover photo, languages, plan (free or paid, which the admin can override to grant any paid features free), map tile areas, and a default map view set by panning and zooming a live map. A new municipality is found by typing its name, with suggestions from a local copy of the US Census list of places; its official outline is fetched and becomes its first tile area and default view. The admin or the municipality's representative draws one or more tile areas on the map (a downtown, an outlying village). The map shows detail within those areas and the surrounding region when zoomed out. Tiles are regenerated when the areas change.
-- **Photos:** upload originals plus restored and colorized versions; edit metadata and text; assign a municipality; record source and rights; preview; save as draft; publish, unpublish or archive.
+- **Photos:** upload originals plus restored and colorized versions, edit metadata and text, assign a municipality, record source and rights, preview, save as draft, publish, unpublish or archive. Editors can record the subject’s current status as Standing (largely unchanged), Altered (much changed, moved or rebuilt), Gone (demolished or destroyed) or Unknown (the default).
 - **AI restoration (optional):** when a restoration engine is set up, one click creates a restored version (fading, yellowing, color casts and contrast corrected) or a colorized version of a photo. Only color is taken from the AI, working on a small copy, and laid over the stored photo, so every detail stays as photographed. Results are new labelled versions, never replacements, and must be checked against the original before publishing. If the engine is missing or not working, the feature is not offered. This is the only feature that edits images with AI.
 - **Upload check (optional):** with a Google Cloud Vision key, each upload is checked for matches elsewhere on the web and for inappropriate content. Matches warn but never block.
 - **Placing photos:** three points are kept: the subject (where the map marker sits), where the photographer stood, and a safe public viewing spot. Drag the camera to the photographer's spot. Drag the round center handle to aim the cone or pull it farther out for finer control. This extra reach lasts until the placement is reloaded or the camera is cleared. The square handle adjusts the field of view. Advanced contains optional bearing, field of view and tilt fields. Tilt defaults to level. With position and direction set, a photo is AR-ready. Without them it is a tap-to-open point of interest. Photos with unknown locations can stay unpublished until researched.
@@ -108,7 +108,7 @@ Optional services are switched on by setting their keys in `.env`; storage and e
 | Entity | Holds |
 | --- | --- |
 | Municipality | Town or city settings, including languages and plan |
-| Photograph | The photo record and its text |
+| Photograph | The photo record, its text and the subject’s current status (`standing`, `altered`, `gone` or `unknown`) |
 | Image asset | One file: original, restored, colorized or present-day |
 | Geographic location | Subject, camera (position, direction, view width, tilt) and safe viewing spot |
 | Archival source | Provenance and attribution |

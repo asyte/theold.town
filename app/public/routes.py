@@ -28,10 +28,10 @@ from app.hosts import (
     resolve_municipality,
     site_route,
 )
-from app.i18n import gettext
+from app.i18n import N_, gettext
 from app.i18n.web import change_language, municipality_locale
 from app.models.municipality import Municipality
-from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph
+from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph, SubjectStatus
 from app.public import POLICIES, photo_url
 from app.public.dates import PhotoDates, date_options, page_dates
 from app.public.geojson import photo_feed
@@ -40,6 +40,12 @@ from app.storage import StorageDep
 from app.templating import templates
 from app.tiles.estimate import CONTEXT_MAX_ZOOM, context_bounds
 from app.tiles.municipality import municipality_tiles_url
+
+SUBJECT_LABELS = {
+    SubjectStatus.STANDING: N_("Still standing"),
+    SubjectStatus.ALTERED: N_("Still standing, much altered"),
+    SubjectStatus.GONE: N_("No longer standing"),
+}
 
 
 def get_municipality(request: Request) -> HostedMunicipality:
@@ -129,6 +135,7 @@ async def published_photos(
                 Photograph.date_end,
                 Photograph.date_precision,
                 Photograph.date_is_estimate,
+                Photograph.subject_status,
             )
         )
         .order_by(Photograph.published_at.desc(), Photograph.id)
@@ -156,6 +163,7 @@ async def photo_list(
             "files": storage.namespace(municipality.storage_key),
             "photo_url": photo_url,
             "date_label": date_label,
+            "subject_labels": SUBJECT_LABELS,
             "page": page,
             "pages": pages,
             "dates": dates,
@@ -247,6 +255,7 @@ async def municipality_home(
             "cover": cover,
             "files": storage.namespace(municipality.storage_key),
             "rights": RIGHTS,
+            "subject_labels": SUBJECT_LABELS,
             "dates": dates,
             "options": await date_options(db, municipality, mapped=True) if tiles_url else None,
         },

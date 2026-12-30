@@ -48,6 +48,13 @@ class DatePrecision(enum.StrEnum):
     UNKNOWN = "unknown"
 
 
+class SubjectStatus(enum.StrEnum):
+    STANDING = "standing"
+    ALTERED = "altered"
+    GONE = "gone"
+    UNKNOWN = "unknown"
+
+
 class PhotoStatus(enum.StrEnum):
     DRAFT = "draft"
     PUBLISHED = "published"
@@ -189,6 +196,9 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     date_is_estimate: Mapped[bool] = mapped_column(server_default=false())
     historical_address: Mapped[str | None]
     current_address: Mapped[str | None]
+    subject_status: Mapped[SubjectStatus] = mapped_column(
+        _enum(SubjectStatus), server_default="unknown"
+    )
     photographer: Mapped[str | None]
     archival_source_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("archival_source.id"), index=True
