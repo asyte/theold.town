@@ -152,11 +152,19 @@
 .photo-popup__link img,
 .photo-list img {
   flex: none;
-  width: min(35%, 88px);
   height: 76px;
   object-fit: contain;
   background: var(--color-bg);
   border-radius: 0.25rem;
+}
+
+/* Leave room for the title, date and subject status on narrow maps. */
+.photo-popup__link img {
+  width: clamp(3.5rem, 100% - 10rem, 88px);
+}
+
+.photo-list img {
+  width: min(35%, 88px);
 }
 
 #popup-title,
@@ -166,7 +174,8 @@
   text-decoration: underline;
 }
 
-.photo-date {
+.photo-date,
+.photo-subject:not(:empty) {
   display: block;
   margin-top: var(--space-1);
   color: var(--color-text-muted);

@@ -15,7 +15,14 @@ from app.config import get_settings
 from app.db import SRID, utc_now
 from app.hosts import preview_token
 from app.models.municipality import Municipality, MunicipalityStatus
-from app.models.photo import DatePrecision, GeographicLocation, ImageKind, Photograph, PhotoStatus
+from app.models.photo import (
+    DatePrecision,
+    GeographicLocation,
+    ImageKind,
+    Photograph,
+    PhotoStatus,
+    SubjectStatus,
+)
 from app.storage import get_storage
 
 __all__ = ["client", "draft", "queue", "ready"]
@@ -69,6 +76,7 @@ async def test_publication_and_revalidation(
                 "properties": {
                     "id": str(photo.id),
                     "title": "Station",
+                    "subject_status": "unknown",
                     "date_start": "1920-01-01",
                     "date_end": "1929-12-31",
                     "date_precision": "decade",
@@ -89,6 +97,13 @@ async def test_publication_and_revalidation(
         assert same.status_code == 304 and same.content == b""
         assert same.headers["etag"] == etag
         assert same.headers["cache-control"] == result.headers["cache-control"]
+
+    photo.subject_status = SubjectStatus.ALTERED
+    await db_session.commit()
+    changed = await client.get(FEED, headers={"If-None-Match": etag})
+    assert changed.status_code == 200 and changed.headers["etag"] != etag
+    assert changed.json()["features"][0]["properties"]["subject_status"] == "altered"
+    etag = changed.headers["etag"]
 
     location.subject = WKTElement("POINT(-83.29 42.63)", srid=SRID)
     await db_session.commit()
@@ -129,6 +144,7 @@ async def test_only_public_subjects_on_this_host(
     props = feature["properties"]
     assert props["id"] == public_id and props["photo_url"] == f"/photos/{public_id}-photo"
     assert props["date_precision"] == "unknown" and props["date_start"] is None
+    assert props["subject_status"] == "unknown"
     assert "bearing" not in props and "fov" not in props and not props["ar_ready"]
     assert (await client.get("https://theold.town/photos.geojson")).status_code == 404
     assert (await client.get("/photos.geojson")).status_code == 404

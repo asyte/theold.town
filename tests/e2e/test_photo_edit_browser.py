@@ -55,6 +55,19 @@ def stay(page: Page) -> None:
         page.get_by_role("link", name="Back to photo").click(no_wait_after=True)
 
 
+def test_subject_status_by_keyboard(editor: Page) -> None:
+    status = editor.get_by_role("combobox", name="Subject status today")
+    editor.get_by_label("Alt text", exact=True).press("Tab")
+    expect(status).to_be_focused()
+    expect(status).to_have_value("unknown")
+    for value in ("standing", "altered", "gone"):
+        editor.keyboard.press("ArrowDown")
+        expect(status).to_have_value(value)
+    saved(editor)
+    editor.reload()
+    expect(status).to_have_value("gone")
+
+
 def test_autosave_across_sections(editor: Page) -> None:
     page = editor
     page.set_viewport_size({"width": 360, "height": 720})
@@ -247,10 +260,12 @@ def test_manual_without_javascript(editor: Page, browser: Browser) -> None:
         page = context.new_page()
         page.goto(editor.url)
         page.locator("#title").fill("Hand saved")
+        page.get_by_label("Subject status today").select_option("standing")
         page.get_by_role("button", name="Save changes").click()
         expect(page.get_by_text("Draft saved.")).to_be_visible()
         page.reload()
         expect(page.locator("#title")).to_have_value("Hand saved")
+        expect(page.get_by_label("Subject status today")).to_have_value("standing")
     finally:
         context.close()
 

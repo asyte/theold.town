@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from dbsupport import add_municipality, downgrade, upgrade
 from geoalchemy2 import WKTElement
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -29,6 +29,7 @@ from app.models.photo import (
     Photograph,
     PhotoMove,
     PhotoStatus,
+    SubjectStatus,
     UsePermission,
     WebFileSet,
     derivatives_allowed,
@@ -51,6 +52,7 @@ async def photo(db_session: AsyncSession) -> Photograph:
 
 async def test_draft_and_cover_photo(db_session: AsyncSession, photo: Photograph) -> None:
     assert photo.status is PhotoStatus.DRAFT
+    assert photo.subject_status is SubjectStatus.UNKNOWN
     assert photo.date_precision is DatePrecision.UNKNOWN
     assert photo.date_start is photo.date_end is photo.photographer is photo.rights_status is None
     assert photo.created_at == photo.updated_at
@@ -61,6 +63,20 @@ async def test_draft_and_cover_photo(db_session: AsyncSession, photo: Photograph
     await db_session.flush()
     await db_session.refresh(town)
     assert town.cover_photo_id is None
+
+
+async def test_migrate_subject_status(db_session: AsyncSession, photo: Photograph) -> None:
+    photo.subject_status = SubjectStatus.GONE
+    await db_session.flush()
+    connection = await db_session.connection()
+    await connection.run_sync(downgrade, "efca060c1543")
+    columns = await connection.run_sync(lambda conn: inspect(conn).get_columns("photograph"))
+    assert "subject_status" not in {column["name"] for column in columns}
+    await connection.run_sync(upgrade)
+    await db_session.refresh(photo)
+    assert photo.subject_status is SubjectStatus.UNKNOWN
+    with pytest.raises(IntegrityError, match="ck_photograph_subjectstatus"):
+        await connection.execute(text("UPDATE photograph SET subject_status = 'maybe'"))
 
 
 async def test_photo_outlives_its_creator(db_session: AsyncSession, photo: Photograph) -> None:

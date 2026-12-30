@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-30 00:42+0000\n"
+"POT-Creation-Date: 2026-12-30 03:35+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -545,6 +545,18 @@ msgid "Range"
 msgstr ""
 
 #: app/admin/photo_form.py
+msgid "Standing"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Altered"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "Gone"
+msgstr ""
+
+#: app/admin/photo_form.py
 msgid "Public domain"
 msgstr ""
 
@@ -1040,6 +1052,18 @@ msgstr ""
 
 #: app/public/__init__.py
 msgid "Accessibility statement"
+msgstr ""
+
+#: app/public/routes.py
+msgid "Still standing"
+msgstr ""
+
+#: app/public/routes.py
+msgid "Still standing, much altered"
+msgstr ""
+
+#: app/public/routes.py
+msgid "No longer standing"
 msgstr ""
 
 #: app/templates/base.html
@@ -2126,6 +2150,26 @@ msgstr ""
 msgid ""
 "Describe what a person can see, including the main subject and its "
 "surroundings. Aim for one or two sentences, about 125 characters."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Choose Unknown if you’re unsure."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Standing means the subject is still there and largely unchanged."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Altered means it has changed substantially, moved or been rebuilt."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Gone means it was demolished or destroyed."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html
+msgid "Subject status today"
 msgstr ""
 
 #: app/templates/admin/photo_edit.html

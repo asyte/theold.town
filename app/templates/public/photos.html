@@ -16,6 +16,9 @@
       <span>
         <strong>{{ photo.title or _("Untitled photo") }}</strong>
         <span class="photo-date">{{ date_label(request, photo) if photo.date_start else _("Date unknown") }}</span>
+        {% if photo.subject_status in subject_labels %}
+        <span class="photo-subject">{{ _(subject_labels[photo.subject_status]) }}</span>
+        {% endif %}
       </span>
     </a>
   </li>

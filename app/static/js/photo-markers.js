@@ -28,6 +28,8 @@ function fillLink(anchor, photo) {
   else image.removeAttribute("src");
   anchor.querySelector(".photo-title").textContent = photo.title || labels.untitled;
   anchor.querySelector(".photo-date").textContent = dateLabel(photo);
+  anchor.querySelector(".photo-subject").textContent =
+    popup.getAttribute("data-subject-" + photo.subject_status) || "";
 }
 
 function showPhotoList(map, features) {

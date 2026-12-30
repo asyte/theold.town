@@ -44,6 +44,7 @@ from app.models.photo import (
     Photograph,
     PhotoMove,
     PhotoStatus,
+    SubjectStatus,
     UsePermission,
 )
 from app.models.user import UserRole
@@ -126,6 +127,7 @@ def _page(
             "towns": [(str(t.id), t.label) for t in request.state.municipalities],
             "sources": [("", _("No source selected")), *options, ("new", _("Add a new source"))],
             "dates": [(k, _(v)) for k, v in fields.DATES.items()],
+            "subject_statuses": [(k, _(v)) for k, v in fields.SUBJECT_STATUSES.items()],
             "rights": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.RIGHTS.items())],
             "licenses": [("", _("Choose a license")), *((k, k.value) for k in CreativeCommons)],
             "bases": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.BASES.items())],
@@ -203,7 +205,7 @@ def _matches_saved(
     if not {"source", "date_mode", "date_start", "date_end", "license"} <= data.keys():
         return False
     current = fields.initial_values(photo)
-    for key in (*fields.PHOTO_FIELDS, *fields.PERMISSION_FIELDS, "rights_status"):
+    for key in (*fields.PHOTO_FIELDS, *fields.PERMISSION_FIELDS, "rights_status", "subject_status"):
         if key not in data or values[key] != current.get(key, ""):
             return False
     if photo.license and values.get("license") != photo.license:
@@ -478,6 +480,7 @@ async def _save(
     for key in fields.PHOTO_FIELDS:
         setattr(photo, key, values[key] or None)
     photo.date_start, photo.date_end, photo.date_precision = start, end, precision
+    photo.subject_status = SubjectStatus(values["subject_status"])
     photo.date_is_estimate = precision != DatePrecision.UNKNOWN and bool(values["date_is_estimate"])
     photo.rights_status = RightsStatus(values["rights_status"]) if values["rights_status"] else None
     photo.license = (

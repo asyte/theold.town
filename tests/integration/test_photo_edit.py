@@ -58,6 +58,43 @@ async def save_draft(
     return await client.post(path, data={**await edit_fields(client, path), **data}, files=files)
 
 
+@pytest.mark.parametrize("automatic", [False, True])
+async def test_subject_status_and_history(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, automatic: bool
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}/edit"
+    endpoint = path + "/autosave" if automatic else path
+    previous = "unknown"
+    for status in ("standing", "altered", "gone", "unknown"):
+        data = {**await edit_fields(client, path), "subject_status": status}
+        response = await client.post(endpoint, data=data)
+        assert response.status_code == (200 if automatic else 303)
+        page = await client.get(path)
+        control = page.text.split('name="subject_status"')[1].split("</select>")[0]
+        assert f'<option value="{status}" selected>' in control
+        assert photo.subject_status == status
+        entry = (
+            await db_session.scalars(
+                select(ActivityEntry).where(
+                    ActivityEntry.entity_id == photo.id,
+                    ActivityEntry.action == ActivityAction.UPDATED,
+                    ActivityEntry.after["subject_status"].as_string() == status,
+                )
+            )
+        ).one()
+        assert entry.before == {"subject_status": previous}
+        assert entry.after == {"subject_status": status}
+        previous = status
+
+    for invalid in ("", "maybe"):
+        data = {**await edit_fields(client, path), "subject_status": invalid}
+        response = await client.post(endpoint, data=data)
+        assert response.status_code == 422
+        assert "Choose one of the listed options." in response.text
+        assert photo.subject_status == "unknown"
+
+
 async def test_autosave_revisions_and_history(
     client: AsyncClient, draft: Draft, db_session: AsyncSession
 ) -> None:

@@ -48,6 +48,7 @@ This example shows a fictional photo returned for
       "properties": {
         "id": "219904db-ea07-40c0-bb79-5b566433a37b",
         "title": "Station platform",
+        "subject_status": "altered",
         "date_start": "1912-01-01",
         "date_end": "1912-12-31",
         "date_precision": "year",
@@ -72,6 +73,7 @@ and image bytes are excluded.
 | --- | --- |
 | `id` | Permanent photo UUID as a string. Use this to match photos across requests. |
 | `title` | Text or `null`. Treat it as plain text. |
+| `subject_status` | Stable string describing the subject today. Allowed values are `standing` (largely unchanged), `altered` (much changed, moved or rebuilt), `gone` (demolished or destroyed) and `unknown` (default). |
 | `date_start`, `date_end` | Inclusive `YYYY-MM-DD` bounds covering the entire recorded period. Both are `null` for an undated photo. |
 | `date_precision` | `day`, `month`, `year`, `decade` or `unknown`. Use this to avoid displaying invented precision. |
 | `date_is_estimate` | Boolean. When true, label the date as approximate. |
@@ -82,6 +84,10 @@ and image bytes are excluded.
 | `fov` | Optional horizontal field of view in degrees, from 10 to 120. |
 | `ar_ready` | Boolean. Both camera position and bearing are recorded. |
 
+`subject_status` is an additive field on every feature. Clients reading an older
+feed can treat a missing field as `unknown`. The map and photo lists omit the
+status text in that case and whenever the value is `unknown`.
+
 ## Caching
 
 Keep the response and its quoted `ETag` per host, path and query string.
@@ -91,6 +97,6 @@ the feed and requires revalidation before reuse. Send the tag in
 Otherwise HTTP 200 supplies the current collection and tag.
 
 The tag accounts for the latest edit among matching photos and the response
-content, including changes to membership, placement and public thumbnails.
+content, including changes to membership, placement, subject status and public thumbnails.
 Draft municipality previews require a valid preview token and use `no-store`
 and `X-Robots-Tag: noindex`.

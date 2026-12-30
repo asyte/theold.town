@@ -24,6 +24,7 @@ from app.models.photo import (
     ImageKind,
     Photograph,
     PhotoStatus,
+    SubjectStatus,
 )
 from app.tiles.basemap import PMTILES_TYPE
 
@@ -62,12 +63,13 @@ def site(live_server: str, database_url: str) -> str:
             date_end=date(1929, 12, 31),
             date_precision=DatePrecision.DECADE,
             date_is_estimate=True,
+            subject_status=SubjectStatus.ALTERED,
         )
         for photo, longitude in [
             (station, -88.625),
             (Photograph(), -88.620),
-            (Photograph(title="Mill"), -88.642),
-            (Photograph(title="Mill yard"), -88.642),
+            (Photograph(title="Mill", subject_status=SubjectStatus.STANDING), -88.642),
+            (Photograph(title="Mill yard", subject_status=SubjectStatus.GONE), -88.642),
             (Photograph(title="Mill gate"), -88.642),
         ]:
             photo.municipality_id = town.id
@@ -214,6 +216,7 @@ def test_photo_markers(map_page: Page, site: str, width: int) -> None:
     expect(link).to_have_attribute("href", f"/photos/{STATION}-station")
     expect(popup.get_by_text("About 1910s\u20131920s")).to_be_visible()
     expect(popup.locator("img")).to_have_js_property("naturalWidth", 320)
+    expect(popup.get_by_text("Still standing, much altered")).to_be_visible()
     assert popup.evaluate("""el => {
         const card = el.getBoundingClientRect();
         const map = el.parentElement.getBoundingClientRect();
@@ -237,6 +240,7 @@ def test_photo_markers(map_page: Page, site: str, width: int) -> None:
     card = page.get_by_role("dialog", name="Untitled photo")
     expect(card.get_by_role("link")).to_be_focused()
     expect(card.get_by_text("Date unknown")).to_be_visible()
+    expect(card.get_by_role("link")).to_have_accessible_name("Untitled photo Date unknown")
     expect(card.locator("img")).to_be_hidden()
     page.keyboard.press("Escape")
     expect(card).to_be_hidden()
@@ -262,13 +266,32 @@ def test_coincident_markers(map_page: Page, site: str) -> None:
     assert page.evaluate("townMap.getZoom()") == 15
     group.press("Enter")
     popup = page.get_by_role("dialog")
+    labels = {"Mill": "Still standing", "Mill yard": "No longer standing", "Mill gate": ""}
     titles = set()
     for _ in range(3):
-        titles.add(popup.locator("#popup-title").inner_text())
+        title = popup.locator("#popup-title").inner_text()
+        titles.add(title)
+        expect(popup.get_by_role("link")).to_have_accessible_name(
+            f"{title} Date unknown {labels[title]}".strip()
+        )
         popup.get_by_role("button", name="Next photo").click()
-    assert titles == {"Mill", "Mill yard", "Mill gate"}
+    assert titles == set(labels)
     page.keyboard.press("Escape")
     expect(group).to_be_focused()
+
+
+def test_subject_status_in_both_lists(map_page: Page, site: str) -> None:
+    map_page.set_viewport_size({"width": 1280, "height": 800})
+    for url in (site, site + "photos"):
+        map_page.goto(url)
+        listing = map_page.locator(".photo-list")
+        for name in (
+            "Station <west> About 1910s\u20131920s Still standing, much altered",
+            "Mill Date unknown Still standing",
+            "Mill yard Date unknown No longer standing",
+            "Mill gate Date unknown",
+        ):
+            expect(listing.get_by_role("link", name=name, exact=True)).to_be_visible(timeout=30_000)
 
 
 def test_photos_in_view(map_page: Page, site: str) -> None:

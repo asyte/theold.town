@@ -36,7 +36,10 @@
         </svg>
       </button>
     </template>
-    <dialog class="photo-popup" aria-labelledby="popup-title" aria-describedby="popup-date"
+    <dialog class="photo-popup" aria-labelledby="popup-title" aria-describedby="popup-date popup-subject"
+      {% for status, label in subject_labels.items() %}
+      data-subject-{{ status }}="{{ _(label) }}"
+      {% endfor %}
       data-preview="{{ preview_query }}"
       data-feed="/photos.geojson{{ query_url(browsing, undated=dates.undated|int) if filters else preview_query }}"
       data-zoom="{{ _('Zoom in on %(count)s photos', count='{count}') }}"
@@ -52,6 +55,7 @@
         <span>
           <span id="popup-title" class="photo-title"></span>
           <span id="popup-date" class="photo-date"></span>
+          <span id="popup-subject" class="photo-subject"></span>
         </span>
       </a>
       <button type="button" class="photo-popup__close" aria-label="{{ _('Close photo') }}">×</button>
@@ -73,7 +77,11 @@
         <li>
           <a>
             <img alt="" width="88" height="76" loading="lazy">
-            <span><strong class="photo-title"></strong><span class="photo-date"></span></span>
+            <span>
+              <strong class="photo-title"></strong>
+              <span class="photo-date"></span>
+              <span class="photo-subject"></span>
+            </span>
           </a>
         </li>
       </template>
