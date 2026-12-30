@@ -67,6 +67,17 @@ $tag = (curl.exe -fsS -D - -o NUL $feed | Select-String '^etag: ').Line.Split(' 
 "If-None-Match: $tag" | curl.exe -fsS -H '@-' -o NUL -w '%{http_code}' $feed
 ```
 
+To inspect [address and photo search](api/search.md) on a published municipality,
+use a local address or a phrase from a photo. The response lists nearby photos
+first, followed by text matches.
+
+```powershell
+$search = curl.exe -fsS -G 'http://pontiac.localhost/search' --data-urlencode 'q=100 N Saginaw St' | ConvertFrom-Json
+$search.point
+$search.groups[0].photos | Format-Table title, distance_metres
+$search.groups[1].photos | Format-Table title, photo_url
+```
+
 See [the basemap guide](ops/basemap.md) for setup and recovery. The commands and workers use the newest online build by default. Set `BASEMAP_LOCAL_FILE` to the absolute path of a saved `YYYYMMDD.pmtiles` build and restart workers to use it offline. An explicit `--source PATH_OR_URL` takes precedence for one command.
 
 | To | Run |

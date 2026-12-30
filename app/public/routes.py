@@ -14,13 +14,15 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.admin.photo_form import RIGHTS, date_label
+from app.auth.security_events import client_ip
 from app.db import get_session
+from app.geocoding.match import MAX_QUERY_LENGTH
 from app.hosts import (
     HostedMunicipality,
     SiteKind,
@@ -35,6 +37,7 @@ from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph, 
 from app.public import POLICIES, photo_url
 from app.public.dates import PhotoDates, date_options, page_dates
 from app.public.geojson import photo_feed
+from app.public.search import SearchLimiter, search_photos
 from app.security_headers import image_page_headers, map_page_headers
 from app.storage import StorageDep
 from app.templating import templates
@@ -102,6 +105,23 @@ async def photos_geojson(
         bbox,
         PhotoDates(from_year, to_year, undated),
     )
+
+
+@municipality_router.get("/search")
+async def search(
+    request: Request,
+    municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
+    db: Annotated[AsyncSession, Depends(get_session)],
+    q: str = "",
+) -> JSONResponse:
+    headers = {"Cache-Control": "no-store"} | preview_headers(request)
+    limiter: SearchLimiter = request.app.state.search_limiter
+    if wait := limiter.retry_after(client_ip(request)):
+        raise HTTPException(429, headers=headers | {"Retry-After": str(wait)})
+    if len(q) > MAX_QUERY_LENGTH or "\x00" in q:
+        raise HTTPException(422, detail="q", headers=headers)
+    results = await search_photos(db, municipality, q.strip(), request.app.state.settings)
+    return JSONResponse(results, headers=headers)
 
 
 PHOTOS_PER_PAGE = 24

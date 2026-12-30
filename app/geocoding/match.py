@@ -18,6 +18,8 @@ from app.models.photo import GeographicLocation, Photograph
 type Point = tuple[float, float]
 type MatchType = Literal["exact", "interpolated", "nearest", "photo", "street"]
 
+MAX_QUERY_LENGTH = 256
+
 # A missing directional or street type is less specific than an exact key,
 # but still ranks ahead of a guess based on spelling.
 _SAME_NAME = 0.9
@@ -265,7 +267,7 @@ async def geocode(
     Reuse the request session when supplied or attached to the municipality.
     A cached host record can also be used on its own.
     """
-    if len(query) > 256:
+    if len(query) > MAX_QUERY_LENGTH:
         return None
     address = normalize_address(query)
     if not address.name:

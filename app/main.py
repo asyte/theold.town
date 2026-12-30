@@ -32,6 +32,7 @@ from app.i18n import web as i18n_web
 from app.logs import RequestLogMiddleware, configure_logging
 from app.proxy import ProxyHeadersMiddleware
 from app.public import routes as public_routes
+from app.public.search import SearchLimiter
 from app.public.source import checkout_source_url
 from app.security_headers import SecurityHeadersMiddleware
 from app.storage import close_storages
@@ -86,6 +87,7 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
         catalogs = Catalogs()
     app.state.catalogs = catalogs
     app.state.municipality_hosts = MunicipalityHostCache()
+    app.state.search_limiter = SearchLimiter(settings.search_requests_per_minute)
 
     app.include_router(health.router)
     app.include_router(i18n_web.router)

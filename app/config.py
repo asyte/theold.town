@@ -128,6 +128,10 @@ class Settings(BaseSettings):
     osm_extract_url: AnyHttpUrl = AnyHttpUrl(
         "https://download.geofabrik.de/north-america/us/michigan/michigan-latest.osm.pbf"
     )
+    search_radius_metres: int = Field(default=400, gt=0)
+    search_max_radius_metres: int = Field(default=1600, gt=0)
+    search_min_photos: int = Field(default=5, gt=0)
+    search_requests_per_minute: int = Field(default=60, gt=0)
 
     # --- Email (optional) ----------------------------------------------------
     smtp_host: str | None = None
@@ -200,6 +204,9 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_combinations(self) -> "Settings":
         problems: list[str] = []
+
+        if self.search_radius_metres > self.search_max_radius_metres:
+            problems.append("SEARCH_RADIUS_METRES cannot exceed SEARCH_MAX_RADIUS_METRES")
 
         if self.base_domain != "localhost":
             for name in ("secret_key", "altcha_hmac_key"):
