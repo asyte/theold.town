@@ -252,7 +252,7 @@ def test_drawing_a_tile_area_and_saving_it(
         TilesStatus.PENDING.value,
         True,
     )
-    assert len(queued) == 1
+    assert len(queued) == 2
 
     origin = urlsplit(live_server).netloc
     assert [u for u in requested if u.startswith("http") and urlsplit(u).netloc != origin] == []

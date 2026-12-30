@@ -4,7 +4,7 @@ one, the outline is drawn on the overview map, and creating it stores the outlin
 axe checks the search step with its suggestions open, and the form with its map.
 
 TIGERweb is replaced by a mock (the app's `lookup_client` dependency) answering with
-a square around Pontiac, Michigan; the tile job is recorded, not queued.
+a square around Pontiac, Michigan. The test records both background jobs.
 """
 
 import asyncio
@@ -132,7 +132,7 @@ def test_typing_pont_and_creating_pontiac_from_its_outline(
     origin = urlsplit(live_server).netloc
     assert [u for u in requested if u.startswith("http") and urlsplit(u).netloc != origin] == []
     assert problems == []
-    assert len(queued) == 1
+    assert len(queued) == 2
 
     found: list[tuple[Any, ...]] = []
 

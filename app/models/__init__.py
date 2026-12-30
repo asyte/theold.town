@@ -5,6 +5,7 @@ Alembic autogenerates a migration (see `migrations/env.py` and `app/db.py`).
 """
 
 from app.models import activity as activity
+from app.models import geocoding as geocoding
 from app.models import job as job
 from app.models import municipality as municipality
 from app.models import photo as photo

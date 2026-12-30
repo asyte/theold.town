@@ -90,6 +90,13 @@ Restart the worker after changing the URL.
 | --- | --- |
 | Download and verify the first extract or retry a refresh now | `theoldtown osm refresh` |
 | Queue the same refresh on a worker | `python -m app.jobs enqueue app.geocoding.refresh_osm_extract` |
+| Build or retry one municipality's address and street tables using its UUID | `python -m app.jobs enqueue app.geocoding.refresh_municipality_addresses MUNICIPALITY_ID` |
+
+Download the first verified file before creating municipalities. Creating one
+with an outline or changing its tile areas queues a local import after the
+save commits. For existing municipalities, run the import once per UUID after
+the first download. Replacing the regional file alone leaves those tables
+unchanged. An import failure leaves the previous rows in place.
 
 Celery beat queues the refresh on the first of each month at 06:15 UTC. The
 command and workers need access to the same `LOCAL_STORAGE_DIR`, even with S3.
