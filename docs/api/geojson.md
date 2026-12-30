@@ -20,11 +20,18 @@ All parameters are optional. A photo must satisfy every supplied filter.
 | `bbox` | `west,south,east,north` in decimal degrees. Includes subjects on the edges. West must be less than east, and south less than north. Longitude ranges from −180 to 180 and latitude from −90 to 90. Split a search across the antimeridian into two requests. |
 | `from` | Earliest year, inclusive. A photo's date range must end on or after January 1 of this year. |
 | `to` | Latest year, inclusive. A photo's date range must start on or before December 31 of this year. |
+| `undated` | Set to `1` to include undated photos even with year bounds, or `0` to exclude them even without bounds. |
 
-Years are integers from 1 to 9999. Either year filter excludes undated photos.
+Years are integers from 1 to 9999. By default either year filter excludes undated photos.
 Omit both to include them. For example, `?from=1912&to=1912` matches an exact
 date in 1912 and any range overlapping 1912, including the 1910s. Invalid
 bounds, years or a reversed year range return HTTP 422.
+
+The public map (`/`) and photo list (`/photos`) accept the same year bounds
+and include undated photos by default. For example, `/?from=1920&to=1929`
+shows the 1920s and undated photos. The corresponding feed request is
+`/photos.geojson?from=1920&to=1929&undated=1`. Use `undated=0` on any of
+these pages to see dated photos only.
 
 ## Example response
 

@@ -1,9 +1,10 @@
 {% extends "public/base.html" %}
 {% from "admin/macros.html" import pagination with context %}
 {% block title %}{{ _("Photo list") }} – {{ town.name }} – The Old Town{% endblock %}
-{% block canonical_query %}{% if page > 1 %}{{ query_url(page=page) }}{% endif %}{% endblock %}
+{% block canonical_query %}{% if filters or page > 1 %}{{ query_url(filters, page=page if page > 1 else none) }}{% endif %}{% endblock %}
 {% block content %}
 <h1>{{ _("Photo list") }}</h1>
+{% include "public/date_filters.html" %}
 {% if photos %}
 <ul class="photo-list" role="list">
   {% for photo, thumbnail in photos %}
@@ -20,7 +21,9 @@
   </li>
   {% endfor %}
 </ul>
-{{ pagination(page, pages, query=paging) }}
+{{ pagination(page, pages, query=browsing) }}
+{% elif filters %}
+<p>{{ _("No photos match these dates.") }}</p>
 {% else %}
 <p>{{ _("No photos have been published yet.") }}</p>
 {% endif %}

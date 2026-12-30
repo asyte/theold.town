@@ -33,6 +33,7 @@ from app.i18n.web import change_language, municipality_locale
 from app.models.municipality import Municipality
 from app.models.photo import ArchivalSource, ImageAsset, ImageKind, Photograph
 from app.public import POLICIES, photo_url
+from app.public.dates import PhotoDates, date_options, page_dates
 from app.public.geojson import photo_feed
 from app.security_headers import image_page_headers, map_page_headers
 from app.storage import StorageDep
@@ -83,15 +84,17 @@ async def photos_geojson(
     bbox: str | None = None,
     from_year: Annotated[int | None, Query(alias="from", ge=1, le=9999)] = None,
     to_year: Annotated[int | None, Query(alias="to", ge=1, le=9999)] = None,
+    undated: bool | None = None,
 ) -> Response:
+    if undated is None:
+        undated = from_year is None and to_year is None
     return await photo_feed(
         request,
         db,
         municipality,
         storage.namespace(municipality.storage_key),
         bbox,
-        from_year,
-        to_year,
+        PhotoDates(from_year, to_year, undated),
     )
 
 
@@ -99,10 +102,14 @@ PHOTOS_PER_PAGE = 24
 
 
 async def published_photos(
-    db: AsyncSession, municipality: HostedMunicipality, page: int
+    db: AsyncSession, municipality: HostedMunicipality, page: int, dates: PhotoDates
 ) -> tuple[Sequence[Row[Photograph, str | None]], int]:
     """One page of public photographs, including those awaiting a thumbnail."""
-    published = (Photograph.municipality_id == municipality.id, Photograph.is_public)
+    published = (
+        Photograph.municipality_id == municipality.id,
+        Photograph.is_public,
+        dates.matches(),
+    )
     total = await db.scalar(select(func.count()).select_from(Photograph).where(*published))
     pages = max(1, math.ceil((total or 0) / PHOTOS_PER_PAGE))
     if page > pages:
@@ -137,9 +144,10 @@ async def photo_list(
     municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
     db: Annotated[AsyncSession, Depends(get_session)],
     storage: StorageDep,
+    dates: Annotated[PhotoDates, Depends(page_dates)],
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> HTMLResponse:
-    photos, pages = await published_photos(db, municipality, page)
+    photos, pages = await published_photos(db, municipality, page, dates)
     return templates.TemplateResponse(
         request,
         "public/photos.html",
@@ -150,7 +158,8 @@ async def photo_list(
             "date_label": date_label,
             "page": page,
             "pages": pages,
-            "paging": {"preview": request.query_params["preview"]} if request.state.preview else {},
+            "dates": dates,
+            "options": await date_options(db, municipality, mapped=False),
         },
         headers=image_page_headers(request.app.state.settings) | preview_headers(request),
     )
@@ -207,6 +216,7 @@ async def municipality_home(
     municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
     db: Annotated[AsyncSession, Depends(get_session)],
     storage: StorageDep,
+    dates: Annotated[PhotoDates, Depends(page_dates)],
 ) -> HTMLResponse:
     details, view = await home_details(db, municipality)
     tiles_url = municipality_tiles_url(storage, details) if view else None
@@ -237,6 +247,8 @@ async def municipality_home(
             "cover": cover,
             "files": storage.namespace(municipality.storage_key),
             "rights": RIGHTS,
+            "dates": dates,
+            "options": await date_options(db, municipality, mapped=True) if tiles_url else None,
         },
         headers=page_headers(request.app.state.settings) | preview_headers(request),
     )

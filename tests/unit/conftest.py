@@ -12,6 +12,7 @@ from app import hosts
 from app.hosts import HostedMunicipality, HostLookup
 from app.models.municipality import Municipality, MunicipalityStatus
 from app.public import routes
+from app.public.dates import DateOptions
 
 
 def published(subdomain: str) -> HostLookup:
@@ -44,5 +45,6 @@ def every_subdomain_is_published(monkeypatch: pytest.MonkeyPatch) -> Iterator[No
 
     monkeypatch.setattr(routes, "home_details", details)
     monkeypatch.setattr(routes, "published_photos", AsyncMock(return_value=([], 1)))
+    monkeypatch.setattr(routes, "date_options", AsyncMock(return_value=DateOptions([1920], 1)))
     monkeypatch.setattr(hosts, "look_up_host", lookup)
     yield

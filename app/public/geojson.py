@@ -1,7 +1,6 @@
 """Published subject points for the municipality map. See docs/api/geojson.md."""
 
 import hashlib
-from datetime import date
 
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -13,20 +12,13 @@ from app.db import SRID
 from app.hosts import HostedMunicipality, preview_headers
 from app.models.photo import GeographicLocation, ImageAsset, ImageKind, Photograph
 from app.public import photo_url
+from app.public.dates import PhotoDates
 from app.storage import NamespaceStorage
 from app.tiles.basemap import BBox
 
 
-def _filters(
-    bbox: str | None, from_year: int | None, to_year: int | None
-) -> list[ColumnElement[bool]]:
-    conditions: list[ColumnElement[bool]] = []
-    if from_year is not None and to_year is not None and from_year > to_year:
-        raise HTTPException(422, detail="from > to")
-    if from_year is not None:
-        conditions.append(Photograph.date_end >= date(from_year, 1, 1))
-    if to_year is not None:
-        conditions.append(Photograph.date_start <= date(to_year, 12, 31))
+def _filters(bbox: str | None, dates: PhotoDates) -> list[ColumnElement[bool]]:
+    conditions = [dates.matches()]
     if bbox is not None:
         try:
             west, south, east, north = map(float, bbox.split(","))
@@ -44,8 +36,7 @@ async def photo_feed(
     town: HostedMunicipality,
     files: NamespaceStorage,
     bbox: str | None,
-    from_year: int | None,
-    to_year: int | None,
+    dates: PhotoDates,
 ) -> Response:
     original = aliased(ImageAsset)
     colorized = (
@@ -87,7 +78,7 @@ async def photo_feed(
             Photograph.municipality_id == town.id,
             Photograph.is_public,
             location.subject.is_not(None),
-            *_filters(bbox, from_year, to_year),
+            *_filters(bbox, dates),
         )
         .order_by(Photograph.id)
     )

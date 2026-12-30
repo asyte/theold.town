@@ -202,6 +202,92 @@
   margin-block-start: 0;
 }
 
+.date-filters {
+  margin-block: var(--space-3);
+}
+
+.date-filters h2 {
+  font-size: 1.375rem;
+  margin-block: 0 var(--space-2);
+}
+
+.decades,
+.year-range,
+.undated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.date-filters input,
+.date-filters button,
+.decades a {
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+}
+
+.decades a {
+  border-radius: 2rem;
+  color: var(--color-link);
+  border-color: currentColor;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.decades a:hover,
+.decades a[aria-current] {
+  text-decoration: underline;
+}
+
+.date-filters button,
+.decades a[aria-current] {
+  background: var(--color-link);
+  color: white;
+  border-color: var(--color-link);
+}
+
+.year-range label {
+  flex: 1 1 6rem;
+  max-width: 10rem;
+  min-width: 0;
+}
+
+.year-range input {
+  display: block;
+  width: 100%;
+}
+
+.undated {
+  min-height: 2.25rem;
+  align-items: center;
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+.undated input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-link);
+}
+
+.date-filters button {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 2.75rem;
+  margin-inline-end: var(--space-2);
+}
+
+.date-filters button:hover {
+  background: var(--color-link-hover);
+}
+
 .region {
   margin-block-end: var(--space-1);
   font-size: 0.8125rem;

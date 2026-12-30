@@ -1,0 +1,30 @@
+<form class="date-filters" method="get" autocomplete="off" aria-labelledby="date-heading">
+  <h2 id="date-heading">{{ _("Filter by date") }}</h2>
+  {% if preview %}<input type="hidden" name="preview" value="{{ preview.preview }}">{% endif %}
+  {% if options.decades %}
+  <div class="decades">
+    {% for decade in options.decades %}
+    {% set first = [1, decade]|max %}
+    {% set last = decade + 9 %}
+    <a href="{{ query_url(dict(browsing, **{'from': first, 'to': last})) }}"
+       {% if dates.start == first and dates.end == last %}aria-current="true"{% endif %}>{{ _("%(year)ss", year=decade) }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="year-range">
+    <label>{{ _("From year") }}
+      <input type="number" min="1" max="9999" inputmode="numeric" name="from" value="{{ dates.start or '' }}">
+    </label>
+    <label>{{ _("To year") }}
+      <input type="number" min="1" max="9999" inputmode="numeric" name="to" value="{{ dates.end or '' }}">
+    </label>
+  </div>
+  <label class="undated">
+    <input type="hidden" name="undated" value="0">
+    <input type="checkbox" name="undated" value="1"{% if dates.undated %} checked{% endif %}>
+    {{ _("Include undated photos (%(count)d)", count=options.undated) }}
+  </label>
+  <button type="submit">{{ _("Apply dates") }}</button>
+  {% if filters %}<a href="{{ request.url.path }}{{ preview_query }}">{{ _("Clear dates") }}</a>{% endif %}
+</form>
+<script type="module" src="{{ static_url('js/date-filters.js') }}"></script>
