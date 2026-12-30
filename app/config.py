@@ -124,6 +124,11 @@ class Settings(BaseSettings):
     # How old the latest generation attempt can be before checking for a newer build.
     tiles_refresh_days: int = Field(default=30, ge=0, le=3650)
 
+    # --- Local address search ------------------------------------------------
+    osm_extract_url: AnyHttpUrl = AnyHttpUrl(
+        "https://download.geofabrik.de/north-america/us/michigan/michigan-latest.osm.pbf"
+    )
+
     # --- Email (optional) ----------------------------------------------------
     smtp_host: str | None = None
     smtp_port: int = 587
@@ -135,6 +140,20 @@ class Settings(BaseSettings):
     # --- Google Cloud (optional) ---------------------------------------------
     google_cloud_vision_api_key: SecretStr | None = None
     google_cloud_translation_api_key: SecretStr | None = None
+
+    @field_validator("osm_extract_url")
+    @classmethod
+    def _check_extract_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if (
+            value.scheme != "https"
+            or not (value.path or "").endswith(".pbf")
+            or value.username
+            or value.password
+            or value.query is not None
+            or value.fragment is not None
+        ):
+            raise ValueError("use a public HTTPS URL ending in .pbf")
+        return value
 
     @field_validator("base_domain", "admin_subdomain")
     @classmethod
@@ -221,6 +240,11 @@ class Settings(BaseSettings):
         if problems:
             raise ValueError("; ".join(problems))
         return self
+
+    @property
+    def osm_extract_file(self) -> Path:
+        """Local input for address extraction, outside both media areas even with S3."""
+        return self.local_storage_dir / "osm" / "region.osm.pbf"
 
     # --- Feature flags -------------------------------------------------------
 

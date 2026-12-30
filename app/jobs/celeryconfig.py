@@ -65,6 +65,10 @@ beat_schedule = {
         "task": "app.tiles.maintain_municipality_tiles",
         "schedule": crontab(minute=5),
     },
+    "refresh-osm-extract": {
+        "task": "app.geocoding.refresh_osm_extract",
+        "schedule": crontab(day_of_month=1, hour=6, minute=15),
+    },
     "reconcile-web-images": {
         "task": "app.images.reconcile_web_images",
         "schedule": crontab(minute="*/5"),

@@ -9,6 +9,7 @@
     theoldtown user activate --email EMAIL
     theoldtown basemap overview                          a new world overview map
     theoldtown basemap extract OUT --bbox W,S,E,N        cut an area from the basemap
+    theoldtown osm refresh                               refresh the regional OSM extract
     theoldtown places import                             load the Census list of US places
 
 The admin is created and recovered only here, by someone with access to the server:
@@ -49,6 +50,7 @@ from app.auth.security_events import record_event
 from app.auth.sessions import active_sessions, end_other_sessions
 from app.config import ConfigError, get_settings
 from app.db import dispose_engines, get_sessionmaker, utc_now
+from app.geocoding import osm
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
 from app.places import gazetteer
@@ -76,12 +78,14 @@ password_cli = _typer("Passwords.")
 sessions_cli = _typer("Signed-in sessions.")
 user_cli = _typer("All accounts.")
 basemap_cli = _typer("The basemap: OpenStreetMap tiles from the daily Protomaps build.")
+osm_cli = _typer("Regional OpenStreetMap data for local address search.")
 places_cli = _typer("The US Census list of places a new municipality is picked from.")
 cli.add_typer(admin_cli, name="admin")
 cli.add_typer(password_cli, name="password")
 cli.add_typer(sessions_cli, name="sessions")
 cli.add_typer(user_cli, name="user")
 cli.add_typer(basemap_cli, name="basemap")
+cli.add_typer(osm_cli, name="osm")
 cli.add_typer(places_cli, name="places")
 
 Email = Annotated[str, typer.Option("--email", help="The account's email address.")]
@@ -442,6 +446,16 @@ def extract_area(
     typer.echo(
         f"Wrote {output} ({size:.1f} MB) in {time.monotonic() - started:.0f}s from {source}."
     )
+
+
+@osm_cli.command("refresh")
+def refresh_osm() -> None:
+    """Download the regional PBF from OSM_EXTRACT_URL and check its checksum."""
+    try:
+        path = asyncio.run(osm.refresh_extract(get_settings()))
+    except osm.ExtractError as exc:
+        raise _fail(f"No new OpenStreetMap extract: {exc}") from exc
+    typer.echo(f"Verified and saved the OpenStreetMap extract at {path}.")
 
 
 # The list of places (app/places/gazetteer.py)
