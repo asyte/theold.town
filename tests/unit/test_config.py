@@ -62,6 +62,13 @@ def test_get_settings_is_cached() -> None:
     assert get_settings() is get_settings()
 
 
+def test_search_radius_cannot_start_above_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARCH_RADIUS_METRES", "500")
+    monkeypatch.setenv("SEARCH_MAX_RADIUS_METRES", "400")
+    with pytest.raises(ConfigError, match="SEARCH_RADIUS_METRES cannot exceed SEARCH_MAX_RADIUS"):
+        load_settings(env_file=None)
+
+
 # --- Feature flags -------------------------------------------------------------
 
 S3_ENV = {
