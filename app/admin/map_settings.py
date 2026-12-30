@@ -20,8 +20,8 @@ representatives get it (M5.004).
   `TILE_AREAS_MAX_KM2` in all. The page estimates the tiles' size up to
   `TILES_MAX_ZOOM` (`app/tiles/estimate.py`).
 - **Saving** changed tile areas sets `tiles_status` to `pending` and queues tile
-  generation for after the commit, with the municipality's ID as the dedupe key, so
-  several saves in a row make one run. Unchanged areas are left as they are: the
+  generation and address extraction after commit. Each job is deduplicated by
+  municipality ID. Unchanged areas are left as they are: the
   form sends back the text it was given, so rounding to 6 decimals changes nothing.
   Every change is recorded in the activity log.
 """
@@ -47,6 +47,7 @@ from app.admin.shell import flash
 from app.auth.authorization import require_admin
 from app.config import Settings, get_settings
 from app.db import SRID, get_session
+from app.geocoding.jobs import refresh_municipality_addresses
 from app.hosts import SiteKind, forget_municipality_hosts, site_route
 from app.i18n import gettext
 from app.jobs import enqueue
@@ -416,6 +417,7 @@ async def save_map_settings(
         municipality.tiles_status = TilesStatus.PENDING
         key = str(municipality.id)
         enqueue(generate_municipality_tiles, key, dedupe_key=key, session=db)
+        enqueue(refresh_municipality_addresses, key, dedupe_key=key, session=db)
 
     entry = await record_activity(
         db, ActivityAction.UPDATED, municipality, actor=user, before=before

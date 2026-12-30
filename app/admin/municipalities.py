@@ -27,7 +27,7 @@ changing its publication status.
   disk, nothing on S3) and records `CREATED`, all before the one commit. With an
   outline, it also stores it (`boundary`), makes it plus `OUTLINE_BUFFER_METRES` the
   first tile area, fits the default view to it (`app/places/boundary.py`) and
-  queues tile generation (`app.tiles.generate_municipality_tiles`) for after the
+  queues tile generation and local address extraction for after the
   commit. The outline travels in the form as GeoJSON and is checked and cleaned
   again when posted.
 - **Renaming the subdomain** of a municipality that was ever published breaks its
@@ -83,6 +83,7 @@ from app.auth.authorization import (
 from app.auth.middleware import MAX_FORM_BYTES
 from app.config import Settings, get_settings
 from app.db import get_session, utc_now
+from app.geocoding.jobs import refresh_municipality_addresses
 from app.hosts import (
     PREVIEW_PARAM,
     SiteKind,
@@ -772,6 +773,7 @@ async def create_municipality(
     if municipality.tile_areas is not None:
         key = str(municipality.id)
         enqueue(generate_municipality_tiles, key, dedupe_key=key, session=db)
+        enqueue(refresh_municipality_addresses, key, dedupe_key=key, session=db)
         flash(
             request,
             _("%(name)s is created, as a draft. Its map tiles are made from its outline.")

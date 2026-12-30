@@ -1,6 +1,6 @@
 """A municipality's map settings against PostgreSQL (M1.026,
 app/admin/map_settings.py): saving the default view and the tile areas, repairing
-and refusing areas, the view's check, the activity log, and the tile job queued
+and refusing areas, the view's check, the activity log, and both jobs queued
 once per change."""
 
 import json
@@ -35,6 +35,7 @@ from test_municipalities import (
 from app.admin import map_settings
 from app.config import Settings
 from app.db import get_session, utc_now
+from app.geocoding.jobs import refresh_municipality_addresses
 from app.main import create_app
 from app.models.activity import ActivityAction
 from app.models.municipality import Municipality, MunicipalityTileFile, TilesStatus
@@ -314,7 +315,7 @@ async def test_region_edit_during_extraction_supersedes_the_running_job(
     await tile_generation.generate_tiles(pontiac.id, settings)
     assert pontiac.tiles_status == TilesStatus.PENDING
     assert pontiac.tiles_path is None
-    assert len(queued) == 2
+    assert len(queued) == 4
 
 
 @pytest.mark.parametrize("interrupted", [False, True], ids=["failed", "interrupted"])
@@ -531,7 +532,11 @@ async def test_the_view_and_the_areas_are_saved_and_tiles_queued(
     assert 3.0e6 < found["area"] < 4.5e6
     assert found["tiles_status"] == TilesStatus.PENDING.value
     assert await same_shape(db_session, pontiac.id, multi(DOWNTOWN, VILLAGE))
-    assert queued == [(generate_municipality_tiles, (str(pontiac.id),), str(pontiac.id))]
+    key = str(pontiac.id)
+    assert queued == [
+        (generate_municipality_tiles, (key,), key),
+        (refresh_municipality_addresses, (key,), key),
+    ]
 
     entry = (await entries(db_session, pontiac.id))[-1]
     assert entry.action is ActivityAction.UPDATED
@@ -566,7 +571,7 @@ async def test_an_old_area_edit_cannot_revert_a_new_view(
     assert 'name="map_revision"' not in response.text
     assert await geometry(db_session, pontiac.id) == before
     assert await entries(db_session, pontiac.id) == activity
-    assert len(queued) == 1
+    assert len(queued) == 2
 
 
 async def test_missing_revision_cannot_save_even_the_first_map(
@@ -599,7 +604,7 @@ async def test_worker_and_profile_changes_allow_a_corrected_zoom(
     assert pontiac.default_zoom == 13
     assert pontiac.tiles_status == TilesStatus.RUNNING
     assert pontiac.description == "New description"
-    assert len(queued) == 1
+    assert len(queued) == 2
 
 
 async def test_one_polygon_is_saved_as_a_multipolygon(
@@ -726,7 +731,7 @@ async def test_unchanged_areas_are_kept_as_they_are_and_queue_nothing(
     assert "Nothing was changed." in page.text
 
 
-async def test_changing_the_areas_twice_queues_one_job(
+async def test_changing_the_areas_twice_queues_one_job_of_each_kind(
     signed_in: AsyncClient,
     db_session: AsyncSession,
     pontiac: Municipality,
@@ -739,9 +744,14 @@ async def test_changing_the_areas_twice_queues_one_job(
     monkeypatch.setattr(
         generate_municipality_tiles, "apply_async", lambda args, **options: sent.append(args)
     )
+    imports: list[Any] = []
+    monkeypatch.setattr(
+        refresh_municipality_addresses, "apply_async", lambda args, **options: imports.append(args)
+    )
     assert (await save(signed_in, pontiac, DOWNTOWN)).status_code == 303
     assert (await save(signed_in, pontiac, multi(DOWNTOWN, VILLAGE))).status_code == 303
     assert sent == [(str(pontiac.id),)]
+    assert imports == [(str(pontiac.id),)]
     assert await same_shape(db_session, pontiac.id, multi(DOWNTOWN, VILLAGE))
 
 

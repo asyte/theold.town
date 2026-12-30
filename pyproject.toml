@@ -31,6 +31,8 @@ dependencies = [
     "asyncpg",
     "sqlalchemy[asyncio]>=2.0",
     "geoalchemy2",
+    # pyosmium reads regional OpenStreetMap extracts for local address search.
+    "osmium>=4",
     "alembic",
     "babel",
     # Background jobs (app/jobs/): Celery with Redis as the broker.

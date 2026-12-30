@@ -33,6 +33,7 @@ from app.admin import map_settings, municipalities
 from app.auth.middleware import MAX_FORM_BYTES
 from app.config import Settings
 from app.db import get_session, utc_now
+from app.geocoding.jobs import refresh_municipality_addresses
 from app.main import create_app
 from app.models.activity import ActivityAction
 from app.models.municipality import BoundarySource, TilesStatus
@@ -400,7 +401,11 @@ async def test_creating_pontiac_from_its_outline(
     assert await scalar(func.ST_Contains(m.boundary, m.default_center))
     assert pontiac.default_zoom == 11
 
-    assert queued == [(generate_municipality_tiles, (str(pontiac.id),), str(pontiac.id))]
+    key = str(pontiac.id)
+    assert queued == [
+        (generate_municipality_tiles, (key,), key),
+        (refresh_municipality_addresses, (key,), key),
+    ]
     (created,) = await entries(db_session, pontiac.id)
     assert created.action is ActivityAction.CREATED
     assert created.after is not None and created.after["boundary_source"] == "tigerweb"
@@ -434,7 +439,7 @@ async def test_large_outline_survives_creation_and_map_save(
     assert created.status_code == 303
     town = await by_subdomain(db_session, "pontiac")
     assert town is not None and town.boundary is not None
-    assert len(queued) == 1
+    assert len(queued) == 2
 
     path = map_settings.map_path(town.id)
     editor = await client.get(path)
@@ -457,7 +462,7 @@ async def test_large_outline_survives_creation_and_map_save(
     assert saved.status_code == 303
     await db_session.refresh(town)
     assert town.default_zoom == 13
-    assert len(queued) == 1
+    assert len(queued) == 2
 
 
 @pytest.mark.parametrize("limit", [50, 250])
@@ -611,7 +616,7 @@ async def test_creating_outside_the_us_with_openstreetmap(
     assert annecy is not None
     assert (annecy.country, annecy.state_or_region) == ("FR", "Auvergne-Rhône-Alpes")
     assert (annecy.boundary_source, annecy.census_geoid) == (BoundarySource.NOMINATIM, None)
-    assert annecy.tile_areas is not None and len(queued) == 1
+    assert annecy.tile_areas is not None and len(queued) == 2
 
 
 async def test_malformed_openstreetmap_lookup_returns_to_search(

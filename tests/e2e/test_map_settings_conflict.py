@@ -33,7 +33,7 @@ def test_stale_zoom_cannot_restore_old_areas(
     field.fill(original.replace("-88.64", "-88.65"))
     save.click()
     expect(field).to_have_value(re.compile(r"-88\.65"))
-    assert len(queued) == 2
+    assert len(queued) == 4
 
     zoom = older.get_by_label("Zoom (0 to")
     zoom.fill("13")
@@ -54,4 +54,4 @@ def test_stale_zoom_cannot_restore_old_areas(
     page.reload()
     expect(page.locator("#zoom")).to_have_value("13")
     expect(field).to_have_value(re.compile(r"-88\.65"))
-    assert len(queued) == 2
+    assert len(queued) == 4

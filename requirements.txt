@@ -59,11 +59,14 @@ certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
+    #   requests
 cffi==2.1.1
     # via
     #   argon2-cffi-bindings
     #   pyvips
     #   pyvips-binary
+charset-normalizer==3.5.3
+    # via requests
 click==8.5.1
     # via
     #   celery
@@ -105,6 +108,7 @@ idna==3.22
     # via
     #   anyio
     #   httpx
+    #   requests
     #   yarl
 jinja2==3.1.6
     # via theold-town (pyproject.toml)
@@ -136,6 +140,8 @@ nh3==0.3.8
     # via theold-town (pyproject.toml)
 opentelemetry-api==1.46.1
     # via fastapi
+osmium==4.4.0
+    # via theold-town (pyproject.toml)
 packaging==26.3
     # via
     #   geoalchemy2
@@ -178,6 +184,8 @@ pyyaml==6.0.4
     # via theold-town (pyproject.toml)
 redis==8.2.0
     # via kombu
+requests==2.34.2
+    # via osmium
 rich==15.0.0
     # via typer
 s3transfer==0.14.0
@@ -222,7 +230,9 @@ tzdata==2026.6
 tzlocal==5.4.5
     # via celery
 urllib3==2.8.0
-    # via botocore
+    # via
+    #   botocore
+    #   requests
 uvicorn==0.57.0
     # via theold-town (pyproject.toml)
 vine==5.1.0
