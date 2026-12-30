@@ -1,20 +1,22 @@
 """The municipality's server-rendered alternative to the map."""
 
 import re
+from datetime import date
 from html import unescape
 
 import pytest
 from dbsupport import add_municipality
+from geoalchemy2 import WKTElement
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from test_photo_geojson import publish_town
+from test_photo_geojson import FEED, publish_town
 from test_photo_upload import TOWN, client
 
 from app.config import get_settings
 from app.db import utc_now
 from app.hosts import preview_token
 from app.models.municipality import MunicipalityStatus
-from app.models.photo import Photograph, PhotoStatus
+from app.models.photo import DatePrecision, GeographicLocation, Photograph, PhotoStatus
 from app.public import routes
 
 __all__ = ["client"]
@@ -37,6 +39,7 @@ async def test_public_list_scope(client: AsyncClient, db_session: AsyncSession) 
     empty = await client.get(LIST)
     assert empty.status_code == 200
     assert "No photos have been published yet." in empty.text
+    assert "Include undated photos (0)" in empty.text
     assert 'href="/photos/' not in empty.text
     photo = Photograph(
         municipality_id=TOWN,
@@ -83,3 +86,79 @@ async def test_pagination_and_preview(
     back = re.search(r'href="([^"]+)" rel="prev"', second.text)
     assert back
     assert "Page 1 of 2" in (await client.get(LIST + unescape(back[1]))).text
+
+
+async def test_date_filters_match_the_map(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await publish_town(db_session)
+    photos = [
+        Photograph(
+            title="Exact",
+            date_start=date(1929, 12, 31),
+            date_end=date(1929, 12, 31),
+            date_precision=DatePrecision.DAY,
+        ),
+        Photograph(
+            title="Range",
+            date_start=date(1915, 1, 1),
+            date_end=date(1932, 12, 31),
+            date_precision=DatePrecision.YEAR,
+        ),
+        Photograph(
+            title="Decade",
+            date_start=date(1940, 1, 1),
+            date_end=date(1949, 12, 31),
+            date_precision=DatePrecision.DECADE,
+        ),
+        Photograph(title="Unknown"),
+    ]
+    for photo in photos:
+        photo.municipality_id = TOWN
+        photo.status = PhotoStatus.PUBLISHED
+        photo.published_at = utc_now()
+        db_session.add(photo)
+        await db_session.flush()
+        db_session.add(
+            GeographicLocation(
+                photograph_id=photo.id, subject=WKTElement("POINT(-83.3 42.6)", srid=4326)
+            )
+        )
+    await db_session.commit()
+
+    for query, titles in [
+        ("from=1920&to=1929&undated=1", {"Exact", "Range", "Unknown"}),
+        ("from=1920&to=1929&undated=0", {"Exact", "Range"}),
+        ("from=1920&to=1920&undated=0", {"Range"}),
+        ("from=1949&undated=0", {"Decade"}),
+        ("to=1915&undated=0", {"Range"}),
+        ("undated=0", {"Exact", "Range", "Decade"}),
+        ("from=1950&undated=0", set()),
+    ]:
+        feed = await client.get(FEED + "?" + query)
+        assert {f["properties"]["title"] for f in feed.json()["features"]} == titles
+        page = await client.get(LIST + "?" + query.removesuffix("&undated=1"))
+        assert page.status_code == 200
+        assert set(re.findall(r"<strong>(.*?)</strong>", page.text)) == titles
+        assert "Include undated photos (1)" in page.text
+        assert re.findall(r">(\d+s)</a>", page.text) == ["1910s", "1920s", "1930s", "1940s"]
+        if not titles:
+            assert "No photos match these dates." in page.text
+
+    monkeypatch.setattr(routes, "PHOTOS_PER_PAGE", 1)
+    first = await client.get(LIST + "?from=1920&to=1929&undated=0")
+    assert "Page 1 of 2" in first.text
+    link = re.search(r'href="([^"]+)" rel="next"', first.text)
+    assert link
+    second = await client.get(LIST + unescape(link[1]))
+    assert "Page 2 of 2" in second.text
+    assert set(re.findall(r"<strong>(.*?)</strong>", first.text + second.text)) == {
+        "Exact",
+        "Range",
+    }
+    assert 'href="/?from=1920&amp;to=1929&amp;undated=0#map"' in second.text
+
+    for path in (LIST, "https://pontiac.theold.town/"):
+        for invalid in ("from=0", "to=10000", "from=1930&to=1920", "from=abc"):
+            assert (await client.get(path + "?" + invalid)).status_code == 422
+        assert (await client.get(path + "?from=&to=1920")).status_code == 200

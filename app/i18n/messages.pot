@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-29 11:30+0000\n"
+"POT-Creation-Date: 2026-12-30 00:42+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2714,6 +2714,37 @@ msgstr ""
 msgid "© OpenStreetMap contributors"
 msgstr ""
 
+#: app/templates/public/date_filters.html
+msgid "Filter by date"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+#: app/templates/public/municipality.html
+#, python-format
+msgid "%(year)ss"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+msgid "From year"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+msgid "To year"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+#, python-format
+msgid "Include undated photos (%(count)d)"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+msgid "Apply dates"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+msgid "Clear dates"
+msgstr ""
+
 #: app/templates/public/error.html
 msgid "Go to the home page"
 msgstr ""
@@ -2769,11 +2800,6 @@ msgid "Date unknown"
 msgstr ""
 
 #: app/templates/public/municipality.html
-#, python-format
-msgid "%(year)ss"
-msgstr ""
-
-#: app/templates/public/municipality.html
 msgid "Close photo"
 msgstr ""
 
@@ -2783,6 +2809,10 @@ msgstr ""
 
 #: app/templates/public/municipality.html
 msgid "Photos in view"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "No photos in this area match these dates."
 msgstr ""
 
 #: app/templates/public/municipality.html
@@ -2807,6 +2837,10 @@ msgstr ""
 
 #: app/templates/public/photos.html
 msgid "Photo list"
+msgstr ""
+
+#: app/templates/public/photos.html
+msgid "No photos match these dates."
 msgstr ""
 
 #: app/templates/public/photos.html

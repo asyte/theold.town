@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% set town = request.state.municipality %}
-{% set preview_query = query_url(preview=request.query_params.preview) if request.state.preview else "" %}
+{% set preview = {"preview": request.query_params.preview} if request.state.preview else {} %}
+{% set preview_query = query_url(preview) if preview else "" %}
+{% set filters = dates.query() if dates is defined else {} %}
+{% set browsing = dict(filters, **preview) %}
+{% set browse_query = query_url(browsing) if browsing else "" %}
 {% block head %}
 <link rel="stylesheet" href="{{ static_url('css/public.css') }}">
 {% if not status_code %}
@@ -19,9 +23,9 @@
 {% block nav %}
 <ul class="site-nav__list">
   {% if town %}
-  <li><a href="/{{ preview_query }}#map">{{ _("Map") }}</a></li>
-  <li><a href="/photos{{ preview_query }}">{{ _("All photos") }}</a></li>
-  <li><a href="/{{ preview_query }}#search">{{ _("Search") }}</a></li>
+  <li><a href="/{{ browse_query }}#map">{{ _("Map") }}</a></li>
+  <li><a href="/photos{{ browse_query }}">{{ _("All photos") }}</a></li>
+  <li><a href="/{{ browse_query }}#search">{{ _("Search") }}</a></li>
   {% else %}
   <li><a href="/">{{ _("Home") }}</a></li>
   {% endif %}

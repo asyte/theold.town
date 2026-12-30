@@ -121,7 +121,7 @@ container.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
   const maxZoom = map.getMaxZoom();
   map.addSource("photos", {
     type: "geojson",
-    data: "/photos.geojson" + labels.preview,
+    data: labels.feed,
     cluster: true,
     clusterMaxZoom: maxZoom,
     maxzoom: maxZoom + 1,

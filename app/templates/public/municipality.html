@@ -23,7 +23,7 @@
     <section class="map-fallback" aria-label="{{ _('Photo map') }}">
       <img src="{{ static_url('img/map-placeholder.svg') }}" width="160" height="96" alt="">
       <p>{{ _("The interactive map is unavailable.") }}</p>
-      <a href="/photos{{ preview_query }}">{{ _("View the photo list") }}</a>
+      <a href="/photos{{ browse_query }}">{{ _("View the photo list") }}</a>
     </section>
     {% if tiles_url %}
     <template id="photo-marker">
@@ -38,6 +38,7 @@
     </template>
     <dialog class="photo-popup" aria-labelledby="popup-title" aria-describedby="popup-date"
       data-preview="{{ preview_query }}"
+      data-feed="/photos.geojson{{ query_url(browsing, undated=dates.undated|int) if filters else preview_query }}"
       data-zoom="{{ _('Zoom in on %(count)s photos', count='{count}') }}"
       data-group="{{ _('Browse %(count)s photos', count='{count}') }}"
       data-untitled="{{ _('Untitled photo') }}"
@@ -63,9 +64,10 @@
     <h1>{{ town.name }}</h1>
     {% if details.description %}<p class="town-description">{{ details.description }}</p>{% endif %}
     {% if tiles_url %}
+    {% include "public/date_filters.html" %}
     <section id="photos-in-view" aria-labelledby="in-view-heading" hidden>
       <h2 id="in-view-heading">{{ _("Photos in view") }} <span role="status"></span></h2>
-      <p hidden>{{ _("No photos in this area. Try moving or zooming out on the map.") }}</p>
+      <p hidden>{{ _("No photos in this area match these dates.") if filters else _("No photos in this area. Try moving or zooming out on the map.") }}</p>
       <ul class="photo-list" role="list"></ul>
       <template>
         <li>
