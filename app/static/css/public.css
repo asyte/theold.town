@@ -403,6 +403,13 @@
   overflow-wrap: anywhere;
 }
 
+.photo-list .photo-license a {
+  display: inline-flex;
+  padding-top: 0;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+}
+
 .photo-list a:hover strong {
   text-decoration-thickness: 2px;
 }

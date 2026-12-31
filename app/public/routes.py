@@ -19,7 +19,7 @@ from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from app.admin.photo_form import RIGHTS, date_label
+from app.admin.photo_form import LICENSES, RIGHTS, date_label
 from app.auth.security_events import client_ip
 from app.db import get_session
 from app.geocoding.match import MAX_QUERY_LENGTH
@@ -179,6 +179,7 @@ async def published_photos(
                 Photograph.date_precision,
                 Photograph.date_is_estimate,
                 Photograph.subject_status,
+                Photograph.license,
             )
         )
         .order_by(Photograph.published_at.desc(), Photograph.id)
@@ -205,6 +206,7 @@ async def photo_list(
             "photos": photos,
             "files": storage.namespace(municipality.storage_key),
             "photo_url": photo_url,
+            "license_labels": LICENSES,
             "date_label": date_label,
             "subject_labels": SUBJECT_LABELS,
             "page": page,
@@ -311,6 +313,7 @@ async def _map_page(
             "cover": cover,
             "files": storage.namespace(municipality.storage_key),
             "rights": RIGHTS,
+            "license_labels": LICENSES,
             "subject_labels": SUBJECT_LABELS,
             "dates": dates or PhotoDates(None, None, True),
             "options": await date_options(db, municipality, mapped=True)

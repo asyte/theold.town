@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 09:57+0000\n"
+"POT-Creation-Date: 2026-12-31 12:15+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -575,6 +575,130 @@ msgstr ""
 
 #: app/admin/photo_form.py
 msgid "Owned by the municipality"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-SA 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-ND 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-SA 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-ND 4.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC0 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-SA 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-ND 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-SA 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-ND 3.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-SA 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-ND 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-SA 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-ND 2.5"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-SA 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-ND 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-SA 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-ND 2.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-SA 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-ND 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-SA 1.0"
+msgstr ""
+
+#: app/admin/photo_form.py
+msgid "CC BY-NC-ND 1.0"
 msgstr ""
 
 #: app/admin/photo_form.py
@@ -2246,6 +2370,7 @@ msgid ""
 msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photo_upload.html
+#: app/templates/admin/photos.html
 msgid "Creative Commons license"
 msgstr ""
 

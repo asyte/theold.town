@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.admin.photo_form import LICENSES
 from app.config import get_settings
 from app.models.photo import (
     ImageAsset,
@@ -38,25 +39,41 @@ def test_private_basis_never_changes_public_rights(
     assert photo.rights_uri == "http://rightsstatements.org/vocab/UND/1.0/"
 
 
-@pytest.mark.parametrize(
-    ("license", "path", "allowed"),
-    [
-        (CreativeCommons.CC0, "publicdomain/zero/1.0/", True),
-        (CreativeCommons.BY, "licenses/by/4.0/", True),
-        (CreativeCommons.BY_SA, "licenses/by-sa/4.0/", True),
-        (CreativeCommons.BY_NC, "licenses/by-nc/4.0/", True),
-        (CreativeCommons.BY_NC_SA, "licenses/by-nc-sa/4.0/", True),
-        (CreativeCommons.BY_ND, "licenses/by-nd/4.0/", False),
-        (CreativeCommons.BY_NC_ND, "licenses/by-nc-nd/4.0/", False),
-    ],
-)
-def test_license_and_its_uri(license: CreativeCommons, path: str, allowed: bool) -> None:
+FAMILIES = {
+    "BY": ("by", True),
+    "BY-SA": ("by-sa", True),
+    "BY-ND": ("by-nd", False),
+    "BY-NC": ("by-nc", True),
+    "BY-NC-SA": ("by-nc-sa", True),
+    "BY-NC-ND": ("by-nc-nd", False),
+}
+VERSIONS = ("4.0", "3.0", "2.5", "2.0", "1.0")
+
+
+def test_license_choices() -> None:
+    assert set(LICENSES) == set(CreativeCommons)
+    assert len(LICENSES) == 31
+    assert list(LICENSES)[:6] == [f"CC-{family}-4.0" for family in FAMILIES]
+    assert LICENSES[CreativeCommons.CC0] == "CC0 1.0"
+    assert CreativeCommons.CC0.uri == "https://creativecommons.org/publicdomain/zero/1.0/"
+    assert CreativeCommons.CC0.allows_adaptations
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("version", VERSIONS)
+def test_license_and_its_uri(family: str, version: str) -> None:
+    license = CreativeCommons(f"CC-{family}-{version}")
+    path, allowed = FAMILIES[family]
+    if family == "BY-NC-ND" and version == "1.0":
+        path = "by-nd-nc"
+    assert LICENSES[license] == f"CC {family} {version}"
+    assert license.allows_adaptations is allowed
     photo = Photograph(
         rights_status=RightsStatus.CREATIVE_COMMONS,
         license=license,
         use_permission=UsePermission(basis=PermissionBasis.OPEN_LICENSE),
     )
-    assert photo.rights_uri == f"https://creativecommons.org/{path}"
+    assert photo.rights_uri == f"https://creativecommons.org/licenses/{path}/{version}/"
     assert derivatives_allowed(photo) is allowed
     photo.use_permission.scope = PermissionScope.DISPLAY_ONLY
     assert not derivatives_allowed(photo)

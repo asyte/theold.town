@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException
 from app.activity import record_activity, snapshot
 from app.admin import photo_list
 from app.admin.nav import NavItem, navigation
-from app.admin.photo_form import BASES, RIGHTS, SCOPES, date_label
+from app.admin.photo_form import BASES, LICENSES, RIGHTS, SCOPES, date_label, license_options
 from app.admin.shell import confirmation_page, current_municipality_id, flash
 from app.admin.version_form import KINDS, NO_ALTERATIONS, describe_version
 from app.auth.authorization import (
@@ -55,7 +55,6 @@ from app.models.photo import (
     derivatives_allowed,
 )
 from app.models.user import User, UserRole
-from app.rights import CreativeCommons
 from app.storage import PRIVATE_DEFAULT, NamespaceStorage, NotFoundError, Storage, StorageDep
 from app.templating import templates
 
@@ -122,7 +121,8 @@ def _form(
             "kind": kind,
             "kind_label": _(KINDS[kind]) if kind in KINDS else None,
             "rights": [("", _("Choose a rights status")), *((k, _(v)) for k, v in RIGHTS.items())],
-            "licenses": [("", _("Choose a license")), *((k, k.value) for k in CreativeCommons)],
+            "licenses": [("", _("Choose a license")), *license_options(request).items()],
+            "license_labels": LICENSES,
             "default_license": settings.derivative_license,
             "edge": settings.max_image_edge,
             "max_bytes": settings.max_image_bytes,
@@ -166,6 +166,7 @@ async def preview(request: Request, original: Original, db: Database) -> HTMLRes
             "date": date_label(request, photo),
             "source": source,
             "rights": _(RIGHTS[photo.rights_status]) if photo.rights_status else None,
+            "license_labels": LICENSES,
             "text": await anyio.to_thread.run_sync(render_markdown, photo.text or ""),
             "image_url": f"/photos/{photo.id}/original",
         },
@@ -208,6 +209,7 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "versions": versions.all(),
             "kinds": {key: _(label) for key, label in KINDS.items()},
             "rights": {key: _(label) for key, label in RIGHTS.items()},
+            "license_labels": LICENSES,
             "blocked": None if derivatives_allowed(photo) else _(NO_ALTERATIONS),
             "moving": await db.get(PhotoMove, photo.id) is not None,
             "transitions": photo.status.admin_transitions,

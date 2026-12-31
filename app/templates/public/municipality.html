@@ -102,7 +102,7 @@
           {{ source.name }}{% if source.attribution %} · {{ source.attribution }}{% endif %}
           {% if photo.credit %} · {{ photo.credit }}{% endif %}
           {% if photo.rights_status %}
-          · <a href="{{ photo.rights_uri }}">{{ photo.license or _(rights[photo.rights_status]) }}</a>
+          · <a href="{{ photo.rights_uri }}">{{ _(license_labels[photo.license] if photo.license else rights[photo.rights_status]) }}</a>
           {% endif %}
         </figcaption>
       </figure>

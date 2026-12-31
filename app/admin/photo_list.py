@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.admin.photo_form import license_options
 from app.admin.shell import MunicipalityChoice
 from app.auth.authorization import scope_to_user
 from app.i18n import N_, gettext
@@ -166,6 +167,7 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
     options = {
         "located": {"yes": _("Located"), "no": _("Unlocated")},
         "colorized": {"yes": _("Yes"), "no": _("No")},
+        "license": license_options(request),
         "missing": {"any": _("Any missing requirement"), **missing},
     }
     filters = {key: params[key] for key, choices in options.items() if params.get(key) in choices}
@@ -202,6 +204,8 @@ async def page(request: Request, db: AsyncSession, user: User) -> HTMLResponse:
     if "colorized" in filters:
         colorized = _has_image(ImageAsset.kind == ImageKind.COLORIZED)
         query = query.where(colorized if filters["colorized"] == "yes" else ~colorized)
+    if "license" in filters:
+        query = query.where(Photograph.license == filters["license"])
     if key := filters.get("missing"):
         checks = [condition for _, condition in requirements.values()]
         query = query.where(or_(*checks) if key == "any" else requirements[key][1])

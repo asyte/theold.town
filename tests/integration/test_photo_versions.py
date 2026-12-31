@@ -199,11 +199,26 @@ async def test_derivative_permissions(
     assert "Add colorization" not in (await client.get(f"/photos/{photo.id}")).text
     photo.use_permission.scope = None
     photo.rights_status = RightsStatus.CREATIVE_COMMONS
-    photo.license = CreativeCommons.BY_ND
-    await db_session.commit()
-    assert (await upload(client, photo, kind, PROJECT)).status_code == 422
+    for license in (CreativeCommons.BY_ND, CreativeCommons.BY_ND_2_0):
+        photo.license = license
+        await db_session.commit()
+        assert (await upload(client, photo, kind, PROJECT)).status_code == 422
     assert initial == await files.size()
     assert (await upload(client, photo, "present_day", TODAY)).status_code == 303
+
+
+async def test_earlier_version_license(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = ready
+    path = f"/photos/{photo.id}"
+    page = await client.get(path + "/versions/new?kind=present_day")
+    assert '<option value="CC-BY-NC-ND-1.0">CC BY-NC-ND 1.0</option>' in page.text
+    fields = dict(TODAY, rights_status="creative_commons", license="CC-BY-NC-ND-1.0")
+    assert (await upload(client, photo, "present_day", fields)).status_code == 303
+    asset = await get_version(db_session, "present_day")
+    assert asset.license is CreativeCommons.BY_NC_ND_1_0
+    assert "CC BY-NC-ND 1.0" in (await client.get(path)).text
 
 
 async def test_defaults_order_and_delete(

@@ -13,17 +13,43 @@ class CreativeCommons(StrEnum):
     BY_NC = "CC-BY-NC-4.0"
     BY_NC_SA = "CC-BY-NC-SA-4.0"
     BY_NC_ND = "CC-BY-NC-ND-4.0"
+    BY_3_0 = "CC-BY-3.0"
+    BY_SA_3_0 = "CC-BY-SA-3.0"
+    BY_ND_3_0 = "CC-BY-ND-3.0"
+    BY_NC_3_0 = "CC-BY-NC-3.0"
+    BY_NC_SA_3_0 = "CC-BY-NC-SA-3.0"
+    BY_NC_ND_3_0 = "CC-BY-NC-ND-3.0"
+    BY_2_5 = "CC-BY-2.5"
+    BY_SA_2_5 = "CC-BY-SA-2.5"
+    BY_ND_2_5 = "CC-BY-ND-2.5"
+    BY_NC_2_5 = "CC-BY-NC-2.5"
+    BY_NC_SA_2_5 = "CC-BY-NC-SA-2.5"
+    BY_NC_ND_2_5 = "CC-BY-NC-ND-2.5"
+    BY_2_0 = "CC-BY-2.0"
+    BY_SA_2_0 = "CC-BY-SA-2.0"
+    BY_ND_2_0 = "CC-BY-ND-2.0"
+    BY_NC_2_0 = "CC-BY-NC-2.0"
+    BY_NC_SA_2_0 = "CC-BY-NC-SA-2.0"
+    BY_NC_ND_2_0 = "CC-BY-NC-ND-2.0"
+    BY_1_0 = "CC-BY-1.0"
+    BY_SA_1_0 = "CC-BY-SA-1.0"
+    BY_ND_1_0 = "CC-BY-ND-1.0"
+    BY_NC_1_0 = "CC-BY-NC-1.0"
+    BY_NC_SA_1_0 = "CC-BY-NC-SA-1.0"
+    BY_NC_ND_1_0 = "CC-BY-NC-ND-1.0"
 
     @property
     def uri(self) -> str:
         if self is CreativeCommons.CC0:
             return "https://creativecommons.org/publicdomain/zero/1.0/"
+        if self is CreativeCommons.BY_NC_ND_1_0:
+            return "https://creativecommons.org/licenses/by-nd-nc/1.0/"
         code, version = self.value.removeprefix("CC-").rsplit("-", 1)
         return f"https://creativecommons.org/licenses/{code.lower()}/{version}/"
 
     @property
     def allows_adaptations(self) -> bool:
-        return self not in (CreativeCommons.BY_ND, CreativeCommons.BY_NC_ND)
+        return "ND" not in self.value.split("-")
 
 
 class RightsStatus(StrEnum):
