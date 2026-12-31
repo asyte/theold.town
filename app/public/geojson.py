@@ -44,7 +44,7 @@ async def photo_feed(
         .where(
             ImageAsset.photograph_id == Photograph.id,
             ImageAsset.kind == ImageKind.COLORIZED,
-            ImageAsset.review_allows_publication(),
+            ImageAsset.can_publish(),
             ImageAsset.derivative_keys["thumb"].as_string().is_not(None),
         )
         .exists()

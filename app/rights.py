@@ -1,6 +1,7 @@
 """Public rights statements and licenses, independent of private permission to display."""
 
 from enum import StrEnum
+from typing import NamedTuple
 
 
 class CreativeCommons(StrEnum):
@@ -68,3 +69,37 @@ RIGHTS_URIS = {
     RightsStatus.OWNED_BY_MUNICIPALITY: "http://rightsstatements.org/vocab/InC/1.0/",
     RightsStatus.UNKNOWN: "http://rightsstatements.org/vocab/UND/1.0/",
 }
+
+
+class ProjectLicenses(NamedTuple):
+    allowed: frozenset[CreativeCommons]
+    default: CreativeCommons | None
+
+
+def project_licenses(
+    status: RightsStatus | None,
+    original: CreativeCommons | None,
+    configured: CreativeCommons = CreativeCommons.CC0,
+) -> ProjectLicenses:
+    """Licenses for project adaptations. Private permission is checked separately.
+
+    Follow CC's adapter's license chart for BY and BY-NC (retain all elements)
+    and https://creativecommons.org/compatible-licenses/ for ShareAlike.
+    """
+    if status != RightsStatus.CREATIVE_COMMONS or original == CreativeCommons.CC0:
+        return ProjectLicenses(frozenset(CreativeCommons), configured)
+    if original is None or not original.allows_adaptations:
+        return ProjectLicenses(frozenset(), None)
+
+    family, version = original.rsplit("-", 1)
+    if family.endswith("-SA"):
+        if version == "1.0":
+            return ProjectLicenses(frozenset({original}), original)
+        allowed = frozenset(
+            code
+            for code in CreativeCommons
+            if code.startswith(family + "-") and float(code.rsplit("-", 1)[1]) >= float(version)
+        )
+    else:
+        allowed = frozenset(code for code in CreativeCommons if code.startswith(family + "-"))
+    return ProjectLicenses(allowed, original)

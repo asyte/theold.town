@@ -8,8 +8,8 @@ from fastapi import Request
 from app.config import Settings
 from app.i18n import N_
 from app.images import ImageError
-from app.models.photo import ImageAsset, ImageKind
-from app.rights import CreativeCommons, RightsStatus
+from app.models.photo import ImageAsset, ImageKind, Photograph
+from app.rights import CreativeCommons, RightsStatus, project_licenses
 
 KINDS = {
     ImageKind.RESTORED: N_("Restored"),
@@ -19,9 +19,12 @@ KINDS = {
 NO_ALTERATIONS = N_(
     "The owner\u2019s permission or the photo\u2019s license does not allow altered versions."
 )
+INCOMPATIBLE_LICENSE = N_("Choose a license compatible with the original photo\u2019s license.")
 
 
-def describe_version(request: Request, asset: ImageAsset, settings: Settings) -> None:
+def describe_version(
+    request: Request, asset: ImageAsset, photo: Photograph, settings: Settings
+) -> None:
     fields = dict(parse_qsl(request.headers.get("X-Version-Details", "")))
     asset.credit = fields.get("credit", "").strip()
     if not asset.credit or len(asset.credit) > 400 or "\x00" in asset.credit:
@@ -40,17 +43,18 @@ def describe_version(request: Request, asset: ImageAsset, settings: Settings) ->
 
     if asset.made_by_project:
         asset.rights_status = RightsStatus.CREATIVE_COMMONS
-    else:
-        try:
-            asset.rights_status = RightsStatus(fields.get("rights_status", ""))
-        except ValueError:
-            raise ImageError(N_("Choose a rights status.")) from None
+        choices = project_licenses(photo.rights_status, photo.license, settings.derivative_license)
+        selected = fields.get("license") or choices.default
+        if selected not in choices.allowed:
+            raise ImageError(INCOMPATIBLE_LICENSE)
+        asset.license = CreativeCommons(selected)
+        return
+    try:
+        asset.rights_status = RightsStatus(fields.get("rights_status", ""))
+    except ValueError:
+        raise ImageError(N_("Choose a rights status.")) from None
     if asset.rights_status == RightsStatus.CREATIVE_COMMONS:
-        license_code = fields.get("license", "")
-        if not license_code and asset.made_by_project:
-            asset.license = settings.derivative_license
-        else:
-            try:
-                asset.license = CreativeCommons(license_code)
-            except ValueError:
-                raise ImageError(N_("Choose the Creative Commons license.")) from None
+        try:
+            asset.license = CreativeCommons(fields.get("license", ""))
+        except ValueError:
+            raise ImageError(N_("Choose the Creative Commons license.")) from None

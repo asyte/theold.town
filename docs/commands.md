@@ -27,6 +27,15 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 | Correct a sign-in address, including one the browser refuses | `theoldtown user change-email --email OLD_EMAIL --new-email NEW_EMAIL` |
 | Stop an account signing in, or let it again | `theoldtown user deactivate --email EMAIL`, `theoldtown user activate --email EMAIL` |
 
+## Photo licenses
+
+Run `theoldtown version-licenses` to list restored and colorized versions made
+by the project whose licenses conflict with the original photo. This read-only
+report prints each admin path, the version type and both licenses, then a count.
+Open the path on the admin site and choose **Update license** to save a compatible
+license without replacing the file. If the original prohibits adaptations, check
+the original rights record before deciding whether to remove the version.
+
 ## Background jobs
 
 | To | Run |

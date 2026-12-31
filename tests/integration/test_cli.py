@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from click.testing import Result
+from dbsupport import add_municipality
 from sqlalchemy import NullPool, func, select
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import (
     AsyncTransaction,
     create_async_engine,
 )
+from test_photo import _asset
 from typer.testing import CliRunner
 
 from app import cli
@@ -30,12 +32,14 @@ from app.auth import passwords, throttle
 from app.auth.security_events import email_key
 from app.config import get_settings
 from app.db import utc_now
+from app.models.photo import ImageKind, Photograph
 from app.models.place import Place
 from app.models.security_event import SecurityEvent, SecurityEventKind, SecurityEventSource
 from app.models.session import UserSession
 from app.models.user import User, UserRole
 from app.places import gazetteer
 from app.places.search import search_places
+from app.rights import CreativeCommons, RightsStatus
 
 EMAIL = "admin@example.org"
 PASSWORD = "plum orchard by the mill race"
@@ -82,6 +86,38 @@ def invoke(*args: str, typed: list[str] | None = None) -> Result:
     """Run `theoldtown ARGS`, typing each of `typed` at the prompts."""
     text = "".join(f"{line}\n" for line in typed) if typed else None
     return CliRunner().invoke(cli.cli, list(args), input=text)
+
+
+def test_version_licenses(db: Run) -> None:
+    async def seed(session: AsyncSession) -> str:
+        town = await add_municipality(session, "pontiac")
+        photo = Photograph(municipality_id=town.id)
+        session.add(photo)
+        await session.flush()
+        legacy = _asset(photo, ImageKind.COLORIZED, made_by_project=True)
+        compatible = _asset(
+            photo, ImageKind.RESTORED, made_by_project=True, license=CreativeCommons.BY_SA
+        )
+        external = _asset(
+            photo,
+            ImageKind.RESTORED,
+            rights_status=RightsStatus.CREATIVE_COMMONS,
+            license=CreativeCommons.CC0,
+        )
+        session.add_all([legacy, compatible, external])
+        await session.flush()
+        photo.rights_status = RightsStatus.CREATIVE_COMMONS
+        photo.license = CreativeCommons.BY_SA_2_0
+        await session.commit()
+        return f"/photos/{photo.id}#version-{legacy.id}"
+
+    empty = invoke("version-licenses")
+    assert empty.exit_code == 0 and "Incompatible project versions: 0" in empty.output
+    path = db(seed)
+    report = invoke("version-licenses")
+    assert report.exit_code == 0
+    assert path in report.output and "colorized CC0  original CC-BY-SA-2.0" in report.output
+    assert "Incompatible project versions: 1" in report.output
 
 
 def add_user(db: Run, email: str = EMAIL, **values: Any) -> User:

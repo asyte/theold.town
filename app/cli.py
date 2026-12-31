@@ -11,6 +11,7 @@
     theoldtown basemap extract OUT --bbox W,S,E,N        cut an area from the basemap
     theoldtown osm refresh                               refresh the regional OSM extract
     theoldtown places import                             load the Census list of US places
+    theoldtown version-licenses                          report incompatible project licenses
 
 The admin is created and recovered only here, by someone with access to the server:
 there is no web-based bypass (docs/design.md, Security: Recovery). Run it on the
@@ -51,6 +52,7 @@ from app.auth.sessions import active_sessions, end_other_sessions
 from app.config import ConfigError, get_settings
 from app.db import dispose_engines, get_sessionmaker, utc_now
 from app.geocoding import osm
+from app.models.photo import ImageAsset, Photograph
 from app.models.security_event import SecurityEventKind
 from app.models.user import DISPLAY_NAME_MAX_LENGTH, User, UserRole, looks_like_email
 from app.places import gazetteer
@@ -103,6 +105,34 @@ def run_with_session[T](work: Callable[[AsyncSession], Awaitable[T]]) -> T:
             await dispose_engines()
 
     return asyncio.run(main())
+
+
+@cli.command("version-licenses")
+def version_licenses() -> None:
+    """List project versions whose licenses conflict with their originals."""
+
+    async def report(db: AsyncSession) -> None:
+        rows = await db.stream(
+            select(
+                Photograph.id,
+                Photograph.license,
+                ImageAsset.id,
+                ImageAsset.kind,
+                ImageAsset.license,
+            )
+            .join(ImageAsset)
+            .where(~ImageAsset.license_allows_publication())
+            .order_by(Photograph.id, ImageAsset.id)
+        )
+        count = 0
+        async for photo_id, original, asset_id, kind, license in rows:
+            typer.echo(
+                f"/photos/{photo_id}#version-{asset_id}  {kind} {license}  original {original}"
+            )
+            count += 1
+        typer.echo(f"Incompatible project versions: {count}")
+
+    run_with_session(report)
 
 
 def _fail(message: str) -> typer.Exit:

@@ -136,6 +136,10 @@ def _requirements() -> dict[str, tuple[str, ColumnElement[bool]]]:
             N_("Permission for alterations"),
             _has_image(restored | colorized) & allowed.is_not(True),
         ),
+        "version_license": (
+            N_("Project version license"),
+            _has_image(~ImageAsset.license_allows_publication()),
+        ),
         "label": (
             N_("Colorization label"),
             _has_image(colorized & ImageAsset.is_ai_generated.is_(None)),

@@ -80,6 +80,8 @@ function setUpUpload(form) {
   const text = form.dataset;
   const edge = Number(text.edge);
   const { made_by_project: project, rights_status: rights, license } = form.elements;
+  const options = project ? Array.from(license.options) : [];
+  const allowed = project ? license.dataset.allowed.split(" ") : [];
 
   function showRights() {
     if (!rights) return;
@@ -91,11 +93,17 @@ function setUpUpload(form) {
     license.closest(".form__field").hidden = !licensed;
     license.disabled = !licensed;
     license.required = licensed;
-    if (own && !license.value) license.value = license.dataset.default;
+    if (project) {
+      const value = license.value;
+      license.replaceChildren(...(own ? options.filter(o => allowed.includes(o.value)) : options));
+      license.value = own && !allowed.includes(value) ? license.dataset.default : value;
+      if (own) license.setAttribute("aria-describedby", "made-by-project-hint");
+      else license.removeAttribute("aria-describedby");
+    }
   }
   project?.addEventListener("change", () => {
-    license.value = project.checked ? license.dataset.default : "";
     showRights();
+    license.value = project.checked ? license.dataset.default : "";
   });
   rights?.addEventListener("change", showRights);
   showRights();

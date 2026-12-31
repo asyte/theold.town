@@ -6,6 +6,7 @@ import pytest
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_publication import Draft, ready, version
 from test_photo_upload import TOWN, client
@@ -18,11 +19,13 @@ from app.models.municipality import Municipality, MunicipalityStatus
 from app.models.photo import (
     DatePrecision,
     GeographicLocation,
+    ImageAsset,
     ImageKind,
     Photograph,
     PhotoStatus,
     SubjectStatus,
 )
+from app.rights import CreativeCommons, RightsStatus
 from app.storage import get_storage
 
 __all__ = ["client", "draft", "queue", "ready"]
@@ -207,3 +210,22 @@ async def test_private_colorization_and_preview(
     await run_jobs(queue)
     reviewed = await client.get(preview)
     assert reviewed.json()["features"][0]["properties"]["has_colorized"]
+
+    # A legacy conflict must disappear even before the worker retires the web files.
+    await db_session.execute(
+        update(Photograph)
+        .where(Photograph.id == photo.id)
+        .values(rights_status=RightsStatus.CREATIVE_COMMONS, license=CreativeCommons.BY_SA_2_0)
+    )
+    await db_session.execute(
+        update(ImageAsset)
+        .where(ImageAsset.id == color.id)
+        .values(
+            made_by_project=True,
+            rights_status=RightsStatus.CREATIVE_COMMONS,
+            license=CreativeCommons.CC0,
+        )
+    )
+    await db_session.commit()
+    assert color.derivative_keys["thumb"]
+    assert not (await client.get(preview)).json()["features"][0]["properties"]["has_colorized"]

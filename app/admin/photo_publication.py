@@ -111,6 +111,14 @@ async def publication_problems(
             )
         )
     for number, (asset, reviewer) in enumerate(versions, 1):
+        if not asset.has_compatible_license(photo):
+            problems.append(
+                (
+                    _("The license for image %(number)s is incompatible with the original.")
+                    % {"number": number},
+                    f"#version-{asset.id}",
+                )
+            )
         if not moving and not await _private_copy_ready(files, asset):
             problems.append(
                 (

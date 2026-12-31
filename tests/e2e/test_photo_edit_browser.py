@@ -77,6 +77,32 @@ def test_earlier_license_by_keyboard(editor: Page) -> None:
     expect(picker).to_have_value("CC-BY-NC-SA-1.0")
 
 
+def test_project_license_choices(editor: Page) -> None:
+    editor.locator("summary").filter(has_text="Rights and credit").press("Enter")
+    editor.get_by_label("Rights status", exact=True).select_option("creative_commons")
+    editor.get_by_label("Creative Commons license").select_option("CC-BY-SA-2.0")
+    editor.locator("summary").filter(has_text="Permission").press("Enter")
+    editor.get_by_label("Basis", exact=True).select_option("open_license")
+    saved(editor)
+    editor.get_by_role("link", name="Back to photo").click()
+    editor.get_by_role("link", name="Add colorization").click()
+    project = editor.get_by_role("checkbox", name="Made by the project")
+    project.press("Space")
+    picker = editor.get_by_role("combobox", name="Creative Commons license")
+    expect(picker).to_have_value("CC-BY-SA-2.0")
+    expect(picker.locator("option")).to_have_text(
+        ["CC BY-SA 4.0", "CC BY-SA 3.0", "CC BY-SA 2.5", "CC BY-SA 2.0"]
+    )
+    expect(picker).to_have_accessible_description(
+        "Only licenses compatible with the original photo\u2019s CC BY-SA 2.0 license "
+        "are available for project versions."
+    )
+    project.uncheck()
+    editor.get_by_label("Rights status", exact=True).select_option("creative_commons")
+    expect(picker.locator("option")).to_have_count(32)
+    expect(picker).to_have_accessible_description("")
+
+
 def test_subject_status_by_keyboard(editor: Page) -> None:
     status = editor.get_by_role("combobox", name="Subject status today")
     editor.get_by_label("Alt text", exact=True).press("Tab")
