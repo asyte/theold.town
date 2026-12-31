@@ -23,15 +23,24 @@
 {% block nav %}
 <ul class="site-nav__list">
   {% if town %}
-  <li><a href="/{{ browse_query }}#map">{{ _("Map") }}</a></li>
+  <li><a href="{% if results %}#map{% else %}/{{ browse_query }}#map{% endif %}">{{ _("Map") }}</a></li>
   <li><a href="/photos{{ browse_query }}">{{ _("All photos") }}</a></li>
-  <li><a href="/{{ browse_query }}#search">{{ _("Search") }}</a></li>
   {% else %}
   <li><a href="/">{{ _("Home") }}</a></li>
   {% endif %}
 </ul>
 {% endblock %}
-{% block header_language %}{% include "components/language_switcher.html" %}{% endblock %}
+{% block header_language %}
+{% if town %}
+<form class="photo-search" action="/search" method="get" role="search" autocomplete="off">
+  {% if preview %}<input type="hidden" name="preview" value="{{ preview.preview }}">{% endif %}
+  <input type="search" name="q" maxlength="256" required value="{{ query|default('') }}"
+         aria-label="{{ _('Address or photo') }}" placeholder="{{ _('Address or photo') }}">
+  <button type="submit">{{ _("Search") }}</button>
+</form>
+{% endif %}
+{% include "components/language_switcher.html" %}
+{% endblock %}
 {% block footer_language %}{% endblock %}
 {% block messages %}
 {% if request.state.preview %}

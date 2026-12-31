@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.db import utc_now
+from app.models.geocoding import AddressPoint
 from app.models.municipality import MunicipalityStatus, TilesStatus
 from app.models.photo import (
     DatePrecision,
@@ -55,9 +56,20 @@ def site(live_server: str, database_url: str) -> str:
         town.tiles_status = TilesStatus.RUNNING  # Keep serving the previous build.
         town.status = MunicipalityStatus.PUBLISHED
         town.published_at = utc_now()
+        db.add(
+            AddressPoint(
+                municipality_id=town.id,
+                osm_type="node",
+                osm_id=100,
+                house_number="100",
+                street="N Saginaw St",
+                location=WKTElement("POINT(-88.617 40.88)", srid=4326),
+            )
+        )
         station = Photograph(
             id=STATION,
             title="Station <west>",
+            text="View from 100 N Saginaw St",
             slug="station",
             date_start=date(1910, 1, 1),
             date_end=date(1929, 12, 31),
@@ -175,9 +187,9 @@ def test_public_map(map_page: Page, site: str) -> None:
             assert area["x"] + area["width"] <= panel["x"]
         results = axe.run(page)
         assert results.violations_count == 0, results.generate_report()
-        for name, target in [("Search", "#search"), ("Map", "#map")]:
-            page.get_by_role("link", name=name, exact=True).click()
-            expect(page.locator(target)).to_be_focused()
+        expect(page.get_by_role("searchbox", name="Address or photo")).to_be_visible()
+        page.get_by_role("link", name="Map", exact=True).click()
+        expect(page.locator("#map")).to_be_focused()
         assert not page.context.cookies()
 
     page.get_by_role("button", name="Zoom in", exact=True).click()
@@ -321,6 +333,68 @@ def test_photos_in_view(map_page: Page, site: str) -> None:
     expect(links).to_have_count(0)
     expect(panel.get_by_text("No photos in this area.", exact=False)).to_be_visible()
     expect(panel.get_by_role("status")).to_have_text("(0)")
+
+
+def test_address_search_and_history(map_page: Page, site: str) -> None:
+    page = map_page
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(site + "photos")
+    field = page.get_by_role("searchbox", name="Address or photo")
+    address = "100 N Saginaw St"
+    field.fill(address)
+    page.get_by_role("button", name="Search").click()
+    shared = site + "search?q=100+N+Saginaw+St"
+    expect(page).to_have_url(shared)
+    results = page.get_by_role("region", name="Search results")
+    expect(results.get_by_role("heading")).to_have_text(
+        [f"Near {address}", f"Photos mentioning “{address}”"]
+    )
+    titles = ["Untitled photo", "Station <west>"]
+    expect(results.locator("strong")).to_have_text([*titles, titles[1]])
+    expect(results.get_by_role("link", name="Station <west>").last).to_have_attribute(
+        "href", f"/photos/{STATION}-station"
+    )
+    panel = page.get_by_role("region", name="Photos in view")
+    expect(panel.locator("mark")).to_have_text(titles, timeout=30_000)
+    # The centre includes the house east of both subjects, with no third marker.
+    assert page.evaluate("townMap.getCenter().lng") == pytest.approx(-88.621, abs=0.00001)
+    assert page.evaluate("townMap.getZoom()") > 12
+    assert page.evaluate("townMap.getBounds().contains([-88.617, 40.88])")
+    expect(page.locator(".maplibregl-marker")).to_have_count(2)
+    report = Axe().run(page)
+    assert report.violations_count == 0, report.generate_report()
+
+    field.fill("zeppelin")
+    field.press("Enter")
+    expect(results).to_contain_text("No photos found. Check the spelling")
+    page.go_back()
+    expect(page).to_have_url(shared)
+    expect(field).to_have_value(address)
+    expect(panel.locator("mark")).to_have_text(titles, timeout=30_000)
+    page.goto(site)
+    page.goto(shared)
+    expect(field).to_have_value(address)
+    expect(results.locator("strong")).to_have_text([*titles, titles[1]])
+    expect(panel.locator("mark")).to_have_text(titles, timeout=30_000)
+    results.get_by_role("link", name="Clear search").click()
+    expect(page).to_have_url(site)
+    expect(field).to_have_value("")
+
+
+def test_phone_title_search(map_page: Page, site: str) -> None:
+    page = map_page
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.goto(site + "policies/privacy")
+    field = page.get_by_role("searchbox")
+    field.fill("Mill gate")
+    field.press("Enter")
+    results = page.get_by_role("region", name="Search results")
+    expect(results.get_by_role("heading")).to_have_text("Photos mentioning “Mill gate”")
+    expect(results.locator("strong").first).to_have_text("Mill gate")
+    page.get_by_role("button", name="Show list").click()
+    assert page.evaluate("townMap.getCenter().lng") == pytest.approx(-88.642)
+    expect(page.locator("#photos-in-view mark").first).to_have_text("Mill gate")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_date_filter_history_and_list(map_page: Page, site: str) -> None:

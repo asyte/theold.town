@@ -1,0 +1,27 @@
+<section id="search-results" aria-label="{{ _('Search results') }}"
+         data-center="{{ results.point|tojson }}" data-nearest="{{ nearest_count }}">
+  <a href="/{{ preview_query }}">{{ _("Clear search") }}</a>
+  {% for group in results.groups if group.photos %}
+  <h2>
+    {% if group.kind == "nearby" %}
+    {{ _("Near %(query)s", query=query) }}
+    {% else %}
+    {{ _("Photos mentioning “%(query)s”", query=query) }}
+    {% endif %}
+  </h2>
+  <ol class="photo-list" role="list" data-group="{{ group.kind }}">
+    {% for photo in group.photos %}
+    <li data-photo-id="{{ photo.id }}"{% if photo.point %} data-point="{{ photo.point|tojson }}"{% endif %}>
+      <a href="{{ photo.photo_url }}{{ preview_query }}">
+        <strong>{{ photo.title or _("Untitled photo") }}</strong>
+        {% if group.kind == "nearby" %}
+        <span>{{ _("%(distance)d m away", distance=photo.distance_metres) }}</span>
+        {% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>{{ _("No photos found. Check the spelling or try another address or photo title.") }}</p>
+  {% endfor %}
+</section>

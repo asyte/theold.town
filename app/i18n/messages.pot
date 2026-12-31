@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-30 03:35+0000\n"
+"POT-Creation-Date: 2026-12-31 09:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -404,6 +404,7 @@ msgstr ""
 #: app/admin/municipalities.py app/templates/admin/photo_preview.html
 #: app/templates/admin/photos.html app/templates/public/municipality.html
 #: app/templates/public/photo.html app/templates/public/photos.html
+#: app/templates/public/search_results.html
 msgid "Untitled photo"
 msgstr ""
 
@@ -2743,6 +2744,10 @@ msgid "Home"
 msgstr ""
 
 #: app/templates/public/base.html
+msgid "Address or photo"
+msgstr ""
+
+#: app/templates/public/base.html
 msgid "Preview: this site is a draft, and the public cannot see it yet."
 msgstr ""
 
@@ -2797,6 +2802,11 @@ msgstr ""
 msgid ""
 "The Old Town puts historical photographs on a map so you can see how a "
 "place looked and stand where each photo was taken."
+msgstr ""
+
+#: app/templates/public/municipality.html
+#, python-format
+msgid "Search results for “%(query)s”"
 msgstr ""
 
 #: app/templates/public/municipality.html
@@ -2863,14 +2873,6 @@ msgstr ""
 msgid "No photos in this area. Try moving or zooming out on the map."
 msgstr ""
 
-#: app/templates/public/municipality.html
-msgid "Photo search"
-msgstr ""
-
-#: app/templates/public/municipality.html
-msgid "Search by address or photo is coming soon."
-msgstr ""
-
 #: app/templates/public/photo.html
 msgid "Rights"
 msgstr ""
@@ -2898,4 +2900,31 @@ msgstr ""
 
 #: app/templates/public/policy.html
 msgid "This policy has not been published yet."
+msgstr ""
+
+#: app/templates/public/search_results.html
+msgid "Search results"
+msgstr ""
+
+#: app/templates/public/search_results.html
+msgid "Clear search"
+msgstr ""
+
+#: app/templates/public/search_results.html
+#, python-format
+msgid "Near %(query)s"
+msgstr ""
+
+#: app/templates/public/search_results.html
+#, python-format
+msgid "Photos mentioning “%(query)s”"
+msgstr ""
+
+#: app/templates/public/search_results.html
+#, python-format
+msgid "%(distance)d m away"
+msgstr ""
+
+#: app/templates/public/search_results.html
+msgid "No photos found. Check the spelling or try another address or photo title."
 msgstr ""
