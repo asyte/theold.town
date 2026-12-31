@@ -14,7 +14,7 @@ from app.models.photo import (
     UsePermission,
     derivatives_allowed,
 )
-from app.rights import CreativeCommons, RightsStatus
+from app.rights import CreativeCommons, RightsStatus, project_licenses
 
 
 @pytest.mark.parametrize(
@@ -77,6 +77,40 @@ def test_license_and_its_uri(family: str, version: str) -> None:
     assert derivatives_allowed(photo) is allowed
     photo.use_permission.scope = PermissionScope.DISPLAY_ONLY
     assert not derivatives_allowed(photo)
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("version", VERSIONS)
+def test_project_licenses(family: str, version: str) -> None:
+    original = CreativeCommons(f"CC-{family}-{version}")
+    choices = project_licenses(RightsStatus.CREATIVE_COMMONS, original)
+    if "ND" in family:
+        assert choices.default is None and not choices.allowed
+        return
+    if family.endswith("-SA"):
+        families = (family,)
+        versions = ("1.0",) if version == "1.0" else VERSIONS[: VERSIONS.index(version) + 1]
+    else:
+        families = tuple(FAMILIES) if family == "BY" else ("BY-NC", "BY-NC-SA", "BY-NC-ND")
+        versions = VERSIONS
+    assert choices.allowed == {f"CC-{f}-{v}" for f in families for v in versions}
+    assert choices.default == original
+    photo = Photograph(rights_status=RightsStatus.CREATIVE_COMMONS, license=original)
+    assert (
+        ImageAsset(photo=photo, kind=ImageKind.RESTORED, made_by_project=True).license == original
+    )
+    with pytest.raises(ValueError, match="incompatible"):
+        ImageAsset(
+            photo=photo, kind=ImageKind.COLORIZED, made_by_project=True, license=CreativeCommons.CC0
+        )
+
+
+@pytest.mark.parametrize("status", [*RightsStatus, None])
+def test_project_configured_license(status: RightsStatus | None) -> None:
+    original = CreativeCommons.CC0 if status == RightsStatus.CREATIVE_COMMONS else None
+    choices = project_licenses(status, original, CreativeCommons.BY)
+    assert choices.default == CreativeCommons.BY and choices.allowed == set(CreativeCommons)
+    assert project_licenses(status, original).default == CreativeCommons.CC0
 
 
 def test_no_derivatives_blocks_a_conflicting_record() -> None:

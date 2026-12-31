@@ -55,6 +55,7 @@ from app.models.photo import (
     derivatives_allowed,
 )
 from app.models.user import User, UserRole
+from app.rights import project_licenses
 from app.storage import PRIVATE_DEFAULT, NamespaceStorage, NotFoundError, Storage, StorageDep
 from app.templating import templates
 
@@ -109,6 +110,11 @@ def _form(
 ) -> HTMLResponse:
     _ = gettext(request)
     choices = [(str(choice.id), choice.label) for choice in request.state.municipalities]
+    project = (
+        project_licenses(photo.rights_status, photo.license, settings.derivative_license)
+        if photo and kind in ALTERED
+        else None
+    )
     return templates.TemplateResponse(
         request,
         "admin/photo_upload.html",
@@ -123,7 +129,7 @@ def _form(
             "rights": [("", _("Choose a rights status")), *((k, _(v)) for k, v in RIGHTS.items())],
             "licenses": [("", _("Choose a license")), *license_options(request).items()],
             "license_labels": LICENSES,
-            "default_license": settings.derivative_license,
+            "project": project,
             "edge": settings.max_image_edge,
             "max_bytes": settings.max_image_bytes,
             "resize": _(RESIZE),
@@ -188,6 +194,7 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
         .where(ImageAsset.photograph_id == photo.id, ImageAsset.kind != ImageKind.ORIGINAL)
         .order_by(ImageAsset.sort_order, ImageAsset.id)
     )
+    project = project_licenses(photo.rights_status, photo.license)
     warning = None
     if photo.status == PhotoStatus.DRAFT and _resized(asset):
         warning = _(RESIZE) % {
@@ -207,6 +214,8 @@ async def photo_detail(request: Request, original: Original, db: Database) -> HT
             "basis": _(BASES[permission.basis]) if permission and permission.basis else None,
             "scope": _(SCOPES[permission.scope]) if permission and permission.scope else None,
             "versions": versions.all(),
+            "project": project,
+            "compatible": [(k, _(v)) for k, v in LICENSES.items() if k in project.allowed],
             "kinds": {key: _(label) for key, label in KINDS.items()},
             "rights": {key: _(label) for key, label in RIGHTS.items()},
             "license_labels": LICENSES,
@@ -230,9 +239,9 @@ async def regenerate(
     if photo is None:
         raise HTTPException(404)
     assets = await db.scalars(
-        select(ImageAsset).where(
-            ImageAsset.photograph_id == photo.id, ImageAsset.review_allows_publication()
-        )
+        select(ImageAsset)
+        .join(Photograph)
+        .where(ImageAsset.photograph_id == photo.id, ImageAsset.can_publish())
     )
     for asset in assets:
         asset.derivative_status = DerivativeStatus.PENDING
@@ -372,6 +381,8 @@ async def replacement_form(
 
 
 async def _attach_version(
+    request: Request,
+    settings: Settings,
     db: Database,
     user: Editor,
     town: Municipality,
@@ -392,6 +403,10 @@ async def _attach_version(
         await db.refresh(photo, ["use_permission"])
         if not derivatives_allowed(photo):
             raise ImageError(NO_ALTERATIONS)
+    if asset.kind != ImageKind.ORIGINAL:
+        describe_version(request, asset, photo, settings)
+        asset.sharing_confirmed_by = user.id
+        asset.sharing_confirmed_at = utc_now()
     versions = list(
         await db.scalars(
             select(ImageAsset)
@@ -488,12 +503,10 @@ async def upload(
         async with store_image(
             request.stream(), photo_id or uuid.uuid4(), files, settings, kind
         ) as asset:
-            if kind != ImageKind.ORIGINAL:
-                describe_version(request, asset, settings)
-                asset.sharing_confirmed_by = user.id
-                asset.sharing_confirmed_at = utc_now()
             if photo_id:
-                photo, old = await _attach_version(db, user, town, files, asset, replace)
+                photo, old = await _attach_version(
+                    request, settings, db, user, town, files, asset, replace
+                )
                 if old:
                     retired = retire(db, files, old.storage_key, old.thumbnail_key)
             else:

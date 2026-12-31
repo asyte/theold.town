@@ -36,7 +36,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 from app.config import get_settings
 from app.db import SRID, Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 from app.models.user import User
-from app.rights import RIGHTS_URIS, CreativeCommons, RightsStatus
+from app.rights import RIGHTS_URIS, CreativeCommons, RightsStatus, project_licenses
 from app.storage.keys import MAX_KEY_LENGTH
 
 
@@ -227,6 +227,15 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
         return cls.status == PhotoStatus.PUBLISHED
 
 
+# Group originals with identical choices so publication queries use a short
+# list of IN clauses derived from the same rule as the upload form.
+_LICENSE_GROUPS: dict[frozenset[CreativeCommons], list[CreativeCommons]] = {}
+for _original in CreativeCommons:
+    _choices = project_licenses(RightsStatus.CREATIVE_COMMONS, _original)
+    if _choices.allowed and _original != CreativeCommons.CC0:
+        _LICENSE_GROUPS.setdefault(_choices.allowed, []).append(_original)
+
+
 class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "image_asset"
     __activity_exclude__ = ("thumbnail_checksum", "web_checksums")
@@ -304,6 +313,23 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
         )
 
     @classmethod
+    def license_allows_publication(cls) -> ColumnElement[bool]:
+        """Requires the parent Photograph in the query (or outer query)."""
+        return or_(
+            ~cls.made_by_project,
+            Photograph.license.is_(None),
+            Photograph.license == CreativeCommons.CC0,
+            *(
+                Photograph.license.in_(originals) & cls.license.in_(sorted(allowed))
+                for allowed, originals in _LICENSE_GROUPS.items()
+            ),
+        )
+
+    @classmethod
+    def can_publish(cls) -> ColumnElement[bool]:
+        return cls.review_allows_publication() & cls.license_allows_publication()
+
+    @classmethod
     def review_allows_publication(cls) -> ColumnElement[bool]:
         """Also applies to versions added or invalidated after publication."""
         named_reviewer = (
@@ -330,14 +356,34 @@ class ImageAsset(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     def thumbnail_key(self) -> str:
         return f"thumbs/{self.photograph_id}/{self.id}.webp"
 
-    def __init__(self, **kwargs: Any) -> None:
+    def __init__(self, *, photo: Photograph | None = None, **kwargs: Any) -> None:
         # The job for a new version needs its asset ID before the first flush.
         kwargs.setdefault("id", uuid.uuid4())
+        if photo is not None:
+            kwargs["photograph_id"] = photo.id
         super().__init__(**kwargs)
         if self.made_by_project:
-            if self.license is None:
-                self.license = get_settings().derivative_license
             self.rights_status = RightsStatus.CREATIVE_COMMONS
+            # With only a foreign key, wait for the session to load the original.
+            if photo is not None or self.photograph_id is None:
+                self._check_project_license(photo)
+
+    def _check_project_license(self, photo: Photograph | None) -> None:
+        choices = project_licenses(
+            photo.rights_status if photo else None,
+            photo.license if photo else None,
+            get_settings().derivative_license,
+        )
+        if self.license is None:
+            self.license = choices.default
+        if self.license not in choices.allowed:
+            raise ValueError("Project license is incompatible with the original.")
+
+    def has_compatible_license(self, photo: Photograph) -> bool:
+        return (
+            not self.made_by_project
+            or self.license in project_licenses(photo.rights_status, photo.license).allowed
+        )
 
 
 class PhotoMove(Base):
@@ -387,7 +433,9 @@ def _publication_changes(session: Session, context: object, instances: object) -
     for photo in session.dirty | session.deleted:
         if not isinstance(photo, Photograph):
             continue
-        if photo not in session.deleted and not inspect(photo).attrs.status.history.has_changes():
+        attrs = inspect(photo).attrs
+        changing_status = photo in session.deleted or attrs.status.history.has_changes()
+        if not changing_status and not (attrs.license.history.has_changes() and photo.is_public):
             continue
         # Serialize with publication workers before touching any asset rows.
         session.scalar(select(Photograph.id).where(Photograph.id == photo.id).with_for_update())
@@ -395,7 +443,11 @@ def _publication_changes(session: Session, context: object, instances: object) -
         for asset in session.scalars(
             select(ImageAsset).where(ImageAsset.photograph_id == photo.id)
         ):
-            if published:
+            if not changing_status and not asset.made_by_project:
+                continue
+            if published and asset.has_compatible_license(photo):
+                if not changing_status and asset.derivative_status != DerivativeStatus.ABSENT:
+                    continue
                 asset.derivative_status = DerivativeStatus.PENDING
             else:
                 asset.derivative_status = DerivativeStatus.ABSENT
@@ -409,8 +461,15 @@ def _publication_changes(session: Session, context: object, instances: object) -
         if version in session.deleted:
             if version.derivative_status != DerivativeStatus.ABSENT:
                 affected.add(version.id)
-        elif version in session.new or any(
-            inspect(version).attrs[field].history.has_changes()
+            continue
+
+        fields = inspect(version).attrs
+        license_changed = version in session.new or any(
+            fields[field].history.has_changes()
+            for field in ("license", "made_by_project", "photograph_id")
+        )
+        if not license_changed and not any(
+            fields[field].history.has_changes()
             for field in (
                 "storage_key",
                 "checked_against_original_at",
@@ -418,18 +477,25 @@ def _publication_changes(session: Session, context: object, instances: object) -
                 "is_ai_generated",
             )
         ):
-            parent = new_photos.get(version.photograph_id) or session.get(
-                Photograph, version.photograph_id
-            )
-            if parent is not None and parent.is_public:
-                version.derivative_keys = {}
-                if version.needs_review and version.checked_against_original_at is None:
-                    version.derivative_status = DerivativeStatus.ABSENT
-                    if version in session.new:
-                        continue
-                else:
-                    version.derivative_status = DerivativeStatus.PENDING
-                affected.add(version.id)
+            continue
+        parent = new_photos.get(version.photograph_id) or session.get(
+            Photograph, version.photograph_id
+        )
+        if parent is None:
+            continue
+        if version.made_by_project and license_changed:
+            version._check_project_license(parent)
+        if not parent.is_public:
+            continue
+        version.derivative_keys = {}
+        unreviewed = version.needs_review and version.checked_against_original_at is None
+        if unreviewed or not version.has_compatible_license(parent):
+            version.derivative_status = DerivativeStatus.ABSENT
+            if version in session.new:
+                continue
+        else:
+            version.derivative_status = DerivativeStatus.PENDING
+        affected.add(version.id)
     if affected:
         from app.images.jobs import update_web_images
         from app.jobs import enqueue

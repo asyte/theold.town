@@ -12,6 +12,7 @@ from dbsupport import add_municipality
 from httpx import AsyncClient, Response
 from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from test_photo_edit import save_draft
 from test_photo_publication import Draft, ready, version
 from test_photo_upload import CONFIRMED, TOWN, client
 from test_web_images import draft, queue, run_jobs
@@ -219,6 +220,102 @@ async def test_earlier_version_license(
     asset = await get_version(db_session, "present_day")
     assert asset.license is CreativeCommons.BY_NC_ND_1_0
     assert "CC BY-NC-ND 1.0" in (await client.get(path)).text
+
+
+async def test_sharealike_upload(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession
+) -> None:
+    photo, _ = ready
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY_SA_2_0
+    await db_session.commit()
+    assert (await upload(client, photo, "colorized", PROJECT)).status_code == 303
+    color = await get_version(db_session, "colorized")
+    assert color.license == CreativeCommons.BY_SA_2_0
+    invalid = dict(PROJECT, license="CC0")
+    for old in (None, color):
+        response = await upload(client, photo, "colorized", invalid, old=old)
+        assert response.status_code == 422 and "Choose a license compatible" in response.text
+        assert await get_version(db_session, "colorized") == color
+    external = dict(invalid, made_by_project="0", rights_status="creative_commons")
+    assert (await upload(client, photo, "restored", external)).status_code == 303
+    assert (await get_version(db_session, "restored")).license == CreativeCommons.CC0
+
+
+async def test_correct_project_license(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    assert (await upload(client, photo, "colorized", PROJECT)).status_code == 303
+    color = await get_version(db_session, "colorized")
+    assert color.license == CreativeCommons.CC0
+    url = f"{path}/versions/{color.id}"
+    review = await client.post(url + "/review", data={"original_id": str(original.id)})
+    assert review.status_code == 303
+    checked = color.checked_against_original_at
+    # Simulate a pre-existing BY original with a CC0 version, then edit its license.
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY
+    await db_session.commit()
+    fields = {
+        "source": str(photo.archival_source_id),
+        "alt_text": photo.alt_text,
+        "basis": "open_license",
+        "rights_status": "creative_commons",
+        "license": "CC-BY-SA-2.0",
+    }
+    assert (await save_draft(client, path + "/edit", fields)).status_code == 303
+    detail = await client.get(path)
+    assert "license is incompatible" in detail.text and "Update license" in detail.text
+    assert path in (await client.get("/photos?missing=version_license")).text
+    refused = await client.post(path + "/publish")
+    assert refused.status_code == 422 and f'href="{path}#version-{color.id}"' in refused.text
+    correction = url + "/license"
+    assert (await client.post(correction, data={"license": "CC-BY-4.0"})).status_code == 422
+    assert color.license == CreativeCommons.CC0 and not photo.is_public and not queue
+    valid = {"license": "CC-BY-SA-3.0"}
+    assert (await client.post(correction, data=valid)).status_code == 303
+    assert (await client.post(correction, data=valid)).status_code == 409
+    assert (
+        color.license == CreativeCommons.BY_SA_3_0 and color.checked_against_original_at == checked
+    )
+    assert "license is incompatible" not in (await client.get(path)).text
+    assert path not in (await client.get("/photos?missing=version_license")).text
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    assert color.derivative_status == DerivativeStatus.READY
+
+
+async def test_incompatible_public_version_retired(
+    client: AsyncClient, ready: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, original = ready
+    path = f"/photos/{photo.id}"
+    fields = dict(PROJECT, label="manual")
+    assert (await upload(client, photo, "restored", fields)).status_code == 303
+    version = await get_version(db_session, "restored")
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    files = get_storage().namespace("pontiac")
+    key = version.derivative_keys["thumb"]
+    assert await files.exists(key)
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY_SA
+    await db_session.commit()
+    assert version.license == CreativeCommons.CC0 and not version.derivative_keys
+    assert queue == [str(version.id)]
+    queue.clear()  # A lost enqueue must also be recovered.
+    await unwrap(reconcile_web_images.run)()
+    assert queue == [str(version.id)]
+    await run_jobs(queue)
+    assert not await files.exists(key) and original.derivative_keys
+    assert (await client.post(path + "/regenerate")).status_code == 303
+    assert queue == [str(original.id)]
+    url = f"{path}/versions/{version.id}/license"
+    assert (await client.post(url, data={"license": "CC-BY-SA-4.0"})).status_code == 303
+    await run_jobs(queue)
+    assert await files.exists(key)
 
 
 async def test_defaults_order_and_delete(

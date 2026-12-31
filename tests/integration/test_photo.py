@@ -69,16 +69,18 @@ async def test_draft_and_cover_photo(db_session: AsyncSession, photo: Photograph
 async def test_migrate_licenses(db_session: AsyncSession, photo: Photograph, table: str) -> None:
     connection = await db_session.connection()
     await connection.run_sync(downgrade, "c79991219d46")
-    photo.rights_status = RightsStatus.CREATIVE_COMMONS
-    photo.license = CreativeCommons.BY_SA
+    # Reproduce a legacy CC0 version before changing the original's rights.
     asset = _asset(photo, ImageKind.RESTORED, made_by_project=True)
     db_session.add(asset)
+    await db_session.flush()
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY
     await db_session.flush()
 
     await connection.run_sync(upgrade)
     await db_session.refresh(photo)
     await db_session.refresh(asset)
-    assert photo.license is CreativeCommons.BY_SA
+    assert photo.license is CreativeCommons.BY
     assert asset.license is CreativeCommons.CC0
 
     record = photo if table == "photograph" else asset
@@ -88,6 +90,18 @@ async def test_migrate_licenses(db_session: AsyncSession, photo: Photograph, tab
         await connection.run_sync(downgrade, "c79991219d46")
     await db_session.refresh(record)
     assert record.license is CreativeCommons.BY_SA_2_0
+
+
+async def test_project_version_by_photo_id(db_session: AsyncSession, photo: Photograph) -> None:
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY_NC_SA_2_5
+    asset = _asset(photo, ImageKind.RESTORED, made_by_project=True)
+    db_session.add(asset)
+    await db_session.flush()
+    assert asset.license == photo.license
+    asset.license = CreativeCommons.CC0
+    with pytest.raises(ValueError, match="incompatible"):
+        await db_session.flush()
 
 
 async def test_migrate_subject_status(db_session: AsyncSession, photo: Photograph) -> None:

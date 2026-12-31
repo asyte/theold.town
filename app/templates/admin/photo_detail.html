@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% from "admin/macros.html" import button with context %}
+{% from "admin/macros.html" import button, select with context %}
 {% set heading = _("Draft photo") if photo.status == "draft" else (photo.title or _("Photo")) %}
 {% set action_class = "page-actions page-actions--centered" if photo.status == "draft" else "page-actions" %}
 {% macro web_copy_status(image, failure) %}
@@ -102,12 +102,23 @@
       {% if version.made_by_project %}{{ _("Made by the project") }} · {% endif %}
       {{ _(license_labels[version.license]) if version.license else rights.get(version.rights_status, "") }}
     </p>
+    {% set incompatible = version.made_by_project and version.license not in project.allowed %}
+    {% if incompatible %}
+    <p class="flash flash--error">{{ _("This version is private because its license is incompatible with the original.") }}</p>
+    {% if compatible and not blocked %}
+    <form class="form" method="post" action="{{ url }}/license">
+      {{ csrf_field() }}
+      {{ select("license", _("Compatible license"), compatible, value=project.default, prefix=version.id ~ "-") }}
+      {{ button(_("Update license")) }}
+    </form>
+    {% endif %}
+    {% endif %}
     {% if not eligible %}
     <p class="photo-list__badge">{{ _("Private until checked against the original") }}</p>
     {% elif version.checked_against_original_at and reviewer and reviewer.strip() %}
     <p>{{ _("Checked against the original by %(name)s on %(date)s", name=reviewer, date=version.checked_against_original_at.strftime("%Y-%m-%d %H:%M %Z")) }}</p>
     {% endif %}
-    {% if photo.is_public and eligible %}
+    {% if photo.is_public and eligible and not incompatible %}
     {{ web_copy_status(version, _("Could not generate web copies of this version.")) }}
     {% endif %}
     <div class="{{ action_class }}">

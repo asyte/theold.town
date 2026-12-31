@@ -37,14 +37,21 @@
   {{ select("label", _("Version label"), [("", _("Choose a label")), ("ai", _("AI-generated")), ("manual", manual)],
             value=("ai" if replace.is_ai_generated else "manual") if replace and replace.is_ai_generated is not none else "",
             attrs={"required": true}) }}
-  {{ checkbox("made_by_project", _("Made by the project"), checked=replace and replace.made_by_project,
-              hint=_("Project versions use %(license)s by default. You can choose a different license below.", license=_(license_labels[default_license]))) }}
+  {% if project.default %}
+  {% if project.allowed|length < license_labels|length %}
+  {% set hint = _("Only licenses compatible with the original photo’s %(license)s license are available for project versions.",
+                  license=_(license_labels[photo.license])) %}
+  {% else %}
+  {% set hint = _("Project versions use %(license)s by default.", license=_(license_labels[project.default])) %}
+  {% endif %}
+  {{ checkbox("made_by_project", _("Made by the project"), checked=replace and replace.made_by_project, hint=hint) }}
+  {% endif %}
   {% endif %}
   {{ input("credit", _("Photographer or credit") if kind == "present_day" else _("Tool or artist credit"),
            value=replace.credit if replace else "", attrs={"required": true, "maxlength": 400}) }}
   {{ select("rights_status", _("Rights status"), rights, value=replace.rights_status if replace else "") }}
   {{ select("license", _("Creative Commons license"), licenses, value=replace.license if replace else "",
-            attrs={"data-default": default_license}) }}
+            attrs={"data-default": project.default, "data-allowed": project.allowed|sort|join(" ")} if project else {}) }}
   {% endif %}
   {% if photo %}
   {{ checkbox("confirmed", _("I have the right to share this photo on The Old Town. This lets The Old Town display it and does not change who owns it or its license."), attrs={"required": true}) }}

@@ -88,8 +88,9 @@ async def _published(db: AsyncSession, asset_id: uuid.UUID) -> tuple[ImageAsset,
         return None
     asset = await db.scalar(
         select(ImageAsset)
-        .where(ImageAsset.id == asset_id, ImageAsset.review_allows_publication())
-        .with_for_update()
+        .join(Photograph)
+        .where(ImageAsset.id == asset_id, ImageAsset.can_publish())
+        .with_for_update(of=ImageAsset)
         .execution_options(populate_existing=True)
     )
     if asset is None:
@@ -206,7 +207,7 @@ async def reconcile_web_images() -> None:
             .join(Photograph)
             .where(
                 Photograph.is_public,
-                ImageAsset.review_allows_publication(),
+                ImageAsset.can_publish(),
                 or_(
                     ImageAsset.derivative_status.in_(
                         [DerivativeStatus.ABSENT, DerivativeStatus.PENDING]
@@ -226,7 +227,7 @@ async def reconcile_web_images() -> None:
                 or_(
                     Photograph.id.is_(None),
                     ~Photograph.is_public,
-                    ~ImageAsset.review_allows_publication(),
+                    ~ImageAsset.can_publish(),
                 )
             )
         )

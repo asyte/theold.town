@@ -12,7 +12,7 @@ from app.activity import record_activity, snapshot
 from app.admin.photo_publication import LockedPhoto
 from app.admin.photos import Database, Editor, Original, version_for_photo
 from app.admin.shell import confirmation_page, flash
-from app.admin.version_form import KINDS, NO_ALTERATIONS
+from app.admin.version_form import INCOMPATIBLE_LICENSE, KINDS, NO_ALTERATIONS
 from app.db import utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import gettext
@@ -27,6 +27,7 @@ from app.models.photo import (
     PhotoMove,
     derivatives_allowed,
 )
+from app.rights import CreativeCommons, project_licenses
 from app.storage import PRIVATE_DEFAULT, StorageDep
 from app.templating import templates
 
@@ -40,6 +41,42 @@ async def _version(db: Database, photo: Photograph, asset_id: uuid.UUID) -> Imag
     if asset.kind == ImageKind.ORIGINAL:
         raise HTTPException(404)
     return asset
+
+
+@router.post("/license")
+async def correct_license(
+    request: Request,
+    photo: LockedPhoto,
+    db: Database,
+    user: Editor,
+    asset_id: uuid.UUID,
+    license: Annotated[CreativeCommons, Form()],
+) -> RedirectResponse:
+    _ = gettext(request)
+    asset = await _version(db, photo, asset_id)
+    if not asset.made_by_project:
+        raise HTTPException(404)
+    await db.refresh(photo, ["use_permission"])
+    if not derivatives_allowed(photo):
+        raise HTTPException(403, _(NO_ALTERATIONS))
+    choices = project_licenses(photo.rights_status, photo.license)
+    if asset.license in choices.allowed:
+        raise HTTPException(409)
+    if license not in choices.allowed:
+        raise HTTPException(422, _(INCOMPATIBLE_LICENSE))
+    before = snapshot(asset)
+    asset.license = license
+    await record_activity(
+        db,
+        ActivityAction.UPDATED,
+        asset,
+        actor=user,
+        before=before,
+        municipality_id=photo.municipality_id,
+    )
+    flash(request, _("Version license updated."))
+    await db.commit()
+    return RedirectResponse(f"/photos/{photo.id}#version-{asset.id}", status_code=303)
 
 
 @router.get("/review")

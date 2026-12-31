@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 12:15+0000\n"
+"POT-Creation-Date: 2026-12-31 22:34+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -813,6 +813,10 @@ msgid "Permission for alterations"
 msgstr ""
 
 #: app/admin/photo_list.py
+msgid "Project version license"
+msgstr ""
+
+#: app/admin/photo_list.py
 msgid "Colorization label"
 msgstr ""
 
@@ -930,6 +934,11 @@ msgstr ""
 
 #: app/admin/photo_publication.py
 #, python-format
+msgid "The license for image %(number)s is incompatible with the original."
+msgstr ""
+
+#: app/admin/photo_publication.py
+#, python-format
 msgid "The private copy of image %(number)s is missing or incomplete."
 msgstr ""
 
@@ -976,6 +985,10 @@ msgstr ""
 
 #: app/admin/photo_publication.py app/templates/admin/photo_detail.html
 msgid "Archive photo"
+msgstr ""
+
+#: app/admin/photo_versions.py
+msgid "Version license updated."
 msgstr ""
 
 #: app/admin/photo_versions.py
@@ -1098,6 +1111,10 @@ msgstr ""
 msgid ""
 "The owner’s permission or the photo’s license does not allow altered "
 "versions."
+msgstr ""
+
+#: app/admin/version_form.py
+msgid "Choose a license compatible with the original photo’s license."
 msgstr ""
 
 #: app/admin/version_form.py
@@ -2124,6 +2141,20 @@ msgid "Made by the project"
 msgstr ""
 
 #: app/templates/admin/photo_detail.html
+msgid ""
+"This version is private because its license is incompatible with the "
+"original."
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Compatible license"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
+msgid "Update license"
+msgstr ""
+
+#: app/templates/admin/photo_detail.html
 msgid "Private until checked against the original"
 msgstr ""
 
@@ -2694,8 +2725,13 @@ msgstr ""
 #: app/templates/admin/photo_upload.html
 #, python-format
 msgid ""
-"Project versions use %(license)s by default. You can choose a different "
-"license below."
+"Only licenses compatible with the original photo’s %(license)s license "
+"are available for project versions."
+msgstr ""
+
+#: app/templates/admin/photo_upload.html
+#, python-format
+msgid "Project versions use %(license)s by default."
 msgstr ""
 
 #: app/templates/admin/photo_upload.html

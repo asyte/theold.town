@@ -8,7 +8,7 @@
   <h2 class="error-summary__title" id="publish-errors">{{ _("Before you can publish") }}</h2>
   <ul class="error-summary__list">
   {% for message, target in problems %}
-    <li>{% if target %}<a href="{{ path }}/{{ target }}">{{ message }}</a>{% else %}{{ message }}{% endif %}</li>
+    <li>{% if target %}<a href="{{ path }}{{ '' if target.startswith('#') else '/' }}{{ target }}">{{ message }}</a>{% else %}{{ message }}{% endif %}</li>
   {% endfor %}
   </ul>
 </div>
