@@ -4,6 +4,10 @@ Send `GET /search?q=Saginaw` to a municipality host. The server looks up the
 address locally and searches published photos in that municipality. See
 [Maps](../commands.md#maps) for a PowerShell example.
 
+The default response is JSON. Browsers that prefer `text/html` over
+`application/json` receive the same groups alongside the map. The header
+search covers all dates. Its URL can be opened directly or shared.
+
 ## Response
 
 This example uses fictional data for `/search?q=100%20N%20Saginaw%20St`.

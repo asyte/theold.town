@@ -150,6 +150,32 @@ async def test_mixed_search_is_public_and_local_in_both_groups(
         assert (await client.get(f"https://{host}/search?q=Saginaw")).status_code == 404
 
 
+async def test_html_results_without_tiles(
+    client: AsyncClient, db_session: AsyncSession, pontiac: Municipality
+) -> None:
+    near = await photo(db_session, pontiac, "Depot", 42.66)
+    mention = await photo(db_session, pontiac, "Old Plank Road <east>")
+    params = {"q": "Old Plank Road"}
+    api = await client.get(
+        "/search", params=params, headers={"Accept": "application/json, text/html;q=0.5"}
+    )
+    assert api.headers["vary"] == "Accept"
+    nearby, text = api.json()["groups"]
+    assert nearby["photos"][0]["id"] == str(near.id)
+    assert text["photos"][0]["id"] == str(mention.id)
+    page = await client.get("/search", params=params, headers={"Accept": "text/html"})
+    assert page.status_code == 200
+    assert page.headers["cache-control"] == "no-store"
+    assert "Accept" in page.headers["vary"].split(", ")
+    assert "The interactive map is unavailable." in page.text
+    assert "Near Old Plank Road" in page.text
+    assert "82 m away" in page.text
+    assert "Old Plank Road &lt;east&gt;" in page.text
+    assert page.text.index(nearby["photos"][0]["photo_url"]) < page.text.index(
+        text["photos"][0]["photo_url"]
+    )
+
+
 async def test_query_bounds(client: AsyncClient) -> None:
     for query in ("", "?q=", "?q=%20%20", "?q=" + "a" * 256):
         assert (await client.get("/search" + query)).json() == EMPTY

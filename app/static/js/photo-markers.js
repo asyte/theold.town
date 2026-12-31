@@ -6,6 +6,23 @@ const popup = document.querySelector(".photo-popup");
 const labels = popup.dataset;
 const link = popup.querySelector("a");
 const next = popup.querySelector(".photo-popup__next");
+const results = document.getElementById("search-results");
+
+function fitSearch(map, maplibregl) {
+  const center = JSON.parse(results.dataset.center);
+  const bounds = new maplibregl.LngLatBounds();
+  if (center) bounds.extend(center);
+  // Keep distant text hits from pulling the map away from an address.
+  const group = center ? "nearby" : "text";
+  const rows = results.querySelectorAll(`[data-group="${group}"] [data-point]`);
+  const limit = center ? Number(results.dataset.nearest) : rows.length;
+  for (const row of Array.from(rows).slice(0, limit)) {
+    bounds.extend(JSON.parse(row.dataset.point));
+  }
+  if (!bounds.isEmpty()) {
+    map.fitBounds(bounds, { padding: 40, maxZoom: map.getMaxZoom(), animate: false });
+  }
+}
 
 function dateLabel(photo) {
   const precision = photo.date_precision;
@@ -47,6 +64,15 @@ function showPhotoList(map, features) {
   // Use each subject, even when it is inside a cluster whose centre lies
   // outside the viewport. Keep existing links in place across map movements.
   const rows = new Map();
+  const ranks = new Map();
+  if (results) {
+    for (const row of results.querySelectorAll("[data-photo-id]")) {
+      const id = row.dataset.photoId;
+      if (!ranks.has(id)) ranks.set(id, ranks.size);
+    }
+    const rank = feature => ranks.get(feature.properties.id) ?? ranks.size;
+    features = [...features].sort((a, b) => rank(a) - rank(b));
+  }
   function updateList() {
     const { clientWidth, clientHeight } = container;
     const visible = new Set();
@@ -59,6 +85,12 @@ function showPhotoList(map, features) {
       if (!rows.has(id)) {
         const row = item.cloneNode(true);
         fillLink(row.querySelector("a"), properties);
+        if (ranks.has(id)) {
+          const title = row.querySelector(".photo-title");
+          const mark = document.createElement("mark");
+          mark.textContent = title.textContent;
+          title.replaceChildren(mark);
+        }
         if (previous) previous.after(row);
         else list.prepend(row);
         rows.set(id, row);
@@ -120,6 +152,7 @@ popup.addEventListener("focusout", event => {
 });
 
 container.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
+  if (results) fitSearch(map, maplibregl);
   const maxZoom = map.getMaxZoom();
   map.addSource("photos", {
     type: "geojson",

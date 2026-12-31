@@ -39,7 +39,7 @@ from app.public.dates import PhotoDates, date_options, page_dates
 from app.public.geojson import photo_feed
 from app.public.search import SearchLimiter, search_photos
 from app.security_headers import image_page_headers, map_page_headers
-from app.storage import StorageDep
+from app.storage import Storage, StorageDep
 from app.templating import templates
 from app.tiles.estimate import CONTEXT_MAX_ZOOM, context_bounds
 from app.tiles.municipality import municipality_tiles_url
@@ -107,20 +107,43 @@ async def photos_geojson(
     )
 
 
+def _prefers_html(accept: str) -> bool:
+    """Keep JSON for API clients sending */* or no Accept header."""
+    quality = {"text/html": 0.0, "application/json": 0.0}
+    for entry in accept.lower().split(","):
+        media, *params = (part.strip() for part in entry.split(";"))
+        if media not in quality:
+            continue
+        weight = next((p[2:] for p in params if p.startswith("q=")), "1")
+        try:
+            value = float(weight)
+        except ValueError:
+            continue
+        if 0 < value <= 1:
+            quality[media] = max(quality[media], value)
+    return quality["text/html"] > quality["application/json"]
+
+
 @municipality_router.get("/search")
 async def search(
     request: Request,
     municipality: Annotated[HostedMunicipality, Depends(get_municipality)],
     db: Annotated[AsyncSession, Depends(get_session)],
+    storage: StorageDep,
     q: str = "",
-) -> JSONResponse:
-    headers = {"Cache-Control": "no-store"} | preview_headers(request)
+) -> Response:
+    headers = {"Cache-Control": "no-store", "Vary": "Accept"} | preview_headers(request)
     limiter: SearchLimiter = request.app.state.search_limiter
     if wait := limiter.retry_after(client_ip(request)):
         raise HTTPException(429, headers=headers | {"Retry-After": str(wait)})
     if len(q) > MAX_QUERY_LENGTH or "\x00" in q:
         raise HTTPException(422, detail="q", headers=headers)
-    results = await search_photos(db, municipality, q.strip(), request.app.state.settings)
+    query = q.strip()
+    results = await search_photos(db, municipality, query, request.app.state.settings)
+    if _prefers_html(request.headers.get("accept", "")):
+        page = await _map_page(request, municipality, db, storage, query=query, results=results)
+        page.headers.update(headers)
+        return page
     return JSONResponse(results, headers=headers)
 
 
@@ -246,11 +269,24 @@ async def municipality_home(
     storage: StorageDep,
     dates: Annotated[PhotoDates, Depends(page_dates)],
 ) -> HTMLResponse:
+    return await _map_page(request, municipality, db, storage, dates=dates)
+
+
+async def _map_page(
+    request: Request,
+    municipality: HostedMunicipality,
+    db: AsyncSession,
+    storage: Storage,
+    *,
+    dates: PhotoDates | None = None,
+    query: str = "",
+    results: dict[str, object] | None = None,
+) -> HTMLResponse:
     details, view = await home_details(db, municipality)
     tiles_url = municipality_tiles_url(storage, details) if view else None
     page_headers = map_page_headers if tiles_url else image_page_headers
     cover = None
-    if details.cover_photo_id:
+    if results is None and details.cover_photo_id:
         cover = (
             await db.execute(
                 select(Photograph, ImageAsset, ArchivalSource)
@@ -276,8 +312,13 @@ async def municipality_home(
             "files": storage.namespace(municipality.storage_key),
             "rights": RIGHTS,
             "subject_labels": SUBJECT_LABELS,
-            "dates": dates,
-            "options": await date_options(db, municipality, mapped=True) if tiles_url else None,
+            "dates": dates or PhotoDates(None, None, True),
+            "options": await date_options(db, municipality, mapped=True)
+            if tiles_url and results is None
+            else None,
+            "query": query,
+            "results": results,
+            "nearest_count": request.app.state.settings.search_min_photos,
         },
         headers=page_headers(request.app.state.settings) | preview_headers(request),
     )

@@ -5,7 +5,8 @@
 {{ super() }}
 {% if tiles_url %}{{ map_head() }}{% endif %}
 {% endblock %}
-{% block title %}{{ town.name }} – {{ _("Photo map") }} – The Old Town{% endblock %}
+{% block title %}{{ town.name }} – {{ _("Search results for “%(query)s”", query=query) if results else _("Photo map") }} – The Old Town{% endblock %}
+{% block canonical_query %}{% if query %}{{ query_url(q=query) }}{% endif %}{% endblock %}
 {% block description %}{{ details.description or _("Historical photographs of %(town)s on a map.", town=town.name) }}{% endblock %}
 {% block content %}
 <div class="map-layout">
@@ -66,9 +67,13 @@
   <div class="photo-panel">
     {% if details.state_or_region %}<p class="region">{{ details.state_or_region }}</p>{% endif %}
     <h1>{{ town.name }}</h1>
-    {% if details.description %}<p class="town-description">{{ details.description }}</p>{% endif %}
+    {% if results %}
+    {% include "public/search_results.html" %}
+    {% elif details.description %}
+    <p class="town-description">{{ details.description }}</p>
+    {% endif %}
     {% if tiles_url %}
-    {% include "public/date_filters.html" %}
+    {% if not results %}{% include "public/date_filters.html" %}{% endif %}
     <section id="photos-in-view" aria-labelledby="in-view-heading" hidden>
       <h2 id="in-view-heading">{{ _("Photos in view") }} <span role="status"></span></h2>
       <p hidden>{{ _("No photos in this area match these dates.") if filters else _("No photos in this area. Try moving or zooming out on the map.") }}</p>
@@ -103,10 +108,6 @@
       </figure>
       {% endif %}
     {% endif %}
-    <section id="search" tabindex="-1" aria-labelledby="search-heading">
-      <h2 id="search-heading">{{ _("Photo search") }}</h2>
-      <p>{{ _("Search by address or photo is coming soon.") }}</p>
-    </section>
   </div>
 </div>
 {% endblock %}

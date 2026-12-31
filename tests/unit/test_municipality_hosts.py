@@ -124,7 +124,9 @@ def test_preview_navigation(lookups: Lookups, settings: Settings, tmp_path: Path
     query = "?preview=" + preview_token(town.id, settings)
     page = client.get("/" + query)
     assert "set-cookie" not in page.headers
-    assert f'href="/{query}#map"' in page.text and f'href="/{query}#search"' in page.text
+    assert f'href="/{query}#map"' in page.text
+    search = page.text.split('action="/search"', 1)[1].split("</form>", 1)[0]
+    assert f'name="preview" value="{query.removeprefix("?preview=")}"' in search
     assert "map.js" not in page.text and "maplibre" not in page.text
     assert f'href="/photos{query}"' in page.text
     photos = client.get("/photos" + query)
