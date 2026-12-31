@@ -56,7 +56,8 @@ def stay(page: Page) -> None:
 
 
 def test_earlier_license_by_keyboard(editor: Page) -> None:
-    editor.get_by_role("link", name="Rights and credit").click()
+    rights = editor.locator("summary").filter(has_text="Rights and credit")
+    rights.press("Enter")
     status = editor.get_by_label("Rights status", exact=True)
     status.select_option("creative_commons")
     status.press("Tab")
@@ -72,6 +73,7 @@ def test_earlier_license_by_keyboard(editor: Page) -> None:
     expect(picker).to_have_value("CC-BY-NC-SA-1.0")
     saved(editor)
     editor.reload()
+    rights.press("Enter")
     expect(picker).to_have_value("CC-BY-NC-SA-1.0")
 
 
