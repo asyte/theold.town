@@ -21,6 +21,9 @@
         {% endif %}
       </span>
     </a>
+    {% if photo.license %}
+    <div class="photo-license">{% include "public/license.html" %}</div>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>

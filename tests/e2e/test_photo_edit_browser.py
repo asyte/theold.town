@@ -55,6 +55,26 @@ def stay(page: Page) -> None:
         page.get_by_role("link", name="Back to photo").click(no_wait_after=True)
 
 
+def test_earlier_license_by_keyboard(editor: Page) -> None:
+    editor.get_by_role("link", name="Rights and credit").click()
+    status = editor.get_by_label("Rights status", exact=True)
+    status.select_option("creative_commons")
+    status.press("Tab")
+    picker = editor.get_by_role("combobox", name="Creative Commons license")
+    expect(picker).to_be_focused()
+    expect(picker.locator("option")).to_have_count(32)
+    picker.press("Home")
+    picker.press("ArrowDown")
+    expect(picker).to_have_value("CC-BY-4.0")
+    picker.press("End")
+    expect(picker.locator("option:checked")).to_have_text("CC BY-NC-ND 1.0")
+    picker.press("ArrowUp")
+    expect(picker).to_have_value("CC-BY-NC-SA-1.0")
+    saved(editor)
+    editor.reload()
+    expect(picker).to_have_value("CC-BY-NC-SA-1.0")
+
+
 def test_subject_status_by_keyboard(editor: Page) -> None:
     status = editor.get_by_role("combobox", name="Subject status today")
     editor.get_by_label("Alt text", exact=True).press("Tab")

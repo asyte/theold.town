@@ -10,7 +10,10 @@
     {% if photo.current_address %}<dt>{{ _("Current address") }}</dt><dd>{{ photo.current_address }}</dd>{% endif %}
     {% if photo.photographer %}<dt>{{ _("Photographer") }}</dt><dd>{{ photo.photographer }}</dd>{% endif %}
     {% if source %}<dt>{{ _("Source") }}</dt><dd>{{ source }}</dd>{% endif %}
-    {% if rights %}<dt>{{ _("Rights") }}</dt><dd>{{ photo.license or rights }}</dd>{% endif %}
+    {% if rights %}
+    <dt>{{ _("Rights") }}</dt>
+    <dd>{% if photo.license %}{% include "public/license.html" %}{% else %}{{ rights }}{% endif %}</dd>
+    {% endif %}
     {% if photo.credit %}<dt>{{ _("Credit") }}</dt><dd>{{ photo.credit }}</dd>{% endif %}
   </dl>
 </article>

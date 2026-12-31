@@ -129,7 +129,7 @@ def _page(
             "dates": [(k, _(v)) for k, v in fields.DATES.items()],
             "subject_statuses": [(k, _(v)) for k, v in fields.SUBJECT_STATUSES.items()],
             "rights": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.RIGHTS.items())],
-            "licenses": [("", _("Choose a license")), *((k, k.value) for k in CreativeCommons)],
+            "licenses": [("", _("Choose a license")), *fields.license_options(request).items()],
             "bases": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.BASES.items())],
             "scopes": [("", _("Not recorded")), *((k, _(v)) for k, v in fields.SCOPES.items())],
             "documents": photo.use_permission.documents if photo.use_permission else [],

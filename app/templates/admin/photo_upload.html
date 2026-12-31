@@ -38,7 +38,7 @@
             value=("ai" if replace.is_ai_generated else "manual") if replace and replace.is_ai_generated is not none else "",
             attrs={"required": true}) }}
   {{ checkbox("made_by_project", _("Made by the project"), checked=replace and replace.made_by_project,
-              hint=_("Project versions use %(license)s by default. You can choose a different license below.", license=default_license)) }}
+              hint=_("Project versions use %(license)s by default. You can choose a different license below.", license=_(license_labels[default_license]))) }}
   {% endif %}
   {{ input("credit", _("Photographer or credit") if kind == "present_day" else _("Tool or artist credit"),
            value=replace.credit if replace else "", attrs={"required": true, "maxlength": 400}) }}

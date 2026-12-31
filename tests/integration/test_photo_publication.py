@@ -16,6 +16,7 @@ from test_web_images import draft, queue, run_jobs
 
 from app.db import utc_now
 from app.models.activity import ActivityAction, ActivityEntry
+from app.models.municipality import Municipality, MunicipalityStatus
 from app.models.photo import (
     GeographicLocation,
     ImageAsset,
@@ -61,6 +62,37 @@ async def version(db: AsyncSession, draft: Draft, kind: ImageKind) -> ImageAsset
     db.add(asset)
     await db.flush()
     return asset
+
+
+async def test_publish_earlier_license(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession, queue: list[str]
+) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}"
+    fields = {
+        "source": "new",
+        "source_name": "Town library",
+        "alt_text": "Steam train at the station",
+        "rights_status": "creative_commons",
+        "license": "CC-BY-SA-2.0",
+        "basis": "open_license",
+    }
+    assert (await save_draft(client, path + "/edit", fields)).status_code == 303
+    reopened = await client.get(path + "/edit")
+    assert '<option value="CC-BY-SA-2.0" selected>CC BY-SA 2.0</option>' in reopened.text
+    link = '<a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>'
+    assert link in (await client.get(path + "/preview")).text
+    assert (await save_placement(client, path + "/placement", SUBJECT)).status_code == 303
+    assert (await client.post(path + "/publish")).status_code == 303
+    await run_jobs(queue)
+    town = await db_session.get_one(Municipality, TOWN)
+    town.status = MunicipalityStatus.PUBLISHED
+    town.published_at = utc_now()
+    town.cover_photo_id = photo.id
+    await db_session.commit()
+    for url in ("https://pontiac.theold.town/photos", "https://pontiac.theold.town/"):
+        page = await client.get(url)
+        assert page.status_code == 200 and link in page.text
 
 
 async def test_all_problems_together(

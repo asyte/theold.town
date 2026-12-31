@@ -53,6 +53,40 @@ RIGHTS = {
     RightsStatus.OWNED_BY_MUNICIPALITY: N_("Owned by the municipality"),
     RightsStatus.UNKNOWN: N_("Unknown"),
 }
+# Offer current licenses first, then earlier versions newest to oldest.
+LICENSES = {
+    CreativeCommons.BY: N_("CC BY 4.0"),
+    CreativeCommons.BY_SA: N_("CC BY-SA 4.0"),
+    CreativeCommons.BY_ND: N_("CC BY-ND 4.0"),
+    CreativeCommons.BY_NC: N_("CC BY-NC 4.0"),
+    CreativeCommons.BY_NC_SA: N_("CC BY-NC-SA 4.0"),
+    CreativeCommons.BY_NC_ND: N_("CC BY-NC-ND 4.0"),
+    CreativeCommons.CC0: N_("CC0 1.0"),
+    CreativeCommons.BY_3_0: N_("CC BY 3.0"),
+    CreativeCommons.BY_SA_3_0: N_("CC BY-SA 3.0"),
+    CreativeCommons.BY_ND_3_0: N_("CC BY-ND 3.0"),
+    CreativeCommons.BY_NC_3_0: N_("CC BY-NC 3.0"),
+    CreativeCommons.BY_NC_SA_3_0: N_("CC BY-NC-SA 3.0"),
+    CreativeCommons.BY_NC_ND_3_0: N_("CC BY-NC-ND 3.0"),
+    CreativeCommons.BY_2_5: N_("CC BY 2.5"),
+    CreativeCommons.BY_SA_2_5: N_("CC BY-SA 2.5"),
+    CreativeCommons.BY_ND_2_5: N_("CC BY-ND 2.5"),
+    CreativeCommons.BY_NC_2_5: N_("CC BY-NC 2.5"),
+    CreativeCommons.BY_NC_SA_2_5: N_("CC BY-NC-SA 2.5"),
+    CreativeCommons.BY_NC_ND_2_5: N_("CC BY-NC-ND 2.5"),
+    CreativeCommons.BY_2_0: N_("CC BY 2.0"),
+    CreativeCommons.BY_SA_2_0: N_("CC BY-SA 2.0"),
+    CreativeCommons.BY_ND_2_0: N_("CC BY-ND 2.0"),
+    CreativeCommons.BY_NC_2_0: N_("CC BY-NC 2.0"),
+    CreativeCommons.BY_NC_SA_2_0: N_("CC BY-NC-SA 2.0"),
+    CreativeCommons.BY_NC_ND_2_0: N_("CC BY-NC-ND 2.0"),
+    CreativeCommons.BY_1_0: N_("CC BY 1.0"),
+    CreativeCommons.BY_SA_1_0: N_("CC BY-SA 1.0"),
+    CreativeCommons.BY_ND_1_0: N_("CC BY-ND 1.0"),
+    CreativeCommons.BY_NC_1_0: N_("CC BY-NC 1.0"),
+    CreativeCommons.BY_NC_SA_1_0: N_("CC BY-NC-SA 1.0"),
+    CreativeCommons.BY_NC_ND_1_0: N_("CC BY-NC-ND 1.0"),
+}
 BASES = {
     PermissionBasis.PUBLIC_DOMAIN: N_("Public domain"),
     PermissionBasis.OPEN_LICENSE: N_("Open license"),
@@ -64,6 +98,11 @@ SCOPES = {
     PermissionScope.DISPLAY_ONLY: N_("Display only"),
     PermissionScope.DISPLAY_AND_DERIVATIVES: N_("Display and altered versions"),
 }
+
+
+def license_options(request: Request) -> dict[str, str]:
+    _ = gettext(request)
+    return {code.value: _(label) for code, label in LICENSES.items()}
 
 
 def _unit(value: str) -> tuple[date, date, DatePrecision]:

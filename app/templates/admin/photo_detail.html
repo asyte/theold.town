@@ -100,7 +100,7 @@
     </p>
     <p>
       {% if version.made_by_project %}{{ _("Made by the project") }} · {% endif %}
-      {{ version.license or rights.get(version.rights_status, "") }}
+      {{ _(license_labels[version.license]) if version.license else rights.get(version.rights_status, "") }}
     </p>
     {% if not eligible %}
     <p class="photo-list__badge">{{ _("Private until checked against the original") }}</p>

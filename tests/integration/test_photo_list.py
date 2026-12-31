@@ -23,6 +23,7 @@ from app.db import utc_now
 from app.models.municipality import Municipality
 from app.models.photo import GeographicLocation, ImageKind, Photograph, PhotoStatus
 from app.models.user import User, UserRole
+from app.rights import CreativeCommons, RightsStatus
 
 __all__ = ["client", "draft", "queue", "ready"]
 pytestmark = pytest.mark.asyncio
@@ -33,6 +34,25 @@ async def listing(client: AsyncClient, **params: str) -> str:
     assert page.status_code == 200
     assert page.headers["cache-control"] == "private, no-store"
     return page.text
+
+
+async def test_filter_by_exact_license(
+    client: AsyncClient, draft: Draft, db_session: AsyncSession
+) -> None:
+    station, _ = draft
+    station.rights_status = RightsStatus.CREATIVE_COMMONS
+    station.license = CreativeCommons.BY_SA_2_0
+    market = Photograph(
+        municipality_id=TOWN,
+        rights_status=RightsStatus.CREATIVE_COMMONS,
+        license=CreativeCommons.BY_SA,
+    )
+    db_session.add(market)
+    await db_session.commit()
+    page = await listing(client, license="CC-BY-SA-2.0")
+    assert '<option value="CC-BY-SA-2.0" selected>CC BY-SA 2.0</option>' in page
+    assert str(station.id) in page and str(market.id) not in page
+    assert "2 photos" in await listing(client, license="unsupported")
 
 
 async def test_filters_and_search(

@@ -65,6 +65,31 @@ async def test_draft_and_cover_photo(db_session: AsyncSession, photo: Photograph
     assert town.cover_photo_id is None
 
 
+@pytest.mark.parametrize("table", ["photograph", "image_asset"])
+async def test_migrate_licenses(db_session: AsyncSession, photo: Photograph, table: str) -> None:
+    connection = await db_session.connection()
+    await connection.run_sync(downgrade, "c79991219d46")
+    photo.rights_status = RightsStatus.CREATIVE_COMMONS
+    photo.license = CreativeCommons.BY_SA
+    asset = _asset(photo, ImageKind.RESTORED, made_by_project=True)
+    db_session.add(asset)
+    await db_session.flush()
+
+    await connection.run_sync(upgrade)
+    await db_session.refresh(photo)
+    await db_session.refresh(asset)
+    assert photo.license is CreativeCommons.BY_SA
+    assert asset.license is CreativeCommons.CC0
+
+    record = photo if table == "photograph" else asset
+    record.license = CreativeCommons.BY_SA_2_0
+    await db_session.flush()
+    with pytest.raises(RuntimeError, match=rf"{table} uses license CC-BY-SA-2\.0"):
+        await connection.run_sync(downgrade, "c79991219d46")
+    await db_session.refresh(record)
+    assert record.license is CreativeCommons.BY_SA_2_0
+
+
 async def test_migrate_subject_status(db_session: AsyncSession, photo: Photograph) -> None:
     photo.subject_status = SubjectStatus.GONE
     await db_session.flush()

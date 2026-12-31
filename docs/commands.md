@@ -137,7 +137,7 @@ First-time database setup, with checks: [setup.md](setup.md).
 | Create the role, databases and PostGIS (safe to run again) | `python scripts/dev-db-setup.py` |
 | Apply new migrations | `alembic upgrade head` (`dev-start.py` also does this). [B047 reads private thumbnails during the upgrade](../migrations/README.md#private-thumbnail-checksums). |
 | Draft a migration after changing a model | `alembic revision --autogenerate -m "what changed"` |
-| Undo the last migration | `alembic downgrade -1` |
+| Undo the last migration | `alembic downgrade -1`. Downgrading past `81f76c9edb28` stops if any photo or version uses a CC BY family license earlier than 4.0. CC0 remains valid. |
 | Empty the development and test databases | `python scripts/dev-db-reset.py` (`--yes` skips the question) |
 
 ## Checks and tests

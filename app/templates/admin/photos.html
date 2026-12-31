@@ -40,7 +40,8 @@
       </fieldset>
       <div>
         {% for key, label in [("located", _("Location")),
-                              ("colorized", _("Has colorized version")), ("missing", _("Missing requirement"))] %}
+                              ("colorized", _("Has colorized version")),
+                              ("license", _("Creative Commons license")), ("missing", _("Missing requirement"))] %}
         {{ select(key, label, [("", _("All"))] + options[key].items()|list, value=filters.get(key, "")) }}
         {% endfor %}
         <input type="hidden" name="sort" value="{{ sort }}">
