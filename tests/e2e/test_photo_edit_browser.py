@@ -301,18 +301,29 @@ def test_explicit_actions_stay_pending(editor: Page) -> None:
 
 
 def test_manual_without_javascript(editor: Page, browser: Browser) -> None:
+    # 360 KB in multipart autosave, over 1 MiB when percent-encoded.
+    text = "城" * 120_000
+    editor.locator("#text").fill(text)
+    saved(editor)
+    with editor.expect_response("**/preview") as preview:
+        editor.locator("#preview summary").click()
+    assert preview.value.status == 200
+    assert editor.locator("#rendered-text p").text_content() == text
+
     context = browser.new_context(
         java_script_enabled=False, storage_state=editor.context.storage_state()
     )
     try:
         page = context.new_page()
         page.goto(editor.url)
+        assert page.locator("#text").input_value() == text
         page.locator("#title").fill("Hand saved")
         page.get_by_label("Subject status today").select_option("standing")
         page.get_by_role("button", name="Save changes").click()
         expect(page.get_by_text("Draft saved.")).to_be_visible()
         page.reload()
         expect(page.locator("#title")).to_have_value("Hand saved")
+        assert page.locator("#text").input_value() == text
         expect(page.get_by_label("Subject status today")).to_have_value("standing")
     finally:
         context.close()

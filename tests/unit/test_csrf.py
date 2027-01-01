@@ -262,9 +262,11 @@ def test_oversized_form_is_refused(client: TestClient) -> None:
     [
         ("/municipalities/new", "outline"),
         ("/municipalities/00000000-0000-0000-0000-000000000001/map", "tile_areas"),
+        ("/photos/00000000-0000-0000-0000-000000000001/edit", "text"),
+        ("/photos/00000000-0000-0000-0000-000000000001/preview", "text"),
     ],
 )
-def test_only_the_geometry_gets_extra_space_and_still_needs_csrf(
+def test_only_the_named_field_gets_extra_space_and_still_needs_csrf(
     client: TestClient, path: str, field: str
 ) -> None:
     token = fetch_token(client)

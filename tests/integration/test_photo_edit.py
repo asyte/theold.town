@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from test_photo_upload import TOWN, client
 from test_web_images import draft, queue
 
+from app.auth.middleware import MAX_FORM_BYTES
 from app.images import jobs
 from app.models.activity import ActivityAction, ActivityEntry
 from app.models.photo import (
@@ -396,6 +397,21 @@ async def test_metadata_and_log(
     assert edits[-1].after == {"title": "Town station"}
     assert (await save_draft(client, path, {"rights_status": "unknown"})).status_code == 303
     assert photo.license is None
+
+
+async def test_draft_text_size_limits(client: AsyncClient, draft: Draft) -> None:
+    photo, _ = draft
+    path = f"/photos/{photo.id}"
+    fields = await edit_fields(client, path + "/edit")
+    # Mixed text exceeds the decoded budget but fits the encoded request limit.
+    text = "城a" * (MAX_FORM_BYTES // 4 + 1)
+    autosave = await client.post(path + "/edit/autosave", data=fields, files={"text": (None, text)})
+    assert autosave.status_code == 413
+    for endpoint in ("/preview", "/edit"):
+        for value in (text, "x" * (MAX_FORM_BYTES + 1), "城" * (MAX_FORM_BYTES // 3 + 1)):
+            result = await client.post(path + endpoint, data={**fields, "text": value})
+            assert result.status_code == 413
+    assert photo.text is None
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
