@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 import uvicorn
 from fastapi import FastAPI
-from playwright.sync_api import Browser, Error, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 from sqlalchemy import NullPool, delete
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
@@ -151,6 +151,31 @@ def browser() -> Iterator[Browser]:
             yield found
         finally:
             found.close()
+
+
+def assert_centered_label(button: Locator, *, lines: int | None = None) -> None:
+    """Check each line horizontally and the full label vertically, in CSS pixels."""
+    expect(button).to_be_visible()
+    measurements = button.evaluate("""button => {
+        const box = button.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        const label = text.getBoundingClientRect();
+        const zoom = button.currentCSSZoom;
+        return {
+            height: box.height / zoom,
+            y: (label.top + label.bottom - box.top - box.bottom) / (2 * zoom),
+            x: [...text.getClientRects()].filter(r => r.width).map(
+                r => (r.left + r.right - box.left - box.right) / (2 * zoom)
+            ),
+        };
+    }""")
+    assert measurements["height"] >= 44
+    assert abs(measurements["y"]) <= 2, measurements
+    offsets = measurements["x"]
+    assert offsets and all(abs(x) <= 2 for x in offsets), measurements
+    if lines is not None:
+        assert len(offsets) == lines
 
 
 def choose_municipality(page: Page, name: str) -> None:

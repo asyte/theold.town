@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import run_db
+from conftest import assert_centered_label, run_db
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
 from playwright.sync_api import Page, Route, expect
@@ -181,7 +181,11 @@ def test_public_map(map_page: Page, site: str) -> None:
         area = page.get_by_role("region", name="Photo map").bounding_box()
         panel = page.locator(".photo-panel").bounding_box()
         assert area and panel and area["height"] >= 288
+        assert_centered_label(page.get_by_role("button", name="Search"))
+        assert_centered_label(page.get_by_role("button", name="Apply dates"))
+        assert_centered_label(page.locator(".decades a").first)
         if width == 320:
+            assert_centered_label(page.get_by_role("button", name="Show list"))
             assert area["y"] + area["height"] <= panel["y"]
         else:
             assert area["x"] + area["width"] <= panel["x"]
@@ -202,6 +206,9 @@ def test_public_map(map_page: Page, site: str) -> None:
         [-88.09, 40.35, 15]
     )
     assert page.evaluate("townMap.setZoom(0).getZoom()") == 9
+    page.evaluate("document.documentElement.style.zoom = 2")
+    assert_centered_label(page.get_by_role("button", name="Apply dates"))
+    assert_centered_label(page.locator(".decades a").first)
 
 
 @pytest.mark.parametrize("width", [320, 1280])
@@ -211,6 +218,7 @@ def test_photo_markers(map_page: Page, site: str, width: int) -> None:
     page.goto(site)
     cluster = page.get_by_role("button", name="Zoom in on 2 photos")
     expect(cluster).to_have_text("2", timeout=30_000)
+    assert_centered_label(cluster)
     cluster.click()
     station = page.get_by_role("button", name="Station <west> (AR-ready)")
     expect(station).to_be_visible()
@@ -229,6 +237,8 @@ def test_photo_markers(map_page: Page, site: str, width: int) -> None:
     expect(popup.get_by_text("About 1910s\u20131920s")).to_be_visible()
     expect(popup.locator("img")).to_have_js_property("naturalWidth", 320)
     expect(popup.get_by_text("Still standing, much altered")).to_be_visible()
+    assert_centered_label(popup.get_by_role("button", name="Close photo"))
+    expect(popup.locator(".photo-popup__next")).to_be_hidden()
     assert popup.evaluate("""el => {
         const card = el.getBoundingClientRect();
         const map = el.parentElement.getBoundingClientRect();
@@ -278,6 +288,7 @@ def test_coincident_markers(map_page: Page, site: str) -> None:
     assert page.evaluate("townMap.getZoom()") == 15
     group.press("Enter")
     popup = page.get_by_role("dialog")
+    assert_centered_label(popup.get_by_role("button", name="Next photo"))
     labels = {"Mill": "Still standing", "Mill yard": "No longer standing", "Mill gate": ""}
     titles = set()
     for _ in range(3):

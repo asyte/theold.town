@@ -20,6 +20,25 @@
   font-weight: 600;
 }
 
+.photo-search button,
+.date-filters button,
+.decades a,
+.photo-popup button:not([hidden]) {
+  display: inline-flex;
+}
+
+.photo-search button,
+.date-filters button,
+.decades a,
+.photo-popup button,
+.photo-popup__link,
+.map-toggle {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 2.75rem;
+}
+
 .photo-search {
   display: flex;
   gap: var(--space-2);
@@ -160,9 +179,7 @@
 .photo-popup__link,
 .photo-list a {
   display: flex;
-  align-items: center;
   gap: 0.75rem;
-  min-height: 1.5rem;
   text-decoration: none;
 }
 
@@ -200,7 +217,6 @@
 }
 
 .photo-popup button {
-  min-height: 2.25rem;
   border: 1px solid var(--color-border);
   border-radius: 0.25rem;
   color: var(--color-link);
@@ -212,15 +228,14 @@
 .photo-popup .photo-popup__close {
   position: absolute;
   inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  width: 2.25rem;
+  inset-inline-end: 0;
+  width: 2.75rem;
   border: none;
   background: transparent;
   font-size: 1.5rem;
 }
 
-.photo-popup__next:not([hidden]) {
-  display: block;
+.photo-popup__next {
   margin-top: var(--space-2);
 }
 
@@ -310,7 +325,6 @@
 .date-filters button {
   cursor: pointer;
   font-weight: 600;
-  min-height: 2.75rem;
 }
 
 .date-filters button {
@@ -399,6 +413,8 @@
 }
 
 .photo-list a {
+  align-items: center;
+  min-height: 1.5rem;
   padding: 0.75rem var(--space-1);
   overflow-wrap: anywhere;
 }
@@ -431,7 +447,6 @@
 
 .map-toggle {
   display: none;
-  min-height: 2.75rem;
   background: var(--color-surface);
   border: 1px solid var(--color-link);
   border-radius: 0.5rem;
@@ -442,7 +457,7 @@
 
 @media (width < 56rem) {
   .map-toggle:not([hidden]) {
-    display: block;
+    display: inline-flex;
   }
 
   .map-layout:not(.show-list) #photos-in-view,
