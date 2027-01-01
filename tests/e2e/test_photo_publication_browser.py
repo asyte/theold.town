@@ -3,7 +3,7 @@
 import pytest
 import pyvips
 from axe_playwright_python.sync_playwright import Axe
-from conftest import choose_municipality, run_db
+from conftest import assert_centered_label, choose_municipality, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Page, expect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,9 +91,14 @@ def test_publish(
     expect(page.get_by_text("Photo published.")).to_be_visible()
     assert len(set(queued)) == 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for width in (1280, 375):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert_centered_label(page.get_by_role("link", name="Unpublish photo"))
+        assert_centered_label(page.get_by_role("button", name="Regenerate web copies"))
     results = Axe().run(page)
     assert results.violations_count == 0, results.generate_report()
     page.get_by_role("link", name="Unpublish photo").click()
+    assert_centered_label(page.locator(".button--danger"))
     page.get_by_role("button", name="Unpublish photo").click()
     expect(page.get_by_text("Photo unpublished.")).to_be_visible()
     assert len(queued) == 4 and set(queued[:2]) == set(queued[2:])

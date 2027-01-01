@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from conftest import PASSWORD, in_thread, run_db
+from conftest import PASSWORD, assert_centered_label, in_thread, run_db
 from geoalchemy2 import WKTElement
 from playwright.sync_api import Browser, Page, expect
 from sqlalchemy import select, text
@@ -385,6 +385,40 @@ def test_selecting_an_area_preserves_holes_and_precision(
     delete.click()
     expect(delete).to_be_disabled()
     expect(field).to_have_value("")
+
+
+def test_button_labels(signed_in: Page, live_server: str) -> None:
+    page = signed_in
+    page.goto(live_server + "/municipalities")
+    new = page.get_by_role("link", name="New municipality")
+    for width in (1280, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert_centered_label(new)
+        assert_centered_label(page.locator(".sign-out-form button"))
+
+    # Simulate a longer translation on a phone.
+    new.evaluate("a => a.textContent = 'Create a new municipality in this region'")
+    page.evaluate("document.documentElement.dir = 'rtl'")
+    assert_centered_label(page.locator("a.button"), lines=2)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.get_by_role("link", name="Pontiac").click()
+    page.get_by_role("link", name="Map settings").click()
+    expect(page.locator("[data-map-settings]")).to_have_attribute(
+        "data-draw-ready", "true", timeout=30_000
+    )
+    draw = page.get_by_role("button", name="Draw an area")
+    delete = page.locator("[data-delete]")
+    expect(delete).to_be_disabled()
+    assert_centered_label(delete)
+    assert_centered_label(draw)
+    draw.click()
+    expect(draw).to_have_attribute("aria-pressed", "true")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    for zoom in (1, 2):
+        page.evaluate("zoom => document.documentElement.style.zoom = zoom", zoom)
+        assert_centered_label(draw)
+        assert_centered_label(page.get_by_role("button", name="Save map settings"))
 
 
 def test_the_map_view_button_fills_in_the_view(signed_in: Page, live_server: str) -> None:

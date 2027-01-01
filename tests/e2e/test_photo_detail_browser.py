@@ -4,7 +4,7 @@ from itertools import pairwise
 from uuid import uuid4
 
 import pyvips
-from conftest import run_db
+from conftest import assert_centered_label, run_db
 from dbsupport import add_municipality
 from playwright.sync_api import Locator, Page, expect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,15 +57,8 @@ def test_draft_actions(
         else:
             assert max(counts) > 1
 
-        for link in page.locator("main a.button").all():
-            offset = link.evaluate("""link => {
-                const text = document.createRange();
-                text.selectNodeContents(link);
-                const label = text.getBoundingClientRect();
-                const button = link.getBoundingClientRect();
-                return (label.top + label.bottom - button.top - button.bottom) / 2;
-            }""")
-            assert abs(offset) < 3
+        for button in page.locator("main .button").all():
+            assert_centered_label(button)
 
 
 def assert_centered_rows(group: Locator) -> int:
