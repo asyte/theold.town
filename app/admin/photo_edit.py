@@ -3,12 +3,13 @@
 import hashlib
 import json
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
-from typing import Annotated
 from urllib.parse import quote
 
 import anyio
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -26,6 +27,7 @@ from app.admin import photo_form as fields
 from app.admin.photos import Database, Editor, private_files
 from app.admin.shell import flash
 from app.auth.authorization import scope_to_user
+from app.auth.middleware import MAX_FORM_BYTES
 from app.db import utc_now
 from app.hosts import SiteKind, site_route
 from app.i18n import N_, gettext
@@ -55,6 +57,9 @@ from app.templating import templates
 router = APIRouter(prefix="/photos/{photo_id}", route_class=site_route(SiteKind.ADMIN))
 PRIVATE = {"Cache-Control": PRIVATE_DEFAULT}
 DOCUMENT_LIMIT = 10 * 1024 * 1024
+# Preview and no-script saves can send each UTF-8 byte as three bytes (%XX).
+TEXT_ENCODING_OVERHEAD = 2 * MAX_FORM_BYTES
+MAX_ENCODED_FORM_BYTES = MAX_FORM_BYTES + TEXT_ENCODING_OVERHEAD
 BINARY = "application/octet-stream"
 
 
@@ -148,15 +153,34 @@ async def edit(request: Request, photo_id: uuid.UUID, db: Database, user: Editor
     return _page(request, photo, await _sources(db, photo), values, _revision(photo, values), {})
 
 
-@router.post("/preview")
+@asynccontextmanager
+async def _draft_form(request: Request, *, max_files: int = 0) -> AsyncIterator[FormData]:
+    # Starlette limits URL-encoded parts before decoding. Charge the decoded
+    # fields (including repeats) against the same metadata budget as autosave.
+    async with request.form(
+        max_files=max_files, max_fields=200, max_part_size=MAX_ENCODED_FORM_BYTES
+    ) as data:
+        size = sum(
+            len(key.encode()) + len(value.encode())
+            for key, value in data.multi_items()
+            if isinstance(value, str)
+        )
+        if size > MAX_FORM_BYTES:
+            raise HTTPException(413)
+        yield data
+
+
+@router.post("/preview", max_body_size=MAX_ENCODED_FORM_BYTES)
 async def preview(
-    photo_id: uuid.UUID, db: Database, user: Editor, text: Annotated[str, Form()] = ""
+    request: Request, photo_id: uuid.UUID, db: Database, user: Editor
 ) -> HTMLResponse:
     query = select(Photograph.id).where(
         Photograph.id == photo_id, Photograph.status == PhotoStatus.DRAFT
     )
     if await db.scalar(scope_to_user(query, user, Photograph.municipality_id)) is None:
         raise HTTPException(404)
+    async with _draft_form(request) as data:
+        text = str(data.get("text", ""))
     return HTMLResponse(await anyio.to_thread.run_sync(render_markdown, text), headers=PRIVATE)
 
 
@@ -356,9 +380,9 @@ async def save(
 ) -> Response:
     # Bound multipart spooling before reading a batch of permission letters.
     size = request.headers.get("content-length", "")
-    if not size.isdecimal() or int(size) > DOCUMENT_LIMIT + 1024 * 1024:
+    if not size.isdecimal() or int(size) > DOCUMENT_LIMIT + MAX_FORM_BYTES:
         raise HTTPException(413)
-    async with request.form(max_files=10, max_fields=200) as data:
+    async with _draft_form(request, max_files=10) as data:
         photo = await _draft(db, user, photo_id, lock=True)
         return await _save(request, db, user, storage, photo, data)
 
@@ -368,9 +392,9 @@ async def autosave(
     request: Request, photo_id: uuid.UUID, db: Database, user: Editor, storage: StorageDep
 ) -> Response:
     size = request.headers.get("content-length", "")
-    if not size.isdecimal() or int(size) > 1024 * 1024:
+    if not size.isdecimal() or int(size) > MAX_FORM_BYTES:
         raise HTTPException(413)
-    async with request.form(max_files=0, max_fields=200) as data:
+    async with _draft_form(request) as data:
         photo = await _draft(db, user, photo_id, lock=True)
         # Even a malformed background request cannot invoke document or move actions.
         if any(key in data for key in ("municipality_id", "remove_document", "documents")):

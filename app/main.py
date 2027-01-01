@@ -123,6 +123,8 @@ def create_app(settings: Settings | None = None, catalogs: Catalogs | None = Non
         large_fields={
             admin_municipalities.NEW_PATH: (b"outline", geometry_bytes),
             admin_map_settings.MAP_PATH: (b"tile_areas", geometry_bytes),
+            photo_edit.router.prefix + "/edit": (b"text", photo_edit.TEXT_ENCODING_OVERHEAD),
+            photo_edit.router.prefix + "/preview": (b"text", photo_edit.TEXT_ENCODING_OVERHEAD),
         },
     )
     app.add_middleware(i18n_web.LocaleMiddleware, catalogs=catalogs)

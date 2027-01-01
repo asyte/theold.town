@@ -110,7 +110,7 @@ class AuthMiddleware:
             limit, large_field = self._form_limit(scope)
             messages = await _read_body(receive, limit)
             body = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.request")
-            # Skip decoding the geometry here. Only that field gets extra space,
+            # Skip decoding the large field here. Only that field gets extra space,
             # and FastAPI still receives the original messages for validation.
             if large_field is not None:
                 body = large_field.sub(b"", body, count=1)
