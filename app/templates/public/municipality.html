@@ -18,6 +18,12 @@
   {% endif %}
   <div id="map" class="photo-map" tabindex="-1">
     {% if tiles_url %}
+    <div role="status">
+      <p id="photo-feed-error" hidden>
+        {{ _("We could not load the photos on this map.") }}
+        <a href="/photos{{ browse_query }}">{{ _("View the photo list") }}</a>
+      </p>
+    </div>
     {{ map(tiles_url, _("Photo map"), zoom=view.zoom, lat=view.latitude, lng=view.longitude,
            bounds=view.bounds, min_zoom=[view.zoom, context_zoom]|min) }}
     {% endif %}

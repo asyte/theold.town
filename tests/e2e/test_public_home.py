@@ -488,6 +488,37 @@ def test_phone_photo_toggle(map_page: Page, site: str) -> None:
     expect(page.locator("canvas")).to_be_visible()
 
 
+@pytest.mark.parametrize("width", [320, 1280])
+def test_photo_feed_failure(map_page: Page, site: str, width: int) -> None:
+    page = map_page
+    page.set_viewport_size({"width": width, "height": 720})
+    dates = "?from=1920&to=1929&undated=0"
+    page.route(site + "photos.geojson" + dates, lambda route: route.fulfill(status=503))
+    page.goto(site + dates)
+    expect(page.locator("[data-map]")).to_have_attribute("data-map-ready", "true", timeout=30_000)
+    expect(page.locator("canvas")).to_be_visible()
+    expect(page.locator(".map-fallback")).to_be_hidden()
+    notice = page.get_by_role("status").filter(has_text="We could not load the photos on this map.")
+    expect(notice).to_be_in_viewport()
+    expect(page.locator("#photos-in-view")).to_be_hidden()
+    expect(page.locator(".map-toggle")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    report = Axe().run(page)
+    assert report.violations_count == 0, report.generate_report()
+    notice.get_by_role("link", name="View the photo list").press("Enter")
+    expect(page).to_have_url(site + "photos" + dates)
+    expect(page.locator(".photo-list strong")).to_have_text("Station <west>")
+
+    # A successful feed with no matches still provides the in-view list.
+    page.goto(site + "?from=1930&undated=0")
+    if width == 320:
+        page.get_by_role("button", name="Show list").click()
+    panel = page.get_by_role("region", name="Photos in view")
+    expect(panel.get_by_role("status")).to_have_text("(0)", timeout=30_000)
+    expect(panel.get_by_text("No photos in this area match these dates.")).to_be_visible()
+    expect(notice).to_be_hidden()
+
+
 def test_without_webgl(map_page: Page, site: str) -> None:
     page = map_page
     page.add_init_script("""

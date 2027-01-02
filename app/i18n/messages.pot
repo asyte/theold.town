@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 22:34+0000\n"
+"POT-Creation-Date: 2027-01-02 08:52+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2988,11 +2988,15 @@ msgid "Show map"
 msgstr ""
 
 #: app/templates/public/municipality.html
-msgid "The interactive map is unavailable."
+msgid "We could not load the photos on this map."
 msgstr ""
 
 #: app/templates/public/municipality.html
 msgid "View the photo list"
+msgstr ""
+
+#: app/templates/public/municipality.html
+msgid "The interactive map is unavailable."
 msgstr ""
 
 #: app/templates/public/municipality.html
