@@ -169,7 +169,17 @@ container.addEventListener("map:ready", ({ detail: { map, maplibregl } }) => {
     paint: { "circle-opacity": 0 },
   });
   const source = map.getSource("photos");
-  source.getData().then(data => showPhotoList(map, data.features));
+  // A failed URL emits a source error without rejecting getData().
+  const feedError = document.getElementById("photo-feed-error");
+  function showFeedError() {
+    feedError.hidden = false;
+  }
+  source.once("error", showFeedError);
+  source.getData().then(data => {
+    source.off("error", showFeedError);
+    feedError.hidden = true;
+    showPhotoList(map, data.features);
+  });
   map.on("movestart", () => popup.close());
   map.on("click", event => {
     if (!event.originalEvent.target.closest(".photo-marker")) popup.close();
