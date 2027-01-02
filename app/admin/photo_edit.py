@@ -100,6 +100,10 @@ def _revision(photo: Photograph, values: dict[str, str]) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
 
+def _source_label(source: ArchivalSource) -> str:
+    return " · ".join(filter(None, [source.name, source.collection, source.identifier]))
+
+
 def _page(
     request: Request,
     photo: Photograph,
@@ -108,12 +112,11 @@ def _page(
     revision: str | None,
     errors: dict[str, str],
     removed: set[str] | None = None,
+    *,
+    status_code: int = 200,
 ) -> HTMLResponse:
     _ = gettext(request)
-    options = [
-        (key, " · ".join(filter(None, [source.name, source.collection, source.identifier])))
-        for key, source in sources.items()
-    ]
+    options = [(key, _source_label(source)) for key, source in sources.items()]
     return templates.TemplateResponse(
         request,
         "admin/photo_edit.html",
@@ -137,7 +140,7 @@ def _page(
             "removed": removed or set(),
         },
         headers=PRIVATE,
-        status_code=409 if revision is None else 422 if errors else 200,
+        status_code=status_code,
     )
 
 
@@ -235,6 +238,11 @@ def _matches_saved(
     )
 
 
+class _SharedSource(Exception):
+    def __init__(self, source: ArchivalSource) -> None:
+        self.source = source
+
+
 async def _continue_source(
     db: Database,
     user: Editor,
@@ -253,7 +261,7 @@ async def _continue_source(
         .limit(1)
     )
     if shared or source.municipality_id != photo.municipality_id:
-        raise HTTPException(409)
+        raise _SharedSource(source)
     before = snapshot(source)
     for key, value in data.items():
         setattr(source, key, value)
@@ -430,7 +438,7 @@ async def _save(
         if automatic:
             return JSONResponse({}, status_code=409, headers=PRIVATE)
         # Keep their input for copying, but never pair it with the latest revision.
-        return _page(request, photo, sources, values, None, {}, removed)
+        return _page(request, photo, sources, values, None, {}, removed, status_code=409)
 
     errors: dict[str, str] = {}
     for key in (
@@ -464,11 +472,33 @@ async def _save(
             return JSONResponse(
                 {"errors": {k: _(v) for k, v in errors.items()}}, status_code=422, headers=PRIVATE
             )
-        return _page(request, photo, sources, values, revision, errors, removed)
+        return _page(request, photo, sources, values, revision, errors, removed, status_code=422)
 
     town = await db.get_one(Municipality, photo.municipality_id)
     before = snapshot(photo)
-    source_id = await _source(db, user, photo, values, sources, town_id)
+    try:
+        source_id = await _source(db, user, photo, values, sources, town_id)
+    except _SharedSource as conflict:
+        # The draft revision still matches. Let the editor choose the saved
+        # source without losing pending metadata, uploads or removals.
+        source = conflict.source
+        if source.municipality_id not in (None, photo.municipality_id):
+            raise HTTPException(404) from conflict
+        message = N_(
+            "Another photo uses this source. Select the saved source or choose a different one."
+        )
+        if automatic:
+            return JSONResponse(
+                {
+                    "errors": {"source": _(message)},
+                    "source": [str(source.id), _source_label(source)],
+                },
+                status_code=409,
+                headers=PRIVATE,
+            )
+        return _page(
+            request, photo, sources, values, revision, {"source": message}, removed, status_code=409
+        )
     if town_id != town.id:
         photo.municipality_id = town_id
         db.add(PhotoMove(photograph_id=photo.id, source=town.storage_key))

@@ -1,6 +1,6 @@
 """Editing draft sections and uploading private permission documents."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pyvips
@@ -256,6 +256,63 @@ def test_correct_and_retry_autosave(editor: Page) -> None:
     expect(start).to_have_value("1904-02-29")
     expect(page.locator("#source option:checked")).to_have_text("Museum · Rail")
     expect(page.locator("#source option")).to_have_count(3)
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_apply_documents_after_another_draft_adopts_source(
+    editor: Page, database_url: str, live_server: str, automatic: bool
+) -> None:
+    source = editor.get_by_label("Archival source")
+    editor.get_by_role("link", name="Photographer and source").click()
+    source.select_option("new")
+    name = editor.get_by_label("Source name")
+    name.fill("Town library")
+    saved(editor)
+
+    other_id = uuid4()
+    town = UUID(editor.locator("#municipality-id").input_value())
+
+    async def add(db: AsyncSession) -> None:
+        db.add(Photograph(id=other_id, municipality_id=town))
+
+    run_db(database_url, add)
+    other = editor.context.new_page()
+    other.goto(f"{live_server}/photos/{other_id}/edit")
+    other.get_by_role("link", name="Photographer and source").click()
+    other.get_by_label("Archival source").select_option(label="Town library")
+    saved(other)
+    other.close()
+
+    editor.get_by_role("link", name="Permission", exact=True).click()
+    documents = editor.get_by_label("Permission documents")
+    documents.set_input_files({"name": "grant.txt", "mimeType": "text/plain", "buffer": b"Grant"})
+    apply = editor.get_by_role("button", name="Apply document changes")
+    with editor.expect_response("**/edit/autosave" if automatic else "**/edit") as response:
+        if automatic:
+            name.fill("City library")
+        else:
+            # Submit in the same event loop turn, before the autosave timer can fire.
+            name.evaluate("""input => {
+                input.value = "City library";
+                input.dispatchEvent(new Event("input", {bubbles: true}));
+                input.form.requestSubmit();
+            }""")
+    assert response.value.status == 409
+    expect(editor.locator("#source-error")).to_contain_text("Another photo")
+    expect(editor.locator("#save-error")).not_to_contain_text("Check your connection")
+    if not automatic:
+        expect(editor.locator(".error-summary")).to_be_focused()
+        editor.locator('.error-summary a[href="#source"]').click()
+        expect(source).to_be_focused()
+    expect(editor.get_by_text("Unsaved Changes")).to_be_visible()
+    expect(name).to_have_value("City library")
+    assert documents.evaluate("input => input.files[0].name") == "grant.txt"
+    stay(editor)
+    source.select_option(label="Town library")
+    apply.click()
+    expect(editor.get_by_text("Draft saved.")).to_be_visible()
+    expect(source.locator("option:checked")).to_have_text("Town library")
+    expect(editor.locator("a[href*='/documents/']")).to_have_text("Download grant.txt")
 
 
 def test_explicit_actions_stay_pending(editor: Page) -> None:

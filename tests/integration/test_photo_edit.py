@@ -153,11 +153,16 @@ async def test_autosave_revisions_and_history(
     ] == [{"title": None}]
 
 
-async def test_autosave_cannot_rewrite_a_source_another_photo_has_adopted(
+async def test_cannot_rewrite_a_source_another_photo_has_adopted(
     client: AsyncClient, draft: Draft, db_session: AsyncSession
 ) -> None:
     photo, _ = draft
     path = f"/photos/{photo.id}/edit"
+    saved = await save_draft(client, path, {}, files={"documents": ("grant.txt", b"grant")})
+    assert saved.status_code == 303
+    doc = (await db_session.scalars(select(PermissionDocument))).one()
+    files = get_storage().namespace("pontiac")
+    original_size = await files.size()
     data = {
         **await edit_fields(client, path),
         "source": "new",
@@ -167,16 +172,41 @@ async def test_autosave_cannot_rewrite_a_source_another_photo_has_adopted(
     saved = await client.post(path + "/autosave", data=data)
     data.update(edit_revision=saved.json()["revision"])
     source = (await db_session.scalars(select(ArchivalSource))).one()
-    db_session.add(Photograph(municipality_id=TOWN, archival_source_id=source.id))
+    other = Photograph(municipality_id=TOWN, archival_source_id=source.id)
+    db_session.add(other)
     await db_session.commit()
 
     data.update(title="Station")
     edited = await client.post(path + "/autosave", data=data)
     assert edited.status_code == 200
-    data.update(edit_revision=edited.json()["revision"], source_name="Other library")
-    assert (await client.post(path + "/autosave", data=data)).status_code == 409
+    data.update(edit_revision=edited.json()["revision"], source_name="Other library", title="Depot")
+    history = set(await db_session.scalars(select(ActivityEntry.id)))
+    conflict = await client.post(path + "/autosave", data=data)
+    assert conflict.status_code == 409
+    assert conflict.json()["source"] == [str(source.id), "Library"]
+    assert "revision" not in conflict.json()
+    response = await client.post(
+        path,
+        data={**data, "remove_document": str(doc.id)},
+        files={"documents": ("replacement.txt", b"replacement")},
+        headers={"Accept": "application/json"},
+    )
+    assert response.status_code == 409
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "private, no-store"
+    assert 'href="#source"' in response.text and "Other library" in response.text
+    assert f'name="edit_revision" value="{data["edit_revision"]}"' in response.text
+    assert f'value="{doc.id}" checked' in response.text
     await db_session.refresh(source)
-    assert source.name == "Library"
+    assert (
+        source.name == "Library"
+        and photo.archival_source_id == other.archival_source_id == source.id
+    )
+    assert photo.title == "Station"
+    assert (await db_session.scalars(select(PermissionDocument))).one() == doc
+    assert await files.get(doc.storage_key) == b"grant"
+    assert await files.size() == original_size
+    assert set(await db_session.scalars(select(ActivityEntry.id))) == history
 
 
 async def test_autosave_access_and_explicit_actions(
