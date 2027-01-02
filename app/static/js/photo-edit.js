@@ -134,13 +134,21 @@ function startEditor() {
       method: "POST", redirect: "error", body,
       headers: {"X-CSRF-Token": token, Accept: "application/json"},
     });
-    if (response.status === 409) {
+    const result = await response.json();
+    if (response.status === 409 && !result.source) {
       error.textContent = error.dataset.conflict;
       latest.hidden = false;
       return false;
     }
-    const result = await response.json();
-    if (response.status === 422) {
+    if (response.status === 409 || response.status === 422) {
+      // A source created by autosave wasn't in the original list of choices.
+      if (result.source) {
+        const [id, label] = result.source;
+        const picker = field("source");
+        if (!Array.from(picker.options).some(option => option.value === id)) {
+          picker.add(new Option(label, id), picker.options.length - 1);
+        }
+      }
       if (!pending && !manual) invalid(result.errors);
       return false;
     }

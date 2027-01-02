@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 22:34+0000\n"
+"POT-Creation-Date: 2027-01-02 06:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -515,6 +515,12 @@ msgstr ""
 
 #: app/admin/photo_edit.py
 msgid "Wait for the previous move to finish."
+msgstr ""
+
+#: app/admin/photo_edit.py
+msgid ""
+"Another photo uses this source. Select the saved source or choose a "
+"different one."
 msgstr ""
 
 #: app/admin/photo_edit.py
