@@ -10,7 +10,7 @@ from axe_playwright_python.sync_playwright import Axe
 from conftest import assert_centered_label, run_db
 from dbsupport import add_municipality
 from geoalchemy2 import WKTElement
-from playwright.sync_api import Page, Route, expect
+from playwright.sync_api import Browser, Page, Route, expect
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -406,6 +406,48 @@ def test_phone_title_search(map_page: Page, site: str) -> None:
     assert page.evaluate("townMap.getCenter().lng") == pytest.approx(-88.642)
     expect(page.locator("#photos-in-view mark").first).to_have_text("Mill gate")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_reversed_years_without_javascript(browser: Browser, site: str) -> None:
+    with browser.new_context(java_script_enabled=False) as context:
+        page = context.new_page()
+        page.route(THUMBNAIL, lambda route: route.abort())
+        page.goto(site + "photos")
+        start = page.get_by_label("From year")
+        end = page.get_by_label("To year")
+        undated = page.get_by_role("checkbox", name="Include undated photos")
+        apply = page.get_by_role("button", name="Apply dates")
+        start.fill("1930")
+        end.fill("1920")
+        undated.uncheck()
+        with page.expect_response(lambda r: r.request.is_navigation_request()) as response:
+            apply.click()
+        assert response.value.status == 422
+        message = "The start year must be the same as or earlier than the end year."
+        expect(page.get_by_text(message)).to_be_visible()
+        expect(start).to_have_value("1930")
+        expect(end).to_have_value("1920")
+        expect(end).to_have_accessible_description(message)
+        expect(undated).not_to_be_checked()
+        start.fill("1910")
+        apply.click()
+        expect(page.locator(".photo-list strong")).to_have_text("Station <west>")
+        expect(page.get_by_text(message)).to_have_count(0)
+
+
+def test_reversed_year_map_link(map_page: Page, site: str) -> None:
+    page = map_page
+    response = page.goto(site + "?from=1930&to=1920")
+    assert response and response.status == 422
+    end = page.get_by_label("To year")
+    expect(end).to_have_attribute("aria-invalid", "true")
+    expect(page.get_by_role("alert")).to_be_visible()
+    end.fill("1930")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    expect(end).not_to_have_attribute("aria-invalid", "true")
+    page.get_by_role("button", name="Apply dates").click()
+    expect(page).to_have_url(site + "?from=1930&to=1930")
+    expect(page.locator("#photos-in-view [role=status]")).to_have_text("(4)", timeout=30_000)
 
 
 def test_date_filter_history_and_list(map_page: Page, site: str) -> None:

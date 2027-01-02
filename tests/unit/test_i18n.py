@@ -79,6 +79,7 @@ PAGES = [
     (APEX, "/"),
     (TOWN, "/"),
     (TOWN, "/photos"),
+    (TOWN, "/photos?from=1930&to=1920"),
     (ADMIN, "/"),
     (APEX, "/nope"),
     (ADMIN, "/nope"),
