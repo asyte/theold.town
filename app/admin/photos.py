@@ -294,13 +294,7 @@ async def private_image(
         statement = statement.where(ImageAsset.kind == ImageKind.ORIGINAL)
     else:
         # As on the detail page, a version is accessible only with an original.
-        has_original = (
-            select(ImageAsset.id)
-            .where(ImageAsset.photograph_id == Photograph.id, ImageAsset.kind == ImageKind.ORIGINAL)
-            .correlate(Photograph)
-            .exists()
-        )
-        statement = statement.where(ImageAsset.id == version, has_original)
+        statement = statement.where(ImageAsset.id == version, Photograph.has_original())
     row = (
         await db.execute(scope_to_user(statement, user, Photograph.municipality_id))
     ).one_or_none()

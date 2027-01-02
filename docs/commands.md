@@ -31,10 +31,18 @@ Setting up and recovering accounts from the command line; step-by-step scenarios
 
 Run `theoldtown version-licenses` to list restored and colorized versions made
 by the project whose licenses conflict with the original photo. This read-only
-report prints each admin path, the version type and both licenses, then a count.
-Open the path on the admin site and choose **Update license** to save a compatible
-license without replacing the file. If the original prohibits adaptations, check
-the original rights record before deciding whether to remove the version.
+report prints the version type and both licenses for each conflict, then a count.
+
+When the report gives an admin path, open it on the admin site and choose
+**Update license** to save a compatible license without replacing the file.
+If the original prohibits adaptations, check the original rights record before
+deciding whether to remove the version.
+
+**Missing original image** means the photo has no original image record in the
+database. The admin page requires that record, so the report lists the photo
+and version IDs instead of a path. Use those IDs to identify the affected photo,
+restore its original asset record and rerun the report to get the admin path.
+These versions still count toward the total.
 
 ## Background jobs
 
