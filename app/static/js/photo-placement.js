@@ -17,6 +17,7 @@ const queue = [];
 let timer;
 let editing = false;
 let sending = false;
+let unavailable = false;
 
 function warn(event) {
   event.preventDefault();
@@ -24,7 +25,7 @@ function warn(event) {
 }
 
 function pending() {
-  if (!revision) return;
+  if (!revision || unavailable) return;
   clearTimeout(timer);
   editing = true;
   window.addEventListener("beforeunload", warn);
@@ -34,7 +35,7 @@ function pending() {
 }
 
 function save() {
-  if (!revision) return;
+  if (!revision || unavailable) return;
   pending();
   if (!form.checkValidity()) {
     status.textContent = "";
@@ -57,11 +58,16 @@ async function sendChanges() {
       const response = await fetch(form.action, {
         method: "POST", body, redirect: "error", headers: { Accept: "application/json" },
       });
-      if (response.status === 409) {
+      if (response.status === 404 || response.status === 409) {
         queue.length = 0;
         status.textContent = "";
-        error.textContent = error.dataset.conflict;
-        latest.hidden = false;
+        unavailable = response.status === 404;
+        if (unavailable) {
+          clearTimeout(timer);
+          for (const button of form.querySelectorAll('button[type="submit"]')) button.hidden = true;
+        }
+        error.textContent = unavailable ? error.dataset.unavailable : error.dataset.conflict;
+        latest.hidden = unavailable;
         return;
       }
       const result = await response.json();
@@ -108,6 +114,10 @@ async function sendChanges() {
 
 retry?.addEventListener("click", save);
 form.addEventListener("submit", event => {
+  if (unavailable) {
+    event.preventDefault();
+    return;
+  }
   // A native submission must not race a save with the same revision.
   if (sending) {
     event.preventDefault();

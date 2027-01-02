@@ -61,6 +61,7 @@
           "data-both": _("Transfer photo and apply document changes")}) }}
       <span class="field-error" role="alert" id="save-error"
           data-invalid="{{ _('Changes not saved. Check the following fields.') }}"
+          data-unavailable="{{ _('This draft is no longer available for editing. Copy any unsaved changes before leaving.') }}"
           data-conflict="{{ _('This draft has changed. Your edits were not saved.') }}"></span>
       {{ button(_("Retry"), kind="secondary", type="button", attrs={"data-retry": true, "hidden": true}) }}
       <a href="{{ path }}/edit" data-latest hidden>{{ _("Open the latest draft") }}</a>

@@ -1,6 +1,6 @@
 """Editing draft sections and uploading private permission documents."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pyvips
@@ -12,7 +12,8 @@ from test_map_settings_browser import signed_in
 from test_photo import _asset
 
 from app.config import Settings
-from app.models.photo import ImageKind, Photograph
+from app.db import utc_now
+from app.models.photo import ImageKind, Photograph, PhotoStatus
 from app.storage import get_storage
 
 __all__ = ["signed_in"]
@@ -256,6 +257,73 @@ def test_correct_and_retry_autosave(editor: Page) -> None:
     expect(start).to_have_value("1904-02-29")
     expect(page.locator("#source option:checked")).to_have_text("Museum · Rail")
     expect(page.locator("#source option")).to_have_count(3)
+
+
+@pytest.mark.parametrize("status", [PhotoStatus.ARCHIVED, PhotoStatus.PUBLISHED])
+@pytest.mark.parametrize("placement", [False, True], ids=["metadata", "placement"])
+def test_unavailable_draft(
+    editor: Page, database_url: str, status: PhotoStatus, placement: bool
+) -> None:
+    photo_id = UUID(editor.url.split("/")[-2])
+    if placement:
+        editor.get_by_role("link", name="Place photo").click()
+        expect(editor.locator("#placement")).to_be_visible()
+
+    # Simulate the other tab changing the photo after the editor loaded.
+    async def change_status(db: AsyncSession) -> None:
+        photo = await db.get_one(Photograph, photo_id)
+        photo.status = status
+        if status == PhotoStatus.PUBLISHED:
+            photo.published_at = utc_now()
+
+    run_db(database_url, change_status)
+    endpoint = editor.url if placement else editor.url + "/autosave"
+    requests: list[str] = []
+    editor.on("request", lambda request: requests.append(request.url))
+    field = editor.locator("#subject-lat" if placement else "#title")
+    value = "42.64" if placement else "Station"
+    with editor.expect_response(endpoint) as response:
+        field.fill(value)
+    assert response.value.status == 404
+    alert = editor.get_by_role("alert")
+    expect(alert).to_have_text(
+        "This draft is no longer available for editing. Copy any unsaved changes before leaving."
+    )
+    expect(field).to_have_value(value)
+    expect(editor.locator("[data-retry]")).to_be_hidden()
+    expect(editor.locator("[data-latest]")).to_be_hidden()
+    if placement:
+        expect(editor.get_by_role("button", name="Save placement")).to_have_count(0)
+        editor.get_by_label("Location is estimated").check()
+    else:
+        expect(editor.locator("[data-unsaved]")).to_be_visible()
+        editor.get_by_label("Subject status today").select_option("standing")
+    expect(editor.locator("[data-save-status]")).to_be_empty()
+    expect(alert).to_contain_text("Copy any unsaved changes")
+    stay(editor)
+    expect(field).to_have_value(value)
+    assert requests.count(endpoint) == 1
+
+
+def test_archive_before_applying_documents(editor: Page) -> None:
+    photo_url = editor.url.removesuffix("/edit")
+    editor.get_by_role("link", name="Permission", exact=True).click()
+    documents = editor.locator("#documents")
+    documents.set_input_files({"name": "letter.txt", "mimeType": "text/plain", "buffer": b"note"})
+    other = editor.context.new_page()
+    other.goto(photo_url)
+    other.get_by_role("link", name="Archive photo").click()
+    other.get_by_role("button", name="Archive photo").click()
+    expect(other.get_by_text("Photo archived.")).to_be_visible()
+    other.close()
+
+    apply = editor.get_by_role("button", name="Apply document changes")
+    apply.click()
+    expect(editor.locator("#save-error")).to_contain_text("no longer available for editing")
+    expect(apply).to_be_hidden()
+    expect(documents).to_be_enabled()
+    assert documents.evaluate("input => input.files[0].name") == "letter.txt"
+    stay(editor)
 
 
 def test_explicit_actions_stay_pending(editor: Page) -> None:
