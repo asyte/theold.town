@@ -11,12 +11,16 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if dates.reversed %}
+  <p id="year-error" role="alert">{{ _("The start year must be the same as or earlier than the end year.") }}</p>
+  {% endif %}
   <div class="year-range">
     <label>{{ _("From year") }}
       <input type="number" min="1" max="9999" inputmode="numeric" name="from" value="{{ dates.start or '' }}">
     </label>
     <label>{{ _("To year") }}
-      <input type="number" min="1" max="9999" inputmode="numeric" name="to" value="{{ dates.end or '' }}">
+      <input type="number" min="1" max="9999" inputmode="numeric" name="to" value="{{ dates.end or '' }}"
+             {% if dates.reversed %}aria-invalid="true" aria-describedby="year-error"{% endif %}>
     </label>
   </div>
   <label class="undated">
@@ -25,6 +29,6 @@
     {{ _("Include undated photos (%(count)d)", count=options.undated) }}
   </label>
   <button type="submit">{{ _("Apply dates") }}</button>
-  {% if filters %}<a href="{{ request.url.path }}{{ preview_query }}">{{ _("Clear dates") }}</a>{% endif %}
+  {% if filters or dates.reversed %}<a href="{{ request.url.path }}{{ preview_query }}">{{ _("Clear dates") }}</a>{% endif %}
 </form>
 <script type="module" src="{{ static_url('js/date-filters.js') }}"></script>

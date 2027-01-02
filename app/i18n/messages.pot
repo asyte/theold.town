@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 22:34+0000\n"
+"POT-Creation-Date: 2027-01-02 05:00+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2924,6 +2924,10 @@ msgstr ""
 msgid "© OpenStreetMap contributors"
 msgstr ""
 
+#: app/templates/public/date_error.html
+msgid "Check the year range"
+msgstr ""
+
 #: app/templates/public/date_filters.html
 msgid "Filter by date"
 msgstr ""
@@ -2932,6 +2936,10 @@ msgstr ""
 #: app/templates/public/municipality.html
 #, python-format
 msgid "%(year)ss"
+msgstr ""
+
+#: app/templates/public/date_filters.html
+msgid "The start year must be the same as or earlier than the end year."
 msgstr ""
 
 #: app/templates/public/date_filters.html

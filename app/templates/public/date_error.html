@@ -1,0 +1,6 @@
+{% extends "public/base.html" %}
+{% block title %}{{ _("Check the year range") }} – {{ town.name }} – The Old Town{% endblock %}
+{% block content %}
+<h1>{{ _("Check the year range") }}</h1>
+{% include "public/date_filters.html" %}
+{% endblock %}

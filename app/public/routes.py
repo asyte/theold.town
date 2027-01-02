@@ -150,6 +150,22 @@ async def search(
 PHOTOS_PER_PAGE = 24
 
 
+async def _date_error(
+    request: Request, town: HostedMunicipality, db: AsyncSession, dates: PhotoDates, *, mapped: bool
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "public/date_error.html",
+        {
+            "status_code": 422,
+            "dates": dates,
+            "options": await date_options(db, town, mapped=mapped),
+        },
+        status_code=422,
+        headers={"Cache-Control": "no-store"} | preview_headers(request),
+    )
+
+
 async def published_photos(
     db: AsyncSession, municipality: HostedMunicipality, page: int, dates: PhotoDates
 ) -> tuple[Sequence[Row[Photograph, str | None]], int]:
@@ -198,6 +214,8 @@ async def photo_list(
     dates: Annotated[PhotoDates, Depends(page_dates)],
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> HTMLResponse:
+    if dates.reversed:
+        return await _date_error(request, municipality, db, dates, mapped=False)
     photos, pages = await published_photos(db, municipality, page, dates)
     return templates.TemplateResponse(
         request,
@@ -271,6 +289,8 @@ async def municipality_home(
     storage: StorageDep,
     dates: Annotated[PhotoDates, Depends(page_dates)],
 ) -> HTMLResponse:
+    if dates.reversed:
+        return await _date_error(request, municipality, db, dates, mapped=True)
     return await _map_page(request, municipality, db, storage, dates=dates)
 
 

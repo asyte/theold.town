@@ -159,6 +159,24 @@ async def test_date_filters_match_the_map(
     assert 'href="/?from=1920&amp;to=1929&amp;undated=0#map"' in second.text
 
     for path in (LIST, "https://pontiac.theold.town/"):
-        for invalid in ("from=0", "to=10000", "from=1930&to=1920", "from=abc"):
+        for invalid in ("from=0", "to=10000", "from=abc"):
             assert (await client.get(path + "?" + invalid)).status_code == 422
         assert (await client.get(path + "?from=&to=1920")).status_code == 200
+
+
+async def test_reversed_year_links(client: AsyncClient, db_session: AsyncSession) -> None:
+    await publish_town(db_session)
+    query = "?from=1930&to=1920"
+    feed = await client.get(FEED + query)
+    assert feed.status_code == 422
+    assert feed.json() == {"detail": "from > to"}
+    for path in (LIST, "https://pontiac.theold.town/"):
+        page = await client.get(path + query)
+        assert page.status_code == 422
+        assert page.headers["content-type"].startswith("text/html")
+        assert "The start year must be the same as or earlier than the end year." in page.text
+        assert 'name="from" value="1930"' in page.text
+        assert 'name="to" value="1920"' in page.text
+        assert 'href="/photos"' in page.text
+        assert 'href="/#map"' in page.text
+        assert (await client.get(path + "?from=1920&to=1920")).status_code == 200

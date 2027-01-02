@@ -19,11 +19,13 @@ class PhotoDates:
     end: int | None
     undated: bool
 
-    def __post_init__(self) -> None:
-        if self.start is not None and self.end is not None and self.start > self.end:
-            raise HTTPException(422, detail="from > to")
+    @property
+    def reversed(self) -> bool:
+        return self.start is not None and self.end is not None and self.start > self.end
 
     def matches(self) -> ColumnElement[bool]:
+        if self.reversed:
+            raise HTTPException(422, detail="from > to")
         if self.start is None and self.end is None:
             return true() if self.undated else Photograph.date_start.is_not(None)
         overlap: ColumnElement[bool] = true()
@@ -34,11 +36,13 @@ class PhotoDates:
         return overlap | Photograph.date_start.is_(None) if self.undated else overlap
 
     def query(self) -> dict[str, int]:
+        """Keep reversed years in the form only, out of navigation links."""
         params = {}
-        if self.start is not None:
-            params["from"] = self.start
-        if self.end is not None:
-            params["to"] = self.end
+        if not self.reversed:
+            if self.start is not None:
+                params["from"] = self.start
+            if self.end is not None:
+                params["to"] = self.end
         if not self.undated:
             params["undated"] = 0
         return params

@@ -6,8 +6,14 @@ const undated = form.querySelector('input[type="checkbox"]');
 
 function checkRange() {
   end.min = start.validity.valid && start.value ? start.value : "1";
+  if (end.hasAttribute("aria-invalid") && !end.validity.rangeUnderflow) {
+    form.querySelector("#year-error").remove();
+    end.removeAttribute("aria-invalid");
+    end.removeAttribute("aria-describedby");
+  }
 }
 start.addEventListener("input", checkRange);
+end.addEventListener("input", checkRange);
 checkRange();
 
 // The hidden input supplies 0 for an unchecked checkbox without JavaScript.
