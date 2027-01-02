@@ -59,6 +59,7 @@ function startEditor() {
   let pending = Boolean(document.querySelector(".error-summary"));
   let saving = null;
   let manual = false;
+  let applyFailed = false;
   let uncertain = null;
   let delay;
 
@@ -86,6 +87,7 @@ function startEditor() {
   showStatus();
 
   function clearErrors() {
+    applyFailed = false;
     error.replaceChildren();
     retry.hidden = true;
     document.querySelector(".error-summary")?.remove();
@@ -169,6 +171,7 @@ function startEditor() {
   }
 
   async function autosave() {
+    clearTimeout(delay);
     delay = undefined;
     if (saving || manual || !latest.hidden) return;
     clearErrors();
@@ -192,7 +195,11 @@ function startEditor() {
     } finally {
       saving = null;
     }
-    if (manual) return;
+    if (manual) {
+      // Apply is waiting for this save. Preserve any edits it still needs to save.
+      pending = pending || !saved;
+      return;
+    }
     if (pending && latest.hidden) {
       if (delay === undefined) autosave();
       return;
@@ -205,6 +212,11 @@ function startEditor() {
     document.querySelector(".flash--success")?.remove();
     if (explicit.includes(event.target.name)) {
       showStatus();
+      if (applyFailed && apply.hidden && latest.hidden) {
+        // The last explicit change was undone. Resume only the interrupted metadata save.
+        if (pending) autosave();
+        else clearErrors();
+      }
       return;
     }
     if (!latest.hidden) return;
@@ -214,10 +226,7 @@ function startEditor() {
     const completed = event.target.matches("select, [type=checkbox]");
     delay = setTimeout(autosave, completed ? 0 : 600);
   });
-  retry.addEventListener("click", () => {
-    clearTimeout(delay);
-    autosave();
-  });
+  retry.addEventListener("click", autosave);
   // An implicit Enter in a text field must not transfer a draft or remove files.
   form.addEventListener("keydown", event => {
     if (event.key === "Enter" && event.target.matches("input:not([type=file])") && !event.isComposing) {
@@ -274,10 +283,10 @@ function startEditor() {
         return;
       }
     } catch {
+      applyFailed = true;
       error.textContent = form.dataset.failed;
     }
     manual = false;
-    pending = true;
     for (const control of controls) control.disabled = false;
     showStatus();
   });
