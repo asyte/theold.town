@@ -104,13 +104,19 @@ async def _house(
 
 
 async def _street_names(
-    db: AsyncSession, town: UUID, query: Address, *, interpolate: bool = False
+    db: AsyncSession,
+    town: UUID,
+    query: Address,
+    *,
+    full_street: Address | None = None,
+    interpolate: bool = False,
 ) -> tuple[list[str], float]:
     streets = await db.execute(
         select(Street.name, Street.old_name, Street.alt_name)
         .where(Street.municipality_id == town)
         .distinct()
     )
+    exact_names: set[str] = set()
     scores: dict[str, float] = {}
     for name, old, alt in streets:
         spellings = [name]
@@ -120,11 +126,17 @@ async def _street_names(
         for spelling in spellings:
             if spelling:
                 candidate = normalize_address(spelling, street_only=True)
+                # A leading number can belong to the street itself ("8 Mile Road").
+                if candidate == full_street:
+                    exact_names.add(name)
+                    break
                 # Only project house numbers onto the street they belong to.
                 if interpolate and candidate.name != query.name:
                     continue
                 score = _score(query, candidate)
                 scores[name] = max(scores.get(name, 0), score)
+    if exact_names:
+        return sorted(exact_names), 1.0
     best = max(scores.values(), default=0)
     return [name for name, score in scores.items() if best and score == best], best
 
@@ -272,22 +284,25 @@ async def geocode(
     address = normalize_address(query)
     if not address.name:
         return None
+    full_street = normalize_address(query, street_only=True) if address.number else None
     if db is None and isinstance(municipality, Municipality):
         db = async_object_session(municipality)
     if db is not None:
-        return await _lookup(db, municipality.id, address)
+        return await _lookup(db, municipality.id, address, full_street)
     async with get_sessionmaker(get_settings())() as session:
-        return await _lookup(session, municipality.id, address)
+        return await _lookup(session, municipality.id, address, full_street)
 
 
-async def _lookup(db: AsyncSession, town: UUID, address: Address) -> GeocodeResult | None:
+async def _lookup(
+    db: AsyncSession, town: UUID, address: Address, full_street: Address | None
+) -> GeocodeResult | None:
     house, house_score = None, 0.0
     if address.number:
         house, house_score = await _house(db, town, address)
         if house_score >= _SAME_NAME:
             return house
     # A similar modern street shouldn't hide an exact historical name.
-    names, street_score = await _street_names(db, town, address)
+    names, street_score = await _street_names(db, town, address, full_street=full_street)
     if photo := await _photo(db, town, address, street_score, house_score):
         return photo
     if house and house_score >= street_score:

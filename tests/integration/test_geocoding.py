@@ -114,6 +114,48 @@ async def test_osm_matches(
     assert result.confidence == confidence
 
 
+@pytest_asyncio.fixture
+async def mile_roads(db_session: AsyncSession) -> Municipality:
+    town = await add_municipality(db_session, "mile-roads")
+    town.tile_areas = geometry(f"MULTIPOLYGON({AREA})")
+    for mile, lat in [(6, 42.62), (7, 42.64), (8, 42.66)]:
+        db_session.add(
+            Street(
+                municipality_id=town.id,
+                osm_id=mile,
+                name=f"{mile} Mile Road",
+                geometry=geometry(f"MULTILINESTRING((-83.28 {lat},-83.22 {lat}))"),
+            )
+        )
+    await db_session.flush()
+    return town
+
+
+@pytest.mark.parametrize(
+    ("query", "lat"), [("6 Mile Road", 42.62), ("7 Mile Road", 42.64), ("8 Mile Road", 42.66)]
+)
+async def test_numbered_street_midpoint(mile_roads: Municipality, query: str, lat: float) -> None:
+    assert await geocode(query, mile_roads) == GeocodeResult((-83.25, lat), "street", 0.4)
+
+
+async def test_house_on_numbered_street(db_session: AsyncSession, mile_roads: Municipality) -> None:
+    db_session.add(
+        AddressPoint(
+            municipality_id=mile_roads.id,
+            osm_type="node",
+            osm_id=123,
+            house_number="123",
+            street="8 Mile Road",
+            location=geometry("POINT(-83.27 42.66)"),
+        )
+    )
+    await db_session.flush()
+    assert await geocode("123 8 Mile Rd", mile_roads) == GeocodeResult(
+        (-83.27, 42.66), "exact", 1.0
+    )
+    assert await geocode("8 Mile Rd", mile_roads) == GeocodeResult((-83.25, 42.66), "street", 0.4)
+
+
 async def test_typo_and_direction(db_session: AsyncSession, pontiac: Municipality) -> None:
     for typo in ("140 N Saginw St", "140 N Sagniaw St"):
         result = await geocode(typo, pontiac, db=db_session)
