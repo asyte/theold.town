@@ -108,6 +108,7 @@
       data-saved="{{ _('Placement saved.') }}"></span>
     <span role="alert" data-save-error
       data-failed="{{ _('Placement could not be saved. Your edits are still here.') }}"
+      data-unavailable="{{ _('This draft is no longer available for editing. Copy any unsaved changes before leaving.') }}"
       data-conflict="{{ _('This placement has changed. Your edits were not saved.') }}"></span>
     {{ button(_("Retry"), kind="secondary", type="button", attrs={"data-retry": true, "hidden": true}) }}
     <a href="{{ path }}/placement" data-latest hidden>{{ _("Open the latest placement") }}</a>

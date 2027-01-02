@@ -57,6 +57,7 @@ function startEditor() {
   const apply = form.querySelector("[data-apply]");
   const explicit = ["documents", "remove_document", "municipality_id"];
   let pending = Boolean(document.querySelector(".error-summary"));
+  let stopped = false;
   let saving = null;
   let manual = false;
   let uncertain = null;
@@ -66,11 +67,11 @@ function startEditor() {
     const files = documents.files.length || form.querySelector("[name=remove_document]:checked");
     const transfer = field("municipality_id") &&
       field("municipality_id").value !== field("original_municipality_id").value;
-    apply.hidden = !latest.hidden || !(files || transfer);
+    apply.hidden = stopped || !(files || transfer);
     if (!apply.hidden) {
       apply.textContent = transfer ? (files ? apply.dataset.both : apply.dataset.transfer) : apply.dataset.documents;
     }
-    const dirty = pending || saving || manual || files || transfer || uncertain || !latest.hidden;
+    const dirty = pending || saving || manual || files || transfer || uncertain || stopped;
     unsaved.hidden = !dirty;
     if (dirty) {
       window.addEventListener("beforeunload", warn);
@@ -129,14 +130,21 @@ function startEditor() {
     return body;
   }
 
+  function stopSaving(code) {
+    stopped = true;
+    clearTimeout(delay);
+    document.getElementById("autosave-help").hidden = true;
+    error.textContent = code === 404 ? error.dataset.unavailable : error.dataset.conflict;
+    latest.hidden = code === 404;
+  }
+
   async function send(body) {
     const response = await fetch(form.action + "/autosave", {
       method: "POST", redirect: "error", body,
       headers: {"X-CSRF-Token": token, Accept: "application/json"},
     });
-    if (response.status === 409) {
-      error.textContent = error.dataset.conflict;
-      latest.hidden = false;
+    if (response.status === 404 || response.status === 409) {
+      stopSaving(response.status);
       return false;
     }
     const result = await response.json();
@@ -170,7 +178,7 @@ function startEditor() {
 
   async function autosave() {
     delay = undefined;
-    if (saving || manual || !latest.hidden) return;
+    if (saving || manual || stopped) return;
     clearErrors();
     // A partially entered native date serializes as an empty string too.
     if (grantDate.validity.badInput) {
@@ -193,7 +201,7 @@ function startEditor() {
       saving = null;
     }
     if (manual) return;
-    if (pending && latest.hidden) {
+    if (pending && !stopped) {
       if (delay === undefined) autosave();
       return;
     }
@@ -207,7 +215,7 @@ function startEditor() {
       showStatus();
       return;
     }
-    if (!latest.hidden) return;
+    if (stopped) return;
     clearTimeout(delay);
     pending = true;
     showStatus();
@@ -228,7 +236,7 @@ function startEditor() {
   documents.addEventListener("change", () => documents.setCustomValidity(""));
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (manual || apply.hidden || !latest.hidden) return;
+    if (manual || apply.hidden || stopped) return;
     if (grantDate.validity.badInput) {
       grantDate.closest("details").open = true;
       grantDate.reportValidity();
@@ -252,13 +260,15 @@ function startEditor() {
     showStatus();
     try {
       await saving?.catch(() => {});
-      if (latest.hidden && await recover()) {
+      if (!stopped && await recover()) {
         body.set("edit_revision", revision.value);
         const response = await fetch(form.action, {
           method: "POST", redirect: "error", body,
           headers: {"X-CSRF-Token": token, Accept: "application/json"},
         });
-        if (response.status === 422 || response.status === 409) {
+        if (response.status === 404) {
+          stopSaving(response.status);
+        } else if (response.status === 422 || response.status === 409) {
           const page = new DOMParser().parseFromString(await response.text(), "text/html");
           const main = page.getElementById("main");
           main.querySelector("#documents").files = documents.files;
@@ -266,12 +276,13 @@ function startEditor() {
           startEditor();
           main.querySelector("[data-focus-on-load]").focus();
           return;
+        } else {
+          if (!response.ok) throw new Error();
+          const {location: path} = await response.json();
+          window.removeEventListener("beforeunload", warn);
+          location.assign(path);
+          return;
         }
-        if (!response.ok) throw new Error();
-        const {location: path} = await response.json();
-        window.removeEventListener("beforeunload", warn);
-        location.assign(path);
-        return;
       }
     } catch {
       error.textContent = form.dataset.failed;

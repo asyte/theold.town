@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 22:34+0000\n"
+"POT-Creation-Date: 2027-01-01 23:44+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2270,6 +2270,12 @@ msgstr ""
 
 #: app/templates/admin/photo_edit.html
 msgid "Changes not saved. Check the following fields."
+msgstr ""
+
+#: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
+msgid ""
+"This draft is no longer available for editing. Copy any unsaved changes "
+"before leaving."
 msgstr ""
 
 #: app/templates/admin/photo_edit.html app/templates/admin/photo_placement.html
