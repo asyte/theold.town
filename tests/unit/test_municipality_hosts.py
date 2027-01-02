@@ -115,6 +115,31 @@ def test_town_languages_and_cookies(lookups: Lookups, tmp_path: Path) -> None:
     assert '<html lang="en"' in client.get("/").text
 
 
+def test_search_limit_in_preview(
+    lookups: Lookups, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    town = pontiac(MunicipalityStatus.DRAFT).municipality
+    assert town
+    lookups.found["pontiac"] = HostLookup(replace(town, languages=("en", "fr")))
+    settings.search_requests_per_minute = 1
+    app = create_app(settings, write_catalogs(tmp_path, {"fr": True}))
+    client = TestClient(app, base_url=TOWN)
+    preview = "?preview=" + preview_token(town.id, settings)
+    now = 100.0
+    monkeypatch.setattr("app.public.search.monotonic", lambda: now)
+    assert client.get("/search" + preview).status_code == 200
+    now += 59.5
+    page = client.get(
+        "/search" + preview + "&q=Depot", headers={"Accept": "text/html", "Accept-Language": "fr"}
+    )
+    assert page.status_code == 429
+    assert page.headers["retry-after"] == "1"
+    assert page.headers["x-robots-tag"] == "noindex"
+    assert heading(page.text) == pseudo("Too many searches")
+    assert pseudo("Try again in %(count)s second.") % {"count": 1} in page.text
+    assert f'href="/photos{preview}"' in page.text
+
+
 def test_preview_navigation(lookups: Lookups, settings: Settings, tmp_path: Path) -> None:
     town = pontiac(MunicipalityStatus.DRAFT).municipality
     assert town

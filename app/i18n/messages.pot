@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: The Old Town VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-31 22:34+0000\n"
+"POT-Creation-Date: 2027-01-02 02:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1206,6 +1206,10 @@ msgstr ""
 
 #: app/public/routes.py
 msgid "No longer standing"
+msgstr ""
+
+#: app/public/routes.py
+msgid "Too many searches"
 msgstr ""
 
 #: app/templates/base.html
@@ -2954,6 +2958,13 @@ msgstr ""
 #: app/templates/public/date_filters.html
 msgid "Clear dates"
 msgstr ""
+
+#: app/templates/public/error.html
+#, python-format
+msgid "Try again in %(count)s second."
+msgid_plural "Try again in %(count)s seconds."
+msgstr[0] ""
+msgstr[1] ""
 
 #: app/templates/public/error.html
 msgid "Go to the home page"

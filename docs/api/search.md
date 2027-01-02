@@ -60,6 +60,8 @@ The radius starts at `SEARCH_RADIUS_METRES` (400). While fewer than
 
 Each app process allows `SEARCH_REQUESTS_PER_MINUTE` (60) requests per IP
 across municipality hosts. The minute starts with the first request. HTTP
-429 includes `Retry-After` in seconds. The counters live only in memory and
-reset on restart. Set these positive integers in `.env` and restart the app
-to change the defaults.
+429 includes `Retry-After` in seconds. Browsers that prefer HTML see the
+same wait time on a localized page with the search form and site navigation.
+JSON clients receive `{"detail":"Too Many Requests"}`. The counters live
+only in memory and reset on restart. Set these positive integers in `.env`
+and restart the app to change the defaults.

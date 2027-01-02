@@ -194,8 +194,19 @@ async def test_requests_per_ip(client: AsyncClient, monkeypatch: pytest.MonkeyPa
         assert (await client.get("/search", headers=first)).status_code == 200
     assert (await client.get("/search?q=one", headers=first)).status_code == 200
     now += 2.5
-    blocked = await client.get("/search?q=two", headers=first)
-    assert blocked.status_code == 429 and blocked.headers["retry-after"] == "58"
+    api = await client.get("/search?q=two", headers=first | {"Accept": "application/json"})
+    page = await client.get("/search?q=two", headers=first | {"Accept": "text/html"})
+    for blocked in (api, page):
+        assert blocked.status_code == 429
+        assert blocked.headers["retry-after"] == "58"
+        assert blocked.headers["cache-control"] == "no-store"
+        assert "Accept" in blocked.headers["vary"].split(", ")
+    assert api.json() == {"detail": "Too Many Requests"}
+    assert page.headers["content-type"].startswith("text/html")
+    assert "Too many searches" in page.text
+    assert "Try again in 58 seconds." in page.text
+    assert 'href="/#map"' in page.text and 'href="/photos"' in page.text
+    assert 'name="q"' in page.text and 'value="two"' in page.text
     assert (await client.get("/search?q=one", headers=second)).status_code == 200
     now += 57.5
     assert (await client.get("/search?q=one", headers=first)).status_code == 200

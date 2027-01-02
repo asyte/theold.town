@@ -133,14 +133,30 @@ async def search(
     q: str = "",
 ) -> Response:
     headers = {"Cache-Control": "no-store", "Vary": "Accept"} | preview_headers(request)
+    wants_html = _prefers_html(request.headers.get("accept", ""))
     limiter: SearchLimiter = request.app.state.search_limiter
     if wait := limiter.retry_after(client_ip(request)):
-        raise HTTPException(429, headers=headers | {"Retry-After": str(wait)})
+        headers["Retry-After"] = str(wait)
+        if not wants_html:
+            raise HTTPException(429, headers=headers)
+        _ = gettext(request)
+        return templates.TemplateResponse(
+            request,
+            "public/error.html",
+            {
+                "status_code": 429,
+                "title": _("Too many searches"),
+                "retry_after": wait,
+                "query": q[:MAX_QUERY_LENGTH],
+            },
+            status_code=429,
+            headers=headers,
+        )
     if len(q) > MAX_QUERY_LENGTH or "\x00" in q:
         raise HTTPException(422, detail="q", headers=headers)
     query = q.strip()
     results = await search_photos(db, municipality, query, request.app.state.settings)
-    if _prefers_html(request.headers.get("accept", "")):
+    if wants_html:
         page = await _map_page(request, municipality, db, storage, query=query, results=results)
         page.headers.update(headers)
         return page
