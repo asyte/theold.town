@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from click.testing import Result
 from dbsupport import add_municipality
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import NullPool, func, select
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -25,14 +26,16 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from test_photo import _asset
+from test_sign_in import sign_in
 from typer.testing import CliRunner
 
 from app import cli
 from app.auth import passwords, throttle
 from app.auth.security_events import email_key
 from app.config import get_settings
-from app.db import utc_now
-from app.models.photo import ImageKind, Photograph
+from app.db import get_session, utc_now
+from app.main import create_app
+from app.models.photo import ImageKind, PermissionBasis, Photograph, UsePermission
 from app.models.place import Place
 from app.models.security_event import SecurityEvent, SecurityEventKind, SecurityEventSource
 from app.models.session import UserSession
@@ -89,10 +92,14 @@ def invoke(*args: str, typed: list[str] | None = None) -> Result:
 
 
 def test_version_licenses(db: Run) -> None:
-    async def seed(session: AsyncSession) -> str:
+    async def seed(session: AsyncSession) -> tuple[str, str]:
         town = await add_municipality(session, "pontiac")
         photo = Photograph(municipality_id=town.id)
-        session.add(photo)
+        complete = Photograph(
+            municipality_id=town.id,
+            use_permission=UsePermission(basis=PermissionBasis.OPEN_LICENSE),
+        )
+        session.add_all([photo, complete])
         await session.flush()
         legacy = _asset(photo, ImageKind.COLORIZED, made_by_project=True)
         compatible = _asset(
@@ -104,20 +111,47 @@ def test_version_licenses(db: Run) -> None:
             rights_status=RightsStatus.CREATIVE_COMMONS,
             license=CreativeCommons.CC0,
         )
-        session.add_all([legacy, compatible, external])
+        original = _asset(complete, ImageKind.ORIGINAL)
+        restored = _asset(complete, ImageKind.RESTORED, made_by_project=True)
+        session.add_all([legacy, compatible, external, original, restored])
         await session.flush()
-        photo.rights_status = RightsStatus.CREATIVE_COMMONS
-        photo.license = CreativeCommons.BY_SA_2_0
+        for record in (photo, complete):
+            record.rights_status = RightsStatus.CREATIVE_COMMONS
+            record.license = CreativeCommons.BY_SA_2_0
         await session.commit()
-        return f"/photos/{photo.id}#version-{legacy.id}"
+        return (
+            f"Photo {photo.id}, version {legacy.id}",
+            f"/photos/{complete.id}#version-{restored.id}",
+        )
+
+    async def check_links(session: AsyncSession) -> None:
+        app = create_app(get_settings())
+        app.dependency_overrides[get_session] = lambda: session
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="https://admin.theold.town"
+        ) as client:
+            assert (await sign_in(client, EMAIL, PASSWORD)).status_code == 303
+            for link in links:
+                detail = await client.get(link)
+                assert detail.status_code == 200
+                assert f'id="{link.split("#")[1]}"' in detail.text
+                assert "Update license" in detail.text
 
     empty = invoke("version-licenses")
     assert empty.exit_code == 0 and "Incompatible project versions: 0" in empty.output
-    path = db(seed)
+    add_user(db)
+    missing, path = db(seed)
     report = invoke("version-licenses")
-    assert report.exit_code == 0
-    assert path in report.output and "colorized CC0  original CC-BY-SA-2.0" in report.output
-    assert "Incompatible project versions: 1" in report.output
+    assert report.exit_code == 0, report.output
+    links = [word for word in report.output.split() if word.startswith("/photos/")]
+    db(check_links)
+    assert links == [path]
+    assert f"{path}  restored CC0  original CC-BY-SA-2.0" in report.output
+    assert (
+        f"{missing}  colorized CC0  original CC-BY-SA-2.0  "
+        "Missing original image. Restore the original asset record and rerun the report."
+    ) in report.output
+    assert "Incompatible project versions: 2" in report.output
 
 
 def add_user(db: Run, email: str = EMAIL, **values: Any) -> User:

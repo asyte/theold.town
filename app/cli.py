@@ -119,16 +119,23 @@ def version_licenses() -> None:
                 ImageAsset.id,
                 ImageAsset.kind,
                 ImageAsset.license,
+                Photograph.has_original(),
             )
             .join(ImageAsset)
             .where(~ImageAsset.license_allows_publication())
             .order_by(Photograph.id, ImageAsset.id)
         )
         count = 0
-        async for photo_id, original, asset_id, kind, license in rows:
-            typer.echo(
-                f"/photos/{photo_id}#version-{asset_id}  {kind} {license}  original {original}"
-            )
+        async for photo_id, original, asset_id, kind, license, has_original in rows:
+            details = f"{kind} {license}  original {original}"
+            if has_original:
+                typer.echo(f"/photos/{photo_id}#version-{asset_id}  {details}")
+            else:
+                typer.echo(
+                    f"Photo {photo_id}, version {asset_id}  {details}  "
+                    "Missing original image. Restore the original asset record "
+                    "and rerun the report."
+                )
             count += 1
         typer.echo(f"Incompatible project versions: {count}")
 

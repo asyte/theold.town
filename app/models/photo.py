@@ -226,6 +226,16 @@ class Photograph(_PublicRights, UUIDPrimaryKeyMixin, TimestampMixin, Base):
     def _is_public_expression(cls) -> ColumnElement[bool]:
         return cls.status == PhotoStatus.PUBLISHED
 
+    @classmethod
+    def has_original(cls) -> ColumnElement[bool]:
+        """Check for the original asset row even when the query joins another version."""
+        return (
+            select(ImageAsset.id)
+            .where(ImageAsset.photograph_id == cls.id, ImageAsset.kind == ImageKind.ORIGINAL)
+            .correlate(cls)
+            .exists()
+        )
+
 
 # Group originals with identical choices so publication queries use a short
 # list of IN clauses derived from the same rule as the upload form.
