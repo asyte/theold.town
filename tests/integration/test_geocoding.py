@@ -185,9 +185,21 @@ async def test_private_unlocated_and_foreign_data_are_excluded(
         assert await geocode(query, other, db=db_session) is None
 
 
+@pytest.mark.parametrize("canal_start", ["-83.285", "-83.29"], ids=["outside", "touches"])
 async def test_changed_areas_before_reimport(
-    db_session: AsyncSession, pontiac: Municipality
+    db_session: AsyncSession, pontiac: Municipality, canal_start: str
 ) -> None:
+    canal = Street(
+        municipality_id=pontiac.id,
+        osm_id=3,
+        name="Canal Street",
+        geometry=geometry(f"MULTILINESTRING(({canal_start} 42.66,-83.275 42.66))"),
+    )
+    db_session.add(canal)
+    await add_photo(db_session, pontiac, historical="7 Canal Street")
+    result = await geocode("Canal Street", pontiac)
+    assert result and result.match_type == "street"
+
     hole = "(-83.29 42.65,-83.29 42.67,-83.27 42.67,-83.27 42.65,-83.29 42.65)"
     pontiac.tile_areas = geometry(f"MULTIPOLYGON({AREA[:-1]},{hole}))")
     await db_session.flush()
@@ -196,6 +208,14 @@ async def test_changed_areas_before_reimport(
     )
     result = await geocode("N Saginaw St", pontiac, db=db_session)
     assert result and (result.point[0] >= -83.27 or result.point[1] <= 42.65)
+
+    # The hole removes Canal Street but leaves the historical photo in town.
+    before_refresh = await geocode("Canal Street", pontiac)
+    assert before_refresh == GeocodeResult((-83.25, 42.65), "photo", 0.6)
+    await db_session.delete(canal)
+    await db_session.flush()
+    assert await geocode("Canal Street", pontiac) == before_refresh
+
     pontiac.tile_areas = None
     await db_session.flush()
     for query in ("100 N Saginaw St", "N Saginaw St"):

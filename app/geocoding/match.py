@@ -106,9 +106,19 @@ async def _house(
 async def _street_names(
     db: AsyncSession, town: UUID, query: Address, *, interpolate: bool = False
 ) -> tuple[list[str], float]:
+    # Most ways are already clipped by the import. After an area edit, a
+    # point-only touch or a missing segment must not outrank a photo.
+    areas = Municipality.tile_areas
     streets = await db.execute(
         select(Street.name, Street.old_name, Street.alt_name)
-        .where(Street.municipality_id == town)
+        .join(Municipality)
+        .where(
+            Municipality.id == town,
+            or_(
+                func.ST_Covers(areas, Street.geometry),
+                func.ST_Length(func.ST_Intersection(areas, Street.geometry)) > 0,
+            ),
+        )
         .distinct()
     )
     scores: dict[str, float] = {}
