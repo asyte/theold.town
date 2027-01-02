@@ -300,6 +300,72 @@ def test_explicit_actions_stay_pending(editor: Page) -> None:
     expect(page.locator("a[href*='/documents/']")).to_have_text("Download letter.txt")
 
 
+@pytest.mark.parametrize("transfer", [False, True])
+@pytest.mark.parametrize("title_edit", [None, "queued", "in_flight"])
+def test_cancel_failed_apply(editor: Page, transfer: bool, title_edit: str | None) -> None:
+    editor.get_by_role("link", name="Permission", exact=True).click()
+    editor.locator("#documents").set_input_files(
+        {"name": "letter.txt", "mimeType": "text/plain", "buffer": b"Granted"}
+    )
+    apply = editor.locator("[data-apply]")
+    apply.click()
+    expect(editor.get_by_text("Draft saved.")).to_be_visible()
+    town = editor.locator("#municipality-id")
+    original = town.input_value()
+    removal = editor.locator("[name=remove_document]")
+    if transfer:
+        editor.get_by_role("link", name="Municipality", exact=True).click()
+        town.select_option(town.locator("option:not(:checked)").first.get_attribute("value"))
+    else:
+        editor.get_by_role("link", name="Permission", exact=True).click()
+        removal.check()
+
+    editor.route("**/edit", lambda route: route.abort(), times=1)
+    title = editor.locator("#title")
+    if title_edit == "in_flight":
+        requests: list[Route] = []
+        editor.route("**/edit/autosave", requests.append, times=1)
+        with editor.expect_request("**/edit/autosave"):
+            title.fill("Station")
+        apply.click()
+        expect(title).to_be_disabled()
+        requests[0].abort()
+    elif title_edit == "queued":
+        # Submit before the metadata debounce timer can fire.
+        title.evaluate("""input => {
+            input.value = "Station";
+            input.dispatchEvent(new Event("input", {bubbles: true}));
+            input.form.requestSubmit();
+        }""")
+    else:
+        apply.click()
+    error = editor.locator("#save-error")
+    expect(error).to_contain_text("Could not save the draft")
+    stay(editor)
+    if transfer:
+        town.select_option(original)
+    else:
+        removal.uncheck()
+    expect(apply).to_be_hidden()
+    if title_edit:
+        saved(editor)
+    else:
+        expect(editor.locator("[data-unsaved]")).to_be_hidden()
+    expect(error).to_be_empty()
+    dialogs: list[str] = []
+
+    def record_dialog(dialog: Dialog) -> None:
+        dialogs.append(dialog.type)
+        dialog.accept()
+
+    editor.once("dialog", record_dialog)
+    editor.reload()
+    assert not dialogs
+    expect(title).to_have_value("Station" if title_edit else "")
+    expect(town).to_have_value(original)
+    expect(editor.locator("a[href*='/documents/']")).to_have_text("Download letter.txt")
+
+
 def test_manual_without_javascript(editor: Page, browser: Browser) -> None:
     context = browser.new_context(
         java_script_enabled=False, storage_state=editor.context.storage_state()
